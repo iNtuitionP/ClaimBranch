@@ -1,0 +1,383 @@
+"""Card editing, local Markdown assistance and proportionate reading/help."""
+import unittest
+from collections import deque
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from claimbranch.application.tui import Buffer, Frame, Terminal, compose
+from claimbranch.application.tui_graph_edit import graph_edit_ui
+from claimbranch.application.tui_help import HelpUI, bindings
+from claimbranch.application.tui_markdown_menu import MarkdownMenu
+
+
+class SlashTests(unittest.TestCase):
+    def test_explicit_choice_is_undoable_and_cancel_keeps_literal_input(self):
+        buf=Buffer('before\n')
+        menu=MarkdownMenu(buf)
+        for key in 'table':self.assertTrue(menu.key(key))
+        self.assertEqual('before\n/table',buf.text)
+        self.assertFalse(menu.key('enter'))
+        self.assertIn('| --- | --- |',buf.text)
+        buf.key('undo',72);self.assertEqual('before\n/table',buf.text)
+        menu=MarkdownMenu(Buffer(''))
+        self.assertFalse(menu.key('escape'));self.assertEqual('/',menu.buffer.text)
+
+    def test_paste_and_capacity_cannot_select_a_block(self):
+        buf=Buffer();menu=MarkdownMenu(buf)
+        self.assertFalse(menu.key(('paste','table\nrecord')))
+        self.assertEqual('/table\nrecord',buf.text)
+        buf=Buffer('x'*11999);menu=MarkdownMenu(buf)
+        self.assertFalse(menu.key('enter'))
+        self.assertEqual('x'*11999+'/',buf.text)
+        self.assertIn('limit',buf.notice)
+
+
+class CardEditTests(unittest.TestCase):
+    from application.test_graph_edits import GraphEditTests
+    setUp=GraphEditTests.setUp
+
+    def terminal(self, store, size=(42,160)):
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        app=project_workspace(self.project);app.recovery=PersonalProjectRecovery(store,app,self.project)
+        app.select('C')
+        term=Terminal.__new__(Terminal);term.app=app;term.modal=None
+        term.screen=SimpleNamespace(getmaxyx=lambda:size);term.pending=deque();term.curses=SimpleNamespace(flushinp=lambda:None)
+        return term
+
+    def test_in_place_document_keeps_graph_and_renders_inactive_sections(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);app=term.app;before=app._navigation()
+            from claimbranch.application.tui_view_state import snapshot
+            expected_view=snapshot(app)
+            term.key('n');term.key('tab');ui=graph_edit_ui(term)
+            term.key(('paste','\n**Visible emphasis**'))
+            active=ui.draw(compose(app,160,42)).plain()
+            for text in ('ARGUMENT GRAPH','EDIT CARD','Statement','Scope','**Visible emphasis**','AI-assisted','Needs review'):
+                self.assertIn(text,active)
+            app.recovery.save(app)
+            import json
+            self.assertEqual(expected_view,json.loads((self.work/'ui-view.json').read_text()))
+            term.key('tab')
+            inactive=ui.draw(compose(app,160,42)).plain()
+            self.assertIn('Visible emphasis',inactive);self.assertNotIn('**Visible emphasis**',inactive)
+            term.key('escape');self.assertIsNone(term.modal)
+            self.assertEqual(before,app._navigation())
+            term.key('n');term.key('tab');self.assertTrue(ui.fields[ui.field][1].text.endswith('**Visible emphasis**'))
+            self.assertEqual(self.project.work.history.commands,store.load().work.history.commands)
+
+    def test_context_round_trip_wheel_resize_and_preview_preserve_input(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui_input import Wheel
+        from claimbranch.application.tui_record_info import record_info
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);term.app.mouse_scroll=True;term.key('n');term.key('tab');ui=graph_edit_ui(term)
+            term.key(('paste','\n한글 with **emphasis**\n'*60));buf=ui.fields[ui.field][1]
+            state=(buf.text,buf.cursor);ui.draw(compose(term.app,160,42));oldpan=term.app.graph_pan
+            for _ in range(400):term.wheel(Wheel(100,12,0,1))
+            ui.draw(compose(term.app,160,42))
+            self.assertLessEqual(ui.card.offset,ui.card.total-ui.card.visible)
+            self.assertEqual(state,(buf.text,buf.cursor));self.assertEqual(oldpan,term.app.graph_pan)
+            term.key('\x07');self.assertEqual('record-info',term.modal)
+            record_info(term).draw(compose(term.app,160,42));term.key('o')
+            record_info(term).draw(compose(term.app,160,42));term.key('escape')
+            self.assertEqual('graph-edit-text',term.modal);self.assertEqual(state,(buf.text,buf.cursor))
+            for width,height in ((80,24),(48,18),(160,42)):
+                frame=ui.draw(compose(term.app,width,height))
+                if frame.cursor:self.assertTrue(0<=frame.cursor[0]<height and 0<=frame.cursor[1]<width)
+                self.assertEqual(state,(buf.text,buf.cursor))
+            term.key('\x10');ui.draw(compose(term.app,160,42));term.key('end')
+            ui.draw(compose(term.app,160,42));self.assertEqual(ui.card.total-ui.card.visible,ui.card.offset)
+            term.key('escape');term.key('undo');self.assertNotEqual(state[0],buf.text)
+
+    def test_reason_prompt_exact_comparison_origin_audit_and_stale_refusal(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);term.key('n');term.key('tab');ui=graph_edit_ui(term)
+            term.key(('paste',' New limitation.'));term.key('keep')
+            self.assertEqual('reason',ui.fields[ui.field][0]);self.assertEqual('graph-edit-text',term.modal)
+            term.key(('paste','Narrow the statement.'));term.key('keep')
+            self.assertEqual('graph-edit-preview',term.modal)
+            ui.draw(Frame(120,36));rows='\n'.join(t for t,_ in ui.review_rows[1])
+            for value in ('Before','After','New limitation.','AI-assisted','Needs review','New input origin','Narrow the statement.'):
+                self.assertIn(value,rows)
+            self.assertNotIn('"nodes"',rows)
+            term.key('a');term.key('end');ui.draw(Frame(120,36));self.assertIn('"nodes"',str(ui.review_rows))
+            self.assertTrue(ui.seen_end)
+            term.key('a');term.key('r');self.assertEqual('graph-edit-preview',term.modal)
+            self.assertFalse(ui.seen_end)
+            term.key('end');ui.draw(Frame(120,36));self.assertTrue(ui.seen_end)
+            ui.scroll=0;ui.draw(Frame(80,24));self.assertFalse(ui.seen_end)
+            term.key('end');ui.draw(Frame(120,36));term.key('r')
+            ui.draw(Frame(120,36))
+            with patch('claimbranch.application.tui_graph_edit.recheck_edits',side_effect=ValueError('Project changed')):
+                term.key(('paste','record'));term.key('enter')
+            self.assertEqual('graph-edit-text',term.modal);self.assertIn('Project changed',ui.card_notice)
+            self.assertTrue(any(b.text.endswith(' New limitation.') for _,b in ui.fields))
+            self.assertEqual(self.project.work.history.commands,store.load().work.history.commands)
+
+    def test_return_from_all_fields_never_types_into_a_closed_category(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);term.key('n');term.key('tab');ui=graph_edit_ui(term);term.key('source')
+            ui.field=next(i for i,(name,_) in enumerate(ui.fields) if name=='role')
+            role=ui.fields[ui.field][1].text
+            term.key('escape');term.key(('paste','proves'))
+            self.assertEqual('role',ui.fields[ui.field][0])
+            self.assertEqual(role,dict(ui.fields)['role'].text)
+
+    def test_empty_reference_choices_do_not_allow_free_text(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);term.key('n');ui=graph_edit_ui(term)
+            ui.field=next(i for i,(name,_) in enumerate(ui.fields) if name=='parent_ids')
+            before=ui.fields[ui.field][1].text
+            with patch.object(ui,'choices',return_value=[]):term.key('enter')
+            self.assertIn('No available values',ui.card_notice)
+            term.key(('paste',', missing-parent'))
+            self.assertEqual(before,ui.fields[ui.field][1].text)
+            self.assertEqual('graph-edit-text',term.modal)
+            term.key('escape');self.assertIsNone(term.modal)
+            self.assertEqual(self.project.work.history.commands,store.load().work.history.commands)
+
+    def test_title_first_and_all_properties_reachable_without_advanced_screen(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);term.key('n');ui=graph_edit_ui(term)
+            self.assertEqual('title',ui.fields[ui.field][0])
+            for width,height in ((160,42),(80,24),(48,18)):
+                frame=ui.draw(compose(term.app,width,height))
+                self.assertIn('Title',frame.plain());self.assertIsNotNone(frame.cursor)
+            buf=ui.fields[0][1];before=buf.text
+            term.key(('paste','two\nlines'));self.assertEqual(before,buf.text)
+            term.key('enter');self.assertEqual(before,buf.text)
+            seen=[]
+            for _ in ui.fields:
+                name=ui.fields[ui.field][0];seen.append(name)
+                if name=='role':
+                    term.key(('paste','invalid-role'));self.assertEqual('main',ui.fields[ui.field][1].text)
+                    self.assertIsNone(ui.draw(compose(term.app,160,42)).cursor)
+                    term.key('enter');self.assertEqual('graph-edit-choice',term.modal)
+                    chooser=ui.draw(compose(term.app,160,42)).plain()
+                    for marker in ('ARGUMENT GRAPH','Current: main','[x] main'):self.assertIn(marker,chooser)
+                    term.key('down');term.key('enter')
+                    self.assertEqual('subclaim',ui.fields[ui.field][1].text)
+                    term.key('undo');self.assertEqual('main',ui.fields[ui.field][1].text)
+                    term.key('redo');self.assertEqual('subclaim',ui.fields[ui.field][1].text)
+                    self.assertEqual('graph-edit-text',term.modal)
+                    term.key('enter');term.key('escape');self.assertEqual('graph-edit-text',term.modal)
+                term.key('tab')
+            self.assertEqual([k for k,_ in ui.fields],seen)
+            self.assertEqual(self.project.work.history.commands,store.load().work.history.commands)
+
+    def test_edge_card_and_history_keep_the_edited_subjects_origin(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui_record_info import record_info
+        from claimbranch.application.graph_edits import editable_record,prepare_edits
+        edge_id=next(r['id'] for r in self.project.work.history.view('main')['changes'] if r['kind']=='scientific-edge')
+        for origin in ('mixed','unknown'):
+            record=editable_record(self.project,edge_id);record['title']='Edge revised by '+origin
+            self.project,_=prepare_edits(self.project,[record],'EDGE ONLY REVISION',origin)
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);app=term.app;before=app._navigation()
+            ui=graph_edit_ui(term);ui.open(edge_id,inline=True)
+            screen=ui.draw(compose(app,160,42)).plain()
+            for marker in ('AI-assisted','Author unknown'):self.assertIn(marker,screen)
+            term.key('\x07');info=record_info(term);info.draw(Frame(120,36));info.rows.ensure()
+            self.assertIn('EDGE ONLY REVISION',str(info.rows.rows))
+            with patch.object(app,'imported_original_source',create=True,return_value='EDGE ORIGINAL') as reader:
+                term.key('o');info.draw(Frame(120,36));info.rows.ensure()
+                reader.assert_called_once_with(edge_id)
+                self.assertIn('EDGE ORIGINAL',str(info.rows.rows))
+            term.key('escape');term.key('escape');self.assertEqual(before,app._navigation())
+
+    def test_title_and_body_record_together_and_reopen_with_original_origin(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.graph_edits import editable_record
+        from claimbranch.application.tui_project import project_workspace
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);term.key('n');ui=graph_edit_ui(term)
+            term.key(('paste',' — 새 제목'));title=ui.fields[0][1].text
+            term.key('tab');term.key(('paste',' Revised statement.'))
+            term.key('tab');term.key(('paste',' Narrow scope.'))
+            term.key('keep');term.key(('paste','Clarify title and scope together.'));term.key('keep')
+            ui.draw(Frame(120,36));rows=str(ui.review_rows)
+            for text in ('Title','Before','After','새 제목','AI-assisted'):self.assertIn(text,rows)
+            term.key('end');ui.draw(Frame(120,36));term.key('r');ui.draw(Frame(120,36))
+            term.key(('paste','record'));term.key('enter')
+            saved=store.load();record=editable_record(saved,'C');app=project_workspace(saved)
+            self.assertEqual(title,app.title('C'))
+            self.assertTrue(record['body']['statement'].endswith(' Revised statement.'))
+            self.assertTrue(record['body']['scope'].endswith(' Narrow scope.'))
+            self.assertEqual(self.project.work.history.commands,saved.work.history.commands[:-1])
+            self.assertFalse(ui.has_unrecorded())
+
+    def test_reopening_an_inline_target_keeps_one_return_context(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            term=self.terminal(store);before=term.app._navigation();term.key('n');term.key('tab');ui=graph_edit_ui(term)
+            edge=next(r['record_id'] for r in term.app.view['relations'] if r['scientific'])
+            ui.open(edge,inline=True);term.key('source')
+            ui.edge_ids=[edge];ui.edge_index=0;term.key('\x0e')
+            self.assertTrue(ui.inline)
+            term.key('escape');self.assertIsNone(term.modal)
+            self.assertEqual(before,term.app._navigation())
+            self.assertFalse(hasattr(term.app,'_card_edit_navigation'))
+
+    def test_n_edits_statement_and_scope_with_slash_and_preserves_note_and_history(self):
+        from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        from claimbranch.application.graph_edits import editable_record
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            app=project_workspace(self.project);app.recovery=PersonalProjectRecovery(store,app,self.project)
+            app.select('C');app.keep_note('separate note')
+            app.switch_lens('evidence',evidence_id='O');app.select('C')
+            navigation=app._navigation()
+            term=Terminal.__new__(Terminal);term.app=app;term.modal=None
+            term.screen=SimpleNamespace(getmaxyx=lambda:(36,120));term.pending=deque();term.curses=SimpleNamespace(flushinp=lambda:None)
+            term.key('n');term.key('tab');ui=graph_edit_ui(term)
+            self.assertEqual('graph-edit-text',term.modal)
+            self.assertEqual('statement',ui.fields[ui.field][0])
+            original=ui.fields[ui.field][1].text
+            term.key('end');term.key('enter');term.key('/')
+            self.assertEqual('graph-edit-slash',term.modal)
+            for key in 'h2':term.key(key)
+            self.assertIn('Heading 2',ui.draw(Frame(120,36)).plain())
+            term.key('enter');term.key(('paste','추가 단서'))
+            statement=original+'\n## 추가 단서'
+            self.assertEqual(statement,ui.fields[ui.field][1].text)
+            term.key('tab');self.assertEqual('scope',ui.fields[ui.field][0])
+            term.key(('paste','\n새 범위를 명시한다.'))
+            scope=ui.fields[ui.field][1].text
+            term.key('keep');self.assertEqual('reason',ui.fields[ui.field][0])
+            term.key(('paste','주장과 범위를 함께 명확히 했다.'))
+            term.key('keep');ui.scroll=100000;ui.draw(Frame(120,36));term.key('r')
+            ui.draw(Frame(120,36));term.key(('paste','record'));term.key('enter')
+            saved=store.load();body=editable_record(saved,'C')['body']
+            self.assertEqual(statement,body['statement']);self.assertEqual(scope,body['scope'])
+            self.assertEqual('separate note',app.note())
+            for key in ('focus','mode','graph_view','lens','evidence_root','selected_id','graph_pan'):
+                self.assertEqual(navigation[key],app._navigation()[key],key)
+            self.assertFalse(hasattr(app,'_card_edit_navigation'))
+            self.assertEqual(self.project.work.history.commands,saved.work.history.commands[:-1])
+            reopened=project_workspace(saved);reopened.select('C')
+            self.assertEqual(statement,reopened.nodes['C']['content']['statement'])
+            self.assertEqual('separate note',reopened.note())
+            self.assertFalse(ui.has_unrecorded())
+
+    def test_uri_paste_and_preview_do_not_invoke_slash_menu(self):
+        from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            app=project_workspace(self.project);app.recovery=PersonalProjectRecovery(store,app,self.project);app.select('C')
+            term=Terminal.__new__(Terminal);term.app=app;term.modal=None
+            term.screen=SimpleNamespace(getmaxyx=lambda:(24,80))
+            term.key('n');term.key('tab');ui=graph_edit_ui(term);before=app.paper.history.commands
+            term.key(('paste','\nhttps:'));term.key('/');term.key('/')
+            self.assertEqual('graph-edit-text',term.modal)
+            term.key(('paste','\n/table\nrecord'))
+            self.assertEqual('graph-edit-text',term.modal)
+            term.key('\x10');self.assertEqual('graph-edit-markdown',term.modal)
+            term.key('escape');self.assertEqual('graph-edit-text',term.modal)
+            self.assertEqual(before,app.paper.history.commands)
+
+    def test_unrecorded_card_edit_warns_on_quit_and_can_be_resumed(self):
+        from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            app=project_workspace(self.project);app.recovery=PersonalProjectRecovery(store,app,self.project);app.select('C')
+            term=Terminal.__new__(Terminal);term.app=app;term.modal=None
+            term.screen=SimpleNamespace(getmaxyx=lambda:(24,80))
+            term.key('n');term.key('tab');ui=graph_edit_ui(term)
+            term.key('escape');self.assertFalse(ui.has_unrecorded())
+            term.key('n');term.key('tab');term.key(('paste',' unfinished'))
+            term.key('escape');self.assertTrue(ui.has_unrecorded())
+            with patch.object(term,'checkpoint',return_value=True):self.assertIsNone(term.key('q'))
+            self.assertEqual('quit',term.modal)
+            self.assertIn('Unrecorded card edits',term.draw_modal(Frame(80,24)).plain())
+            term.key('n');term.key('tab');self.assertIsNone(term.modal)
+            term.key('n');term.key('tab');self.assertTrue(ui.fields[ui.field][1].text.endswith(' unfinished'))
+
+    def test_ai_prefill_cannot_replace_unrecorded_human_card_text(self):
+        from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        from claimbranch.application.graph_edits import proposal_edit
+        from application.test_graph_edit_proposals import GraphEditProposalTests
+        from claimbranch.core.canonical import ContractError
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            app=project_workspace(self.project);app.recovery=PersonalProjectRecovery(store,app,self.project);app.select('C')
+            term=Terminal.__new__(Terminal);term.app=app;term.modal=None
+            term.screen=SimpleNamespace(getmaxyx=lambda:(24,80))
+            term.key('n');term.key('tab');ui=graph_edit_ui(term);term.key(('paste',' human revision'))
+            term.key('escape')
+            record,source=proposal_edit(self.project,GraphEditProposalTests.entry(self),'edit-C')
+            with self.assertRaisesRegex(ContractError,'unrecorded edits'):ui.open('C',proposal=record,proposal_source=source)
+            term.key('n');term.key('tab');self.assertTrue(ui.fields[ui.field][1].text.endswith(' human revision'))
+            self.assertIsNone(ui.proposed)
+            self.assertEqual(self.project.work.history.commands,store.load().work.history.commands)
+
+
+class DisclosureTests(unittest.TestCase):
+    def setUp(self):
+        from claimbranch.application.tui_model import TerminalWorkspace
+        from claimbranch.fixtures import replay_example
+        self.app=TerminalWorkspace(replay_example('manual',paper=True))
+        self.app.select('obs-1')
+        self.term=Terminal.__new__(Terminal);self.term.app=self.app;self.term.modal=None
+        self.term.screen=SimpleNamespace(getmaxyx=lambda:(24,80))
+
+    def test_plain_summary_retains_ai_unknown_and_unresolved_without_dumping_audit(self):
+        content=self.app.nodes['obs-1']['content']
+        content['imported_source']=dict(contributor='mixed',recorded_at=None,original_body={},
+            source_digest='a'*64,unresolved_pointer_pages=[['/ambiguous']],
+            origin_flags={'ai':True,'unknown':True})
+        content['graph_revisions']=[dict(origin='human',rationale='Earlier wording reason')]
+        content['original_statement']='ORIGINAL WORDING'
+        content['review_required']=True
+        with patch.object(self.app,'imported_original_source',create=True,return_value='original ledger') as raw:
+            body=str(self.app.detail())
+            for value in ('Imported (not verified)','AI-assisted','Author unknown','1 unresolved','Fresh review required'):self.assertIn(value,body)
+            for value in ('IMPORTED SOURCE','RECORDED REVISIONS','a'*64,'/ambiguous'):self.assertNotIn(value,body)
+            before=self.app._navigation();self.term.key('h')
+            from claimbranch.application.tui_record_info import record_info
+            ui=record_info(self.term);ui.draw(Frame(80,24));ui.rows.ensure()
+            self.assertIn('Earlier wording reason',str(ui.rows.rows));self.assertIn('/ambiguous',str(ui.rows.rows))
+            self.assertIn('ORIGINAL WORDING',str(ui.rows.rows))
+            raw.assert_not_called();self.term.key('escape');self.assertEqual(before,self.app._navigation())
+
+    def test_note_shortcut_and_explicit_raw_route_dispatch(self):
+        self.term.key('\x0e');self.assertEqual('note',self.term.modal)
+        self.term.key('escape');self.term.key('h');self.term.key('o')
+        self.assertIsNone(self.term.modal)
+        self.assertEqual('raw',self.app.mode)
+
+    def test_help_is_centered_small_and_every_binding_is_scrollable(self):
+        ui=HelpUI(self.term);ui.open()
+        before=self.app._navigation()
+        for width,height in ((80,24),(220,60),(48,16)):
+            ui.scroll=0;ui.draw(Frame(width,height));x,y,w,h=ui.bounds
+            self.assertLessEqual(w,72);self.assertLessEqual(h,18)
+            self.assertLessEqual(abs(2*x+w-width),1);self.assertLessEqual(abs(2*y+h-height),1)
+        seen=set()
+        for _ in range(25):
+            ui.draw(Frame(80,24));seen.update(key for key,_ in bindings(self.app)[ui.scroll:ui.scroll+ui.visible]);ui.wheel(1)
+        self.assertEqual({key for key,_ in bindings(self.app)},seen)
+        ui.key('home');self.assertEqual(0,ui.scroll)
+        ui.key('escape');self.assertIsNone(self.term.modal);self.assertEqual(before,self.app._navigation())
+
+
+if __name__=='__main__':unittest.main()

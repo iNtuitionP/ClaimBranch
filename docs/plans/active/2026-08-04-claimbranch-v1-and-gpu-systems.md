@@ -2,7 +2,7 @@
 kind: exec-plan
 status: active
 owners: maintainers
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-16
 ---
 
 # ExecPlan: ClaimBranch graph contract to live-paper validation
@@ -10,12 +10,161 @@ last_reviewed: 2026-11-10
 This is a living plan. Keep `Progress`, `Surprises & Discoveries`, `Decision
 Log`, and `Outcomes & Retrospective` current as work proceeds.
 
-Current task, 2026-11-10: alpha.6 user feedback now drives the
+Delivery request,2026-11-16: the owner requests commit/push and a related issue.
+[Issue29](https://github.com/iNtuitionP/ClaimBranch/issues/29) tracks compact graph
+focus, full-card Markdown editing and English controls. Include the accumulated
+UI code/tests and canonical docs together; exclude the other session's untracked
+tools tree. Local/remote main both started at b1d95e8. The publication regression passed216 tests in50.371s, including3 actual-PTY
+journeys. The exact staged-source copy passed85-file documentation validation,22 harness
+tests and whitespace checks. The final note-hint change passed21 focused tests.
+Remote CI is separate from these local checks.
+The note-kept hint now correctly names Ctrl+N after the n card-edit shortcut change.
+
+Current presentation follow-up,2026-11-16: owner selects English for application
+UI, including settings and Title. Translate app-owned labels, prompts, help,
+format menus and source/history headings; retain authored research and schemas.
+Reuse the existing card/advanced label map. View settings already use English.
+This is presentation-only; no new interaction, authority or locale preference.
+Result: Title, Statement, Scope, settings entry, help, formatting and history
+now use English; research text and Korean search aliases remain unchanged.
+Existing selected rendering/editing checks and actual-PTY Korean-content
+record/reopen journeys verify this presentation change. No new tests duplicate
+string mappings. Opus5.5 reviewed a28,582-byte fixed diff, SHA-256
+e203d02161596854a8f2dd89ffec2c0af32e584e09b471704182a46c6474f32b
+(without tools/hooks/plugins/MCP/persistence; runtime model claude-opus-5-5).
+Applied clearer Record basis/Operation ID, personal-note and key-destination
+wording. Confirmed Tab opens Help topics. Final selected118 tests passed in31.160s,
+including3 actual-PTY journeys. Isolated docs scope passed for85 Markdown files
+and whitespace; root check still reports the same203 unrelated demo-video
+dependency documentation errors. That other session's files remain intact.
+
+Current increment,2026-11-16: make the whole supported record card editable from n,
+including its title. The prior body-first focus could scroll Title out of sight;
+closed properties were available only through the advanced field screen.
+
+- [x] Plan review: keep the selected in-place composition, fixed semantic labels,
+  append-only originals and exact human confirmation; expose existing fields,
+  without adding schema or new scientific authority.
+- [x] Implement Title-first entry, all-field Tab navigation and in-card closed
+  category/reference choices with cancel return and no free-text bypass.
+- [x] Verify title/body recording, reopen, narrow/wide composition and actual PTY.
+- [x] Complete bounded Opus cross-review and reconcile documentation.
+
+Result review: Title is visible and active at160×42,80×24 and48×18. Exact
+review/record/reopen retains the changed title/body/scope, previous history and
+inherited origins. Closed properties show current membership and preserve undo;
+they have a selection indicator instead of a text caret. Source/history follows
+the edited identity, including scientific edges, rather than the graph selection.
+No schema change, automatic saving, application AI request or release was added.
+
+Validation:103 selected application tests passed, plus3 actual-PTY journeys
+(title/body/scope record and reopen, Markdown preview, advanced title/kind
+selection). Working-source documentation checks passed for85 Markdown files in
+an isolated copy. The root docs check still reports203 errors from the other
+session's untracked tools/demo-video/node_modules; those files remain untouched.
+The isolated explicit docs scope and root whitespace check passed; the root
+documentation gate is still not a clean pass because of that unrelated tree.
+Physical Herdr/IME use and user-perceived readability remain user observations.
+
+Cross-review: two read-only, no-tool Claude Opus5.5 reviews, actual model
+claude-opus-5-5 verified in runtime output; no hooks/plugins/MCP or session
+persistence. Fixed snapshots126,714 bytes/SHA-256
+fdc5ecdabdb5598ecc495d461213d87efc7b580f686e0b1a6e7b4a646778d35d
+and117,983 bytes/SHA-256
+ec5ad1d0b715e84d397bac5d05d6dbc84807bbab6d2924df7d1911df6094f8da.
+Confirmed and fixed: edge origin banner/history identity and chooser undo.
+Follow-up found no blocking correctness/provenance issue; current-value markers
+and non-text focus feedback address its concrete UX notes. Schema inspection
+refutes numeric/boolean-body and completed-experiment-status concerns (these
+editor bodies use text/nullable text/string references); the core validates
+parent-role consistency before append. Actual PTY record/restart and matching
+Frame.panel width arithmetic resolve the suggested stale-save/wrapping risks.
+Unmodified retained AI suggestions remain recoverable through their original
+proposal path; inspecting them alone is deliberately not new human writing.
+
+Current result,2026-11-14: implemented the owner-approved in-place card editor from
+the [reference assessment](../../designs/2026-09-22-episode-review.md#in-place-card-editing-reference-assessment).
+Plan review: retain the original researcher outcome, exact source and provenance;
+keep Statement/Scope visible together, with only the active body editable. The
+existing personal revision/confirmation path remains authoritative. English
+labels are acceptable; information hierarchy and editing continuity are the goal.
+
+- [x] Keep n editing inside the reader card, with rendered surrounding sections,
+  bounded slash menu, scrolling and graph/selection return at wide/narrow sizes.
+- [x] Show human-readable exact field differences and concise origin/history
+  disclosure; retain exact audit access, stale refusal and typed recording.
+- [x] Exercise real-terminal edit/review/record/restart, review actual compositions,
+  obtain Opus cross-review and reconcile product/workflow/validation documents.
+
+No automatic draft persistence, dependency installation, provider request or
+merge/release is part of this increment.
+
+Result review: the researcher can edit Statement/Scope in one card, inspect source
+without losing the buffer and record the exact revision while returning to the
+prior graph/lens. Actual160×42 and80×24 synthetic frames were inspected. A
+bounded overlay alternative obscured graph connections; the existing reader pane
+was retained. No full rich-text caret mapping, autosave or physical-host usability
+is claimed. Product, design, workflow and acceptance docs changed in place; no
+schema/authority ADR or new document was required.
+
+Verification for this increment:
+
+- Final selected regression:196 tests passed in63.412s, including card/Markdown,
+  view preferences, graph/authoring/origin tests and two actual-PTY card journeys.
+  The full55-test actual-terminal suite also passed in353.581s; the final bounded
+  advanced-field and navigation corrections were covered by24 targeted tests and
+  the final196-test run. This is selected coverage, not a full core/native release
+  qualification. The first broad183-test regression had two outdated translated-label
+  expectations; both were reconciled without removing semantic checks.
+- Actual Claude Opus5.5 review used a115,700-byte source/test packet
+  (`46d008f2243be92559302feaa65c766cc020a803d3a5fac2b0bb621b313a710b`),
+  then a69,044-byte focused follow-up
+  (`3f38ff505d0442d82300185ae6b663f58f27455b5669d8d72b024076beeb661d`).
+  Restored navigation after recording, excluded temporary editor panning from
+  saved view preferences, reset read-end state on audit/reflow, made notices
+  actionable and measured cursor width from the current viewport. The follow-up
+  verified those fixes and raised conditional advanced-field/cycling paths; the
+  invisible-field case was reproduced with an empty endpoint set and fixed with
+  a visible advanced editor, and cycling now retains one inline return context.
+  Both paths have passing tests. Reviewer uncertainty about persisted focus was
+  checked against the closed snapshot: focus/graph_view/scroll are not scientific
+  workspace payload. Unchanged AI proposals remain reopenable retained responses.
+  Generic post-save projection-failure speculation was not reproduced; existing
+  candidate reconstruction still runs before storage. No new fault-tolerance
+  guarantee is inferred from this UI review.
+- Root `python3.13 scripts/check_docs.py` ran and reported203 errors, all under
+  the unrelated untracked `tools/demo-video/node_modules/`. Those files were
+  preserved. An isolated tracked-source copy overlaid with this work passed
+  `python3.13 scripts/verify.py --scope docs --scope harness`:85 Markdown files,
+  22 harness tests and whitespace. This is an isolated-source pass, not a clean
+  root-directory pass. No package/dependency or ignore rule was changed to hide it.
+
+The next observation is the owner's experience in Herdr with a physical trackpad
+and IME. Automated Mac PTY/resize/paste/return checks do not substitute for it.
+No merge, push or tagged release was performed for this request.
+
+
+Preceding result,2026-11-14: the owner's corrected card interaction was implemented:
+`n` edits card bodies, `/` assists Markdown, source/history is understandable and
+separately inspectable, and `?` is a compact centered scrollable list. The
+[selected reader refinement](../../designs/2026-09-22-episode-review.md#fixed-sections-with-editable-markdown-bodies)
+owns the correction. Plan review → implementation → result review → actual
+Opus review are complete for this increment. No merge/release is authorized by this request.
+
+Preceding result,2026-11-14: fixed semantic sections with directly editable
+Markdown bodies are implemented and locally checked, using existing graph
+revisions and preserving source/origin. All3 reader-increment items below are
+complete; physical-host feedback and any new publication remain separate.
+The [selected reader refinement](../../designs/2026-09-22-episode-review.md#fixed-sections-with-editable-markdown-bodies)
+owns the interaction and boundary. The preceding
+[node reading content audit](../../designs/2026-09-22-episode-review.md#node-reading-content-audit)
+records baseline ordering, synthetic viewport evidence and proposed information
+groups. Compact graph cards
+with focused enlargement are implemented, shown and cross-reviewed by Opus. See the follow-up in the
 [responsive terminal reading implementation plan](#responsive-terminal-reading-implementation-plan).
-The owner subsequently authorized implementing this bounded four-outcome UX
-follow-up. Runtime implementation and local verification are complete, with
-qualification limits recorded below. The owner now requests follow-up issues and
-merge after fresh checks; no new tagged release is requested.
+The earlier four-outcome responsive reading work is merged in PR28. Its remaining
+large-checkpoint and physical-host qualifications stay separate; this request
+does not authorize another merge or tagged release.
 
 The [foldable two-entry graph implementation plan](#foldable-two-entry-graph-implementation-plan)
 is now published as alpha.4: all six G01–G06 outcomes are merged and released.
@@ -3342,6 +3491,108 @@ on research data, implementation or publication claim.
 
 ## Responsive terminal reading implementation plan
 
+Current card-interaction correction,2026-11-14:
+
+- [x] Make `n` edit card bodies directly; keep separate notes reachable and add
+  a bounded slash menu with undo/paste/URL safety and field switching.
+- [x] Explain origin/revisions concisely in normal reading, retain critical
+  scientific content and expose complete source/history separately.
+- [x] Center and size `?` to one-line bindings; verify scroll/resize/return,
+  complete actual-terminal edit/save/reopen, and obtain Opus cross-review.
+
+Card-interaction result review,2026-11-14: the real Mac PTY now completes
+`n` → slash heading → Tab scope → Tab reason → exact compare/typed record →
+fresh-process return, retaining both revised fields, the separate note and the
+unchanged earlier history prefix. Ctrl+N preserves note workflows; V remains the
+main-field-list alias. Normal quit discloses unrecorded session-only card input.
+The field order is semantic (statement, scope, reason), independent of canonical
+JSON key order. Default provenance is concise Korean; h retains exact prior
+wording/reasons and o explicitly opens raw reading. Help is centered and bounded,
+with all bindings reachable by scrolling. No schema/core/provider change.
+
+Actual read-only Claude Opus5.5 cross-review used88,083bytes (SHA-256
+`92657b4ca617b8500be3167077ac386233c3caa8acf363cddd091ba7aed8b114`);
+a32,546-byte follow-up used
+`ee62de1e3e5310338575519edd65a0ce4f7f7f3feece493fae156dcea54dcade`.
+Both returned claude-opus-5-5/is_error=false with low effort, tools/MCP/custom
+hooks/slash commands disabled and no session persistence. Reproduced retained
+human-input overwrite on opening an AI edit is now refused with the input intact.
+Detailed h now displays the original statement; human relinks retain mixed
+influence. Read-only unchanged proposal inspection intentionally creates no new
+pending human writing, and the source response remains retained. Follow-up's
+hypothetical AI replacement/number/list-comma cases do not enter this route:
+proposal_edit rejects retagging and its normalized body permits string fields
+and validated context IDs. The real caller supplies the target ID and catches
+ContractError. Existing scoped tests plus the added Ctrl+N/raw route checks
+verify dispatch; these findings do not justify widening the accepted schema.
+
+Verification:179focused graph/reader/editor/context tests pass in25.036s;
+37final help/editor/action/actual-title tests pass in9.556s after retaining the
+named title action's original starting field. The new actual n/slash/scope/record/
+restart journey passes in7.359s. Complete terminal regression ran55tests in247.859s:
+54passed; the sole title-action starting-field regression was corrected and its
+actual-PTY test passed in the37-test rerun above. No skips were reported.
+Root docs has203errors confined to another session's untracked
+tools/demo-video/node_modules, which remains untouched. Isolated source checks
+pass85Markdown files,22harness tests and whitespace. The initial archive-only
+check passed docs/harness but had no Git metadata for its whitespace command;
+rerunning in the initialized disposable repository passed all selected checks.
+Current synthetic composed frames and a runnable demo are available locally
+under /private/tmp/claimbranch-card-editor-preview; they are actual TUI renderer
+output, not a physical Herdr screenshot. Physical Herdr trackpad/IME and
+unfamiliar-user comprehension remain separate observations.
+
+Current reader increment,2026-11-14:
+
+- [x] Connect fixed field labels and direct reader-to-body editing through the
+  existing recorded-graph editor, including multiline source/preview and return.
+- [x] Render authored Markdown with exact source retention, bounded terminal
+  layout and no change to scientific/typed field authority.
+- [x] Verify editing, durable recorded return, origin/correction preservation,
+  narrow/Korean rendering and actual terminal behavior; obtain Opus cross-review.
+
+Markdown result review,2026-11-14: `V` opens the main scientific body in the
+existing saved-paper editor; fixed labels, multiline source, Ctrl+P preview and
+source return preserve the buffer/cursor. The lazy reader renders a finite
+Markdown subset while raw/audit reading stays literal. Authored headings have a
+distinct `§` marker. Mathematical operators, literal math delimiters, exact
+decimal strings, code spacing, citations and unsupported table content retain
+their meaning. Preview rows are cached by exact source/width. No schema,
+dependency, provider, native-key or new writing authority is introduced.
+Recorded Markdown survives private restart/backup with original evidence and AI
+origins. Unrecorded editor input remains session-only. Table-backed observations
+still require explicit typed transitions, and measured experiment units/conditions
+cannot be reinterpreted through free prose; manuscript sources remain read-only.
+
+Actual read-only Claude Opus5.5 reviews used bounded fixed packets54,453/38,167
+bytes, tools/MCP/custom hooks/slash commands disabled and no session persistence.
+Both returned `claude-opus-5-5`, `is_error=false`. Packet SHA-256 values are
+`ef2aa4518e1983f84d88e5b211439d0aca5f3c12d234788561b58b6c948e596f` and
+`b04a0ee94203aa67b768c4bc3fa6f4f2d242c70a4faf0d2f338a6a0530e2d65b`.
+The first requested changes: reproduced arithmetic-star/citation loss, heading
+ambiguity and header-only table disappearance were corrected. Follow-up accepted
+the bounded implementation with one remaining literal LaTeX-delimiter defect;
+that was reproduced, fixed and tested. All scientific claim-use types have both
+color and monochrome styles. Its suggested provenance rewrite was not adopted:
+new human contributions and inherited earlier AI remain separate by contract.
+Its claimed thesis-label mismatch does not reproduce: `editable_record` uses
+`thesis`, and the reader resolves that same identity explicitly.
+
+Verification checkpoint: final focused Markdown/editor/reader checks pass70tests
+in10.858s, including exact saved return/backup and AI-origin preservation.
+The first actual PTY exposed `V` missing from the outer input allowlist; fixed,
+then the source/preview/resize/record/restart journey passed. The broader183-test
+run found one observation first-viewport regression: moving claim uses lower
+hid the use count. The count now remains in the observation heading, with typed
+use rows below the scientific content. The final reader/graph/context/complete
+terminal group passes129tests in241.041s, including the previously failing
+use-count journey. Rendering a192,000-character paragraph yielded3,000rows in0.1521s
+on the local Mac; this is a bounded performance check, not host usability.
+Root docs checking still encounters203errors in another session's untracked
+`tools/demo-video/node_modules`; that work is preserved. An isolated source
+checkout with these changes passes85Markdown documents and22harness tests;
+final documentation checking repeats on this completed result entry.
+
 Status: **4/4 runtime outcomes implemented and locally checked; physical host feedback and fresh release CI remain separate**. The earlier
 IM01–IM06 and released alpha.6 remain complete. This ledger does not reopen
 native keys, live AI, protected-product work or the ten migration outcomes.
@@ -3349,6 +3600,72 @@ The [living design](../../designs/2026-09-22-episode-review.md#responsive-termin
 owns requirements, reference selection and the proposed visual composition.
 
 ### Baseline and philosophy review
+
+2026-11-14 follow-up: the owner authorized implementation and an actual-screen
+preview, followed by Opus cross-review. The [reference assessment and design candidates](../../designs/2026-09-22-episode-review.md#compact-graph-and-focus-expansion)
+own the direction. This is one integrated presentation increment after U01–U04:
+
+- [x] Small content-bearing baseline cards; selected source expansion in both
+  entries, stable base navigation/order and local collision displacement.
+- [x] Verify source/typed-route preservation, folds, return, resize and rapid
+  keyboard/wheel input; inspect actual composed frames and real PTY behavior.
+- [x] Review a fixed public-code/synthetic-frame snapshot with actual Opus,
+  address confirmed findings, update canonical behavior and show the screen.
+
+No storage/schema/provider change, automatic scientific acceptance or release
+is part of this increment. Preserve unrelated demo-video work. Existing tests
+that mandate identical geometry across selection must be replaced by the new
+bounded expansion, stable order and endpoint/collision oracles, not deleted
+without their semantic coverage. Keep performance and physical host limits
+separate from a successful presentation preview.
+
+Implementation/result review, 2026-11-14: base cards normally24–30 cells with
+two Brief body rows; only the selected card reveals up to six source rows and
+grows into spare lane width. Base keyboard positions stay stable. Lower cards in
+that column move by the added height; unrelated columns retain their coordinates.
+Routes avoid the expanded column boundary, retaining all recorded endpoints.
+The actual180×46 renderer shows all ten synthetic records in both entries;
+four focus frames and an AI-off interactive Terminal demo were opened locally.
+The HTML comparison switches actual composed frames, not a separate application
+mockup. It uses no private research and is not a physical Herdr capture.
+
+Three bounded fixed snapshots were reviewed by actual `claude-opus-5-5`
+(`firstParty`, successful runtime results), with tools/MCP/skills/hooks disabled,
+safe mode and no session persistence. Bundled plugin metadata still appears in
+CLI initialization; there were no tool calls. Packet SHA-256s:
+`b9d73042556ddc6ae8a2d1c0e11549da3c90667979425eaa4446b1b511479b6e`,
+`d097e1524c82d0a22b8f6feaa4825be64965222ee19efacdbe9ad70cd74f0e71`,
+`f2ada7e0251871bd188e067c77efe6ef8481ae25956eb76db5ecd018fd45dae6`.
+Reproduced findings led to corridor/port clearance, two-axis route congestion,
+pane-bounded focus, density/lens cache keys, critical heading state, draft cues
+and a node-count-bounded wrap cache. The final review was acceptable with limits;
+its remaining search/fold draft-cue defect was reproduced, fixed as suggested and
+rechecked. Its hypothetical delimiter failure does not apply: `evidence_label`
+always includes the claim-count delimiter, including zero uses. Shared-port
+congestion and unavoidable visual crossings remain presentation limitations;
+the exact relation picker stays authoritative. No zero-overlap route claim is made.
+
+Final affected batch:87 tests passed in6.630s, including every focus in both
+entries at80×24,144×42 and220×52, the narrow long-alias case, parallel draft cues,
+150 distinct-record cache reuse, and actual PTY source reading,1/2 switching,
+Korean paste, resize and shell restoration. The new module is included in the
+explicit alpha selection. Earlier broad application discovery selected native
+checks and missed its required import path (523 tests;18 failures/16 errors);
+that was not a passing or appropriate UI qualification. A later portable TUI
+run completed544 tests with one failure in the new journey's missing reader-close
+step; the corrected journey passes in the final batch. The broader affected
+graph/overview/ports/responsive/folding/focus and complete terminal module batch
+then passed139 tests in225.914s; the final search-cue correction is also covered
+by the87-test rerun above. Whole-alpha/native and
+hosted CI have not been rerun for this presentation increment.
+
+The normal docs runner sees203 errors in the unrelated untracked demo-video
+`node_modules` tree. Those files are preserved. Tracked source plus this change
+passed `verify.py --scope docs --scope harness` in an isolated local checkout:
+85 Markdown files,22 harness tests and whitespace. It is not a clean-root
+claim. Physical Herdr/trackpad observation and unfamiliar-user comprehension
+remain unverified; the separate changed-checkpoint latency is unchanged. The
+next action is owner feedback on these two reading views, not a new release gate.
 
 Reviewed product definition, provenance/understanding independence, PG-1–PG-5,
 terminal ADR0012, personal alpha ADR0017 boundary, current release evidence,

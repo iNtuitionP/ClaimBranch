@@ -82,7 +82,7 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
             self.send('e', 'YOUR JUDGMENT')
             self.send('\x1b[200~측정한 조건에서만 판단한다.\x1b[201~\t')
             self.paste('다른 조건은 아직 측정하지 않았다.', 'Draft kept')
-            self.send('n', 'MY NOTE')
+            self.send('\x0e', 'MY NOTE')
             self.paste('개인 노트 / 판단과 구별', 'Note kept')
 
             self.action(2, 'WRITE A CLAIM')

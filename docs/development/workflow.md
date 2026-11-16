@@ -2,7 +2,7 @@
 kind: development
 status: active
 owners: maintainers
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-16
 canonical_for: repository-local validation commands and documentation enforcement
 ---
 
@@ -4523,13 +4523,16 @@ and creates only after `create`; Enter cancels. An optional `--project-id` fixes
 or checks identity; otherwise init generates it and open reads it from saved work.
 A directory containing encrypted work is refused, with no automatic conversion.
 
-In the TUI, `;` opens named manual actions, `n` edits a node note, `e` edits the
+In the TUI, `;` opens named manual actions, `Ctrl+N` edits a separate node note, `e` edits the
 judgment and reason, and Ctrl+S keeps writing. Kept writing and separate unfinished
 editors are checkpointed through the full workspace adapter. Normal `q` saves
 before leaving; active input is retained on interrupted return when its checkpoint
 succeeds. Reviews and the session-only exclusions shown on quit are not restored
 as authority. Notes never replace scientific text. Missing or changed source
 preserves the earlier basis and writing; it does not silently reconnect it.
+For saved paper profiles, `n` edits the actual card body through the separate
+[recorded-field comparison](#terminal-paper-prototype); its unrecorded edits
+remain session-only and normal quit warns before discarding them.
 
 **Record personal research:** `;` → Draft a result and source captures provisional
 writing. Enter the observed content, run reference/method, source reference,
@@ -5147,9 +5150,14 @@ the map without clearing that preference; `Esc` restores the preceding view and
 node/pan before returning along previous node visits.
 Arrowheads point to recorded targets, including incoming and parallel relations.
 The selected node, its direct neighbors and incident edges stay bright; other
-cards and connections dim without moving or disappearing. A connected card's
+cards and connections remain readable with subdued contrast. Focus enlarges only
+the selected card, shifting lower cards in that column when needed; other columns
+and keyboard navigation retain the compact base layout. A connected card's
 lower border shows the recorded type and direction (`← supports`, `→ produced`);
-`+N` discloses additional parallel relations. The selected-source strip and `r`
+`+N` discloses additional parallel relations. A draft connection takes cue
+priority and retains `DRAFT`; folded neighbors disclose `DRAFT link` before their
+inventory. Draft-only shafts are dotted; mixed shared shafts stay neutral until
+one exact connection is selected. The selected-source strip and `r`
 reader retain every exact source/type/target and rationale. No free-form edge
 categories or inferred connections are created. Source content starts immediately
 below the title; there is no empty relationship-only band.
@@ -5193,7 +5201,7 @@ for comparison over the same records; `--navigation outline` starts there.
 Search matches source content, compact captions and personal notes in the
 current lens, retaining the surrounding graph.
 
-Press `n` to write a personal node note in the reader pane, keeping the graph
+Press `Ctrl+N` to write a personal node note in the reader pane, keeping the graph
 beside it when the terminal is wide enough. Enter adds a line, `Ctrl+S` keeps
 the note in this session and Esc cancels the current edit. `✎` marks its
 presence on a compact card; comfortable source cards show a labeled note
@@ -5203,7 +5211,7 @@ Judgment/reason draft and from source observations. Shared occurrences and
 view changes retain one node/branch-bound note. `Ctrl+_` undoes and `Ctrl+Y`
 redoes editor changes. The footer exposes the 12,000-character limit and warns
 when insertion is truncated. `N` explicitly recovers a cancelled note; `E`
-recovers a cancelled judgment. Lowercase `n`/`e` edits the kept version.
+recovers a cancelled judgment. `Ctrl+N`/`e` edits the kept version.
 Cancelling unchanged text preserves an earlier unfinished edit. `U` lists
 unfinished writing across nodes and branches and opens the selected buffer.
 It also lists scientific-change fields and review explanations by original
@@ -5483,11 +5491,20 @@ Visible/hidden counts and `r follows` precede less urgent footer metadata;
 `l`, HJKL and the relation reader keep clipped records reachable. A pane too
 small for even the selected card shows its source with an enlarge/read hint.
 
-Cards use the actual graph pane's width, normally28–48 cells, with8–16 cells
-between rank columns. Content determines height: Brief permits up to four body
-rows, Source up to six, without empty selection-dependent bands. Authored titles
-win; fallback source excerpts retain leading experimental conditions. Missing
-metric/unit information remains named. Notes do not replace scientific source.
+Base cards use the actual graph pane's width, normally24–30 cells, with8–16 cells
+between rank columns; complete kind/draft headings may require a wider floor.
+Long aliases are clipped within the card budget instead of widening every card;
+kind, unlinked, draft and unrun state take priority.
+Brief permits two body rows, Source four. The selected card grows into spare lane
+space and shows up to six source rows, including the original statement under an
+authored title when different. Notes can use one Source row, never replace its
+scientific subject. Focus preserves the base order and moves only lower cards in
+its own column; routes use lanes outside the enlarged card. Arrow navigation uses
+base positions so enlargement cannot change the next target. The map does not
+recenter on each selection. Focus expansion is immediate, with no animation queue;
+wheel pans without selecting. Explicit branch unfolding and read/full-table actions
+remain separate. Authored titles win; fallback excerpts retain leading conditions.
+Truncation is marked and complete source remains available through `d`.
 
 The reader presents exact measurement tables (row detail when narrow), protocols,
 wording limits, source influence and unresolved mappings as labeled fields.
@@ -5495,11 +5512,18 @@ Decimal strings retain precision; display units are labels, not conversions.
 `;` → **Original record / audit** opens original fields and retained history for
 the selected record or connection. This may contain JSON intentionally; ordinary
 reading does not require it. Authored text that happens to be JSON stays text.
+Normal card reading now summarizes imported origin and revisions in plain English,
+with AI participation, unknown authorship, unresolved fields and fresh-review
+requirements still visible. `h` opens the selected node's source and change history,
+including prior wording/reasons; `o` there explicitly opens the original/audit
+reader. Scientific values, caveats and protocol failures remain in normal reading.
 PgUp/PgDn uses the visible page; Home/End moves to the first/last page. A `+` on
 the row count means more rows remain unwrapped. Reading and scrolling confer no
 approval or understanding.
 
-`?` opens a short contextual key grid. Tab opens the complete topic list, Enter
+`?` opens a centered one-column key list, at most72columns and18rows. Each
+binding occupies one line; arrows, PgUp/PgDn and trackpad wheel scroll the list.
+Tab opens the complete topic list, Enter
 reads the chosen topic, and Esc returns. `;` retains named actions and reasons
 for unavailable ones. `,` also exposes **Trackpad / wheel**: App scroll captures
 wheel reports for graph panning or the reader under the pointer; Host / copy
@@ -5583,22 +5607,57 @@ have zero claim uses. Recorded titles override example captions; missing titles 
 Full original/current source and revision origin remain available in reading.
 
 
-For a saved personal **paper** profile, `;` -> **Edit this node title and content**
-opens recorded fields directly in either reading lens. Use active `main`; an
+For a saved personal **paper** profile, `n` from the graph/node reader opens
+the complete editable card, starting at **Title**, in its reader pane in either reading lens. Wide terminals
+keep the graph alongside; narrow terminals show the same card with scrolling.
+Only the active section is raw editable source; other prose remains rendered.
+Tab/Shift+Tab moves through Title, Statement, Scope, applicable properties and
+the revision reason. App labels and prompts are English, including Title and
+the advanced field list; authored titles/body text remain in their own language.
+Every field in the record editor is reachable here; fixed
+section labels, record identities and source/history metadata are not free text.
+`V` opens the full field list at the main body; `;` -> **Edit this node title and
+content** starts that list at the title. Use active `main`; an
 unfinished alternative must be completed before revising main. The existing
 legacy episode profile stays readable and retains its original formats; use
 `project init --profile paper` for this editor, or the separately reviewed
 create-only `project convert-profile` workflow for eligible old projects.
 
-- Tab/Shift+Tab selects a field. Enter chooses defined roles/types/endpoints;
-  Ctrl+O opens full multiline prose; Esc returns with input retained in this
-  session. Ordinary notes are separate. Unrecorded new-editor fields are not
-  currently a restart checkpoint; record before quitting to retain the revision.
-- Ctrl+S compares the complete before/after graph, reason, origin and affected
-  declared manuscript locations. PgDn/End reads the comparison; `e` returns to
-  editing, `r` opens confirmation, and literal `record` saves exactly one revision.
-  Stale/save failures retain input. Ctrl+F explicitly selects a newer basis for
-  another complete comparison; old consent is never reused.
+- In the card, Enter adds a line in prose, or opens a compact selection list
+  for roles, relationship types and linked records. Arrow keys choose, Enter
+  selects/toggles membership, and Esc closes the list to the same field. Arbitrary
+  typing/paste cannot change these closed fields, even with no available choices.
+  Tab selects the next fixed section, and
+  Ctrl+P toggles document preview. Esc from preview returns to the same source;
+  Esc from editing returns to the prior graph/reader with input retained.
+  PgUp/PgDn or the wheel scrolls without moving the caret; typing or changing
+  section reveals it again. Ctrl+G opens source/history and scientific metadata;
+  `o` explicitly toggles original/audit there, and Esc restores the same buffer.
+  Ctrl+O opens the advanced field list; Enter chooses defined roles/types/endpoints
+  or opens a full field. The title stays single-line; multiline paste is refused
+  with the previous title retained, and ordinary typing/undo remains available. Ordinary notes are separate. Unrecorded new-editor fields are not
+  currently a restart checkpoint; normal quit warns about their loss. Record
+  before quitting to retain the revision. Merely inspecting a field creates no
+  pending edit.
+- On an otherwise blank prose line, typing `/` opens a small Markdown menu:
+  headings, lists, tasks, quotes, code, a table, divider and emphasis. Type a
+  Korean/English name to filter, choose with arrows and Enter. Esc closes while
+  retaining the literal input; undo restores the slash query. Pasted text and
+  URL/path slashes never select commands. Templates insert source syntax only;
+  they do not generate research content or record anything.
+  Opening an AI edit cannot overwrite already modified card input: first return
+  with `n` to record or undo that writing. Viewing an unchanged AI item alone
+  does not count as authored pending work; the original response remains retained.
+- Ctrl+S prepares review, first focusing the revision reason if it is blank.
+  The default review shows each changed field's literal Before/After, reason,
+  inherited origin and affected declared manuscript locations. `a` toggles the
+  complete exact audit. PgDn/End reaches the end; `e` returns to editing, `r`
+  opens a fresh confirmation, and typed `record` saves exactly one revision.
+  Reading to the end is not proof of understanding or recording. Switching
+  comparison/audit or width resets the end-of-reading flag. Stale/save failures retain
+  input. Ctrl+O then Ctrl+F explicitly selects a newer history basis for a fresh
+  comparison; old consent is never reused. Successful recording restores the
+  original view with its selection revalidated against the new graph.
 - **Edit a recorded scientific connection** opens its type, endpoints and reason.
   Ctrl+N cycles incident scientific edges. Fixed `supports`/`challenges`/`qualifies`
   choices retain their registry definitions. Invalid dependencies refuse recording.
@@ -5618,6 +5677,23 @@ create-only `project convert-profile` workflow for eligible old projects.
   item. New nodes/item-local dependencies retain the existing explicit selected
   staging path; ordinary advice is never parsed into graph edits automatically.
   No new provider request occurs. These fields do not widen legacy outbound context.
+
+Section labels such as **Statement**, **Scope**, **Observation** and
+**Method** cannot be renamed; their body text is the actual recorded field,
+not another note. Reading renders headings, emphasis, lists/task markers,
+quotes, fenced code, links with visible destinations and simple pipe tables.
+This is a finite Markdown subset, not full CommonMark/GFM: no math typesetting,
+HTML execution, image/link loading or automatic checkbox actions. Unsupported
+constructs remain text. Authored headings start with `§` to distinguish them from
+fixed labels; dollar-delimited math stays literal. Wide tables use columns; narrow tables list each row's
+named cells. Code/measurement strings retain their values. Raw/audit reading
+and source editing keep literal Markdown. Preview is unrecorded; Ctrl+S opens
+the existing exact scientific comparison before typed `record` confirmation.
+Recorded source survives restart and backup; unrecorded editor input remains
+session-only. The synthetic demo and legacy episode profile do not gain direct
+recording from this shortcut. Table-backed observation statements still use an
+explicit typed-measurement transition; this text editor cannot overwrite their
+table or reassign already measured units/conditions.
 
 The new operation/storage contracts are research command v13, paper-work v23,
 project-work v19, selected canonical-share v2 and explicit personal/backup frame `0b`. Older readers refuse

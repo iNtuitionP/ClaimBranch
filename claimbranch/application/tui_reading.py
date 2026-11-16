@@ -11,6 +11,10 @@ class Reading:
     @staticmethod
     def _rows(content, width, relation):
         for index, (text, style) in enumerate(content):
+            if style == 'markdown':
+                from .tui_markdown import render
+                yield from render(text, width)
+                continue
             if index == 1 and style == 'body':
                 style = 'lead'
             preview = not relation and style in ('supports','challenges','qualifies','inconclusive') and any(text.startswith(kind + ' → ') for kind in

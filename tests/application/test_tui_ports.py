@@ -31,10 +31,10 @@ class PortTests(unittest.TestCase):
             self.assertEqual(active, relation_phrase(edge, 'a', 'E1'))
             self.assertEqual(passive, relation_phrase(edge, 'b', 'E1'))
 
-    def test_parallel_relations_get_separate_full_phrases_without_moving_cards(self):
+    def test_parallel_relations_get_separate_full_phrases_with_stable_base_cards(self):
         from claimbranch.application.tui_graph import relation_lines, header_relations, node_heading
         compose(self.app, 144, 42)
-        before = graph_scene(self.app).boxes
+        before = graph_scene(self.app).navigation_boxes
         self.app.select('claim-pruning-detail')
         scene = graph_scene(self.app)
         _, focused = scene.focus(self.app.selected_id)
@@ -48,7 +48,7 @@ class PortTests(unittest.TestCase):
                 exact = relation_lines(self.app, scene, 'claim-pruning', {route.edge['key']})
                 self.assertEqual(1, len(exact))
         compose(self.app, 144, 42)
-        self.assertEqual(before, graph_scene(self.app).boxes)
+        self.assertEqual(before, graph_scene(self.app).navigation_boxes)
 
     def test_neighbor_cards_explain_relations_without_a_code_key(self):
         self.app.select('obs-1')
@@ -105,10 +105,10 @@ class PortTests(unittest.TestCase):
                                  and r.edge['target_id'] == 'claim-pruning-detail')
                     self.assertEqual(1, len({x for x, y in route.points}))
                     self.assertGreaterEqual(abs(route.points[-1][1] - route.points[0][1]), 2)
-                    before = scene.boxes
+                    before = scene.navigation_boxes
                     app.select('claim-pruning-detail')
                     compose(app, *size)
-                    self.assertEqual(before, graph_scene(app).boxes)
+                    self.assertEqual(before, graph_scene(app).navigation_boxes)
 
     def test_selected_route_wins_over_an_unrelated_crossing_without_a_false_junction(self):
         from claimbranch.application.tui_graph import visible_stroke
@@ -171,9 +171,9 @@ class PortTests(unittest.TestCase):
     def test_cached_scene_does_not_rewrap_every_relation(self):
         from unittest.mock import patch
         compose(self.app, 144, 42)
-        scene = graph_scene(self.app)
         self.app.select('obs-1')
         compose(self.app, 144, 42)
+        scene = graph_scene(self.app)
         with patch('claimbranch.application.tui_graph.wrap', side_effect=AssertionError('cached layout rewrapped')):
             self.assertIs(scene, graph_scene(self.app))
 

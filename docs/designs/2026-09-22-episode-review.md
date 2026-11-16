@@ -2,7 +2,7 @@
 kind: design
 status: in-review
 owners: maintainers
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-16
 ---
 
 # Design: a research judgment that remains understandable
@@ -75,6 +75,11 @@ remain distinct from the subsequently reported
 [actual registration-review barrier](../plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#alpha5-actual-dry-run-feedback-assessment).
 
 ## Responsive terminal reading refinement
+
+This section records the checked November 10 baseline. The owner's subsequent
+[compact graph and focus expansion request](#compact-graph-and-focus-expansion)
+changes the next design direction; selection-independent card size below is
+current behavior, not a constraint against that requested exploration.
 
 Implementation brief, 2026-11-10; locally implemented and checked, with host/release
 limits recorded in the linked plan. The owner reports crowded graphs,
@@ -223,6 +228,185 @@ and test it against dispatch so displayed shortcuts do what they say. Retain
 existing bindings; `Esc` closes to the identical view/editor. Help never sends
 AI, records science or consumes a prior confirmation.
 
+### Node reading content audit
+
+2026-11-14 owner feedback: Enter opens a hard-to-read detail view. This baseline
+requirements/reference assessment preceded the selected Markdown increment below.
+It records the pre-change layout; the later increment moves scientific prose and
+status earlier, removes the empty-note prompt and exposes direct body editing.
+The broader first-page/source/history regrouping remains a design proposal. The
+researcher action is to understand one selected claim, result or experiment and
+its actual connections without losing the argument or scanning storage fields.
+The owner's earlier requests established meaningful node language, defined edge
+types, direct editing and visual impact exploration. They did not require every
+stored field or a second judgment form on the first reading page. The
+[structured-reader contract](#structured-readers-and-short-help) supplies the
+more detailed scientific/provenance requirements.
+
+The current renderer was exercised through the Enter handler on the synthetic
+manual paper, with folds open and AI off. At144×42, the reader has46 terminal
+cells across and25 content rows. Claim/result/run/plan documents have31/53/42/40
+wrapped rows respectively. This is composed-frame evidence, not a private-paper
+or physical-host observation. `TerminalWorkspace.detail` currently puts claim
+uses before an observation's statement, a note prompt before scope/method, and
+generic role/parent/status fields after the record identifier. `metadata` retains
+otherwise unknown fields through a generic tree presenter. That prevents silent
+loss but still produces a storage-oriented inventory. Lazy wrapping fixes repeat
+render cost; it does not establish reading hierarchy. Claim status can fall off
+the initial page even in this small fixture.
+
+Primary product documentation inspected2026-11-14:
+
+| Reference | Information actually described | Candidate adaptation and limit |
+| --- | --- | --- |
+| [Heptabase card elements](https://wiki.heptabase.com/fundamental-elements) and [interface logic](https://wiki.heptabase.com/user-interface-logic) | Authored blocks, lists, tables and math in card content; backlinks, tags/properties and containing whiteboards in Info/context panels | Make the scientific content readable first, with related records and metadata separately reachable; a generic backlink is not a typed scientific edge |
+| [Kialo sources](https://support.kialo-edu.com/en/hc/adding-a-link/) and [claim menu](https://support.kialo-edu.com/en/hc/navigating-the-claim-menu/) | Claim text with attached citation and optional quote/note; comments/edit history and voting statistics open separately | Show what the source says and why it is attached, keeping revisions separate; never import vote-based strength into scientific status |
+| [Obsidian Canvas](https://obsidian.md/help/plugins/canvas) | Text/Markdown, note/file or media cards; a note card can target one heading or block | Preserve authored structure and reach the exact source section; plain text cards do not provide all note/backlink semantics |
+| [MLflow Tracking](https://mlflow.org/docs/latest/ml/tracking/#tracking-ui) | Runs record metrics, parameters, start/end times, code context and artifacts; UI supports metric visualization, comparisons and result access | Group results, conditions and source artifacts by purpose; execution metadata cannot substitute for prediction, falsifier or scientific judgment |
+
+Recommended next comparison, not yet implemented: a type-specific first page
+followed by on-demand connections, source and history. Claims lead with statement,
+scope, scientific status and active wording/caveat/companion limits. Observations
+lead with recorded result/table, unit, comparison, conditions and current validity;
+their experiment and exact typed claim uses remain reachable. Completed experiments
+lead with question/method and recorded outcomes; plans lead with objective,
+prediction/falsifier and an unmistakable unrun state. Missing historical fields
+stay missing. The same first page retains short origin/staleness/unresolved-work
+signals, while detailed mapping paths, IDs, hashes and event history sit behind
+explicit source/audit reading. Personal notes do not displace scientific scope.
+Impact stays on the graph; neither an AI-written summary nor an aggregate value
+is invented to make the page shorter.
+
+Compare this grouped first page against collapsible sections on the same long
+Korean/English and table-backed records. Check whether the initial viewport shows
+the subject, decisive condition and relevant caveat, and whether exact values,
+every typed connection, source and retained history remain keyboard-accessible.
+Reading returns to the same graph selection and preserves unfinished writing.
+No implementation or new usability pass is claimed by this assessment.
+
+### Fixed sections with editable Markdown bodies
+
+Owner clarification,2026-11-14 after viewing the implementation: English labels
+are acceptable. The readability complaint concerns a long, flat sequence of
+technical source/revision details, amplified by unfamiliar English; it is not
+a requirement to translate every control. The full-screen raw editor also feels
+like a separate code editor. Preserve this distinction in subsequent work:
+changing language and adding a slash menu alone do not solve composition or
+reading/editing continuity. The owner subsequently authorized the in-place
+editing refinement below; it now replaces the default full-screen body editor.
+Unfamiliar-user usability remains an observation to collect.
+
+Owner correction,2026-11-14: `n` must edit the card itself, including statement
+and scope, rather than only a separate note. Keep those section labels fixed;
+let Tab switch editable bodies without leaving the card. In an empty line,
+`/` opens a keyboard-selectable Markdown block menu; paths, URLs and pasted
+slashes remain text. Inserted syntax is unrecorded writing with undo, not AI
+generation or scientific authority. Existing personal notes remain separately
+reachable through named actions and Ctrl+N; N still recovers cancelled notes.
+Default reading explains external origin and revisions with concise
+AI/unknown/unresolved signals; English headings are allowed. `h` opens fuller source/history;
+the original raw reader remains explicit. Scientific caveats, tables and gate
+failures cannot disappear into that audit disclosure. `?` becomes a centered,
+content-sized single-column key list, with scrolling and an explicit return.
+No new persistence schema or provider call is part of this correction.
+
+Owner-selected refinement,2026-11-14: fixed semantic section headings identify
+claim statement, scope, observation, method and similar fields. The person can
+rewrite their bodies, including AI-assisted text, rather than being limited to a
+personal note. Render authored Markdown as a document while retaining its exact
+source for editing, comparison and history. Section headings and closed category
+choices stay application-owned; headings written inside a body cannot rename or
+rebind the semantic field. Titles remain short, independently editable text.
+
+Implement through the existing selected-record editor and versioned graph
+revision path. Expose editing directly from the reader, use readable fixed field
+labels, and provide full multiline editing plus an explicit rendered preview.
+Markdown is a presentation of the existing string fields, not a new shadow note
+that replaces scientific content. AI origins and original imported records remain
+retained. Observation changes use correction history; already measured units and
+conditions cannot silently reinterpret existing values. Structured values and
+categories continue to use their existing validated forms. Manuscript blocks and
+retained source bytes remain read-only; their association fields are editable.
+
+The terminal renderer supports a documented finite Markdown subset: paragraphs,
+headings, emphasis, lists/tasks, quotes, fenced code, links and simple pipe tables.
+It retains unsupported syntax literally, shows link destinations, does not fetch
+images/links or execute code/HTML, and preserves exact numbers and source text.
+This is not a claim of full [CommonMark](https://spec.commonmark.org/0.31.2/) or
+[GFM](https://github.github.com/gfm/) conformance. Code and table values must not
+be reformatted into a different scientific value. The plain source/audit view
+remains available. Wide/narrow, Korean input, edit/preview/cancel/reopen and AI
+origin-return checks must precede completion, with actual Opus cross-review.
+
+Authored headings carry a `§` prefix, distinct from fixed field labels even
+without color. Dollar-delimited math stays literal; intraword multiplication and
+power operators are not emphasis. Code wrapping marks continued source lines.
+These are conservative display rules for scientific prose, not math typesetting.
+
+### In-place card editing reference assessment
+
+Primary documentation inspected2026-11-14 after the owner's editor feedback.
+These are observed product descriptions and local design inferences, not a
+hands-on usability study of the reference apps.
+
+| Reference | Documented behavior | Proposed adaptation |
+| --- | --- | --- |
+| [Linear issue editing](https://linear.app/docs/creating-issues#editing-issues) and [editor](https://linear.app/docs/editor) | Edit title/description inline; description history opens separately; Markdown converts to rich text, with selection toolbar and slash formatting | Keep the card's title, scientific bodies and context in place while editing; place History behind a deliberate action |
+| [Obsidian Live Preview](https://obsidian.md/help/edit-and-read) | Render text inline, reveal underlying syntax when the cursor enters formatted content; keep explicit Source mode | Start with the active semantic section editable and surrounding sections rendered; later consider finer block focus without altering exact source |
+| [Notion writing](https://www.notion.com/help/writing-and-editing-basics) | In-document blocks, slash insertion and block conversion/actions | Make slash insertion operate within the visible document, with concise choices; do not mistake the menu alone for document editing |
+| [Micro](https://micro-editor.github.io/) and [key-event limits](https://github.com/micro-editor/micro/blob/master/runtime/help/keybindings.md) | Familiar editor bindings and mouse selection are available in a terminal; events depend on what the host transmits | Keep direct typing, obvious controls and keyboard fallback; qualify mouse selection/modified keys on Herdr rather than assuming desktop behavior |
+
+Selected and implemented candidate: `n` activates the existing card in place, showing
+editable **Title** first, then **Statement**, **Scope** and all applicable
+record properties under fixed semantic headings. The November16 owner feedback
+identified that body-first focus hid the title above the viewport and omitted
+closed properties. Tab now reaches every record-editor field; Enter opens a
+bounded category/reference chooser over the same card and selection/cancel
+returns to that field. Empty choice sets preserve the current value with an
+explanation. Single-line titles refuse multiline paste without rewriting it.
+Only the active section has a caret/boundary; other bodies keep their document
+rendering. Tab selects the next section without replacing the entire screen.
+On wide terminals the graph remains beside it; narrow terminals retain the same
+card identity and scroll context. The footer shows a small set of named actions,
+with formatting beside the caret and full controls in help. Source mode remains
+an explicit secondary option. This bounded section-level approach reuses exact
+field buffers; full rich-text caret mapping is a later experiment, not promised
+by a slash-menu implementation.
+
+Separate the content hierarchy: title/kind/status, scientific body and conditions,
+then concise typed connections and source signals. Source and History open on
+demand instead of appending an audit dump. AI influence, unknown authorship,
+unresolved mappings and scientific caveats remain visibly indicated; no automatic
+summary can replace exact source or erase an obligation. Use concise English
+labels throughout the application UI, as selected by the
+owner on November16, including settings, help, formatting and source/history.
+Preserve the researcher's chosen language in titles and body text; UI translation
+does not rewrite saved research. The card and advanced editor share one label map.
+
+Editing produces unrecorded writing. Leaving a section cannot accept a change,
+rename a fixed semantic field, create an edge from a mention, or erase AI origin.
+Review changes should be human-readable field differences with existing exact
+confirmation; the earlier history stays retained. Draft persistence/autosave is
+separate work and must not be implied by a desktop reference's behavior.
+
+Composition check on the same synthetic RLVR card: the in-place reader keeps a
+stable graph/card division at160×42; an overlaid bounded sheet covers graph
+connections and repeats the card beneath it. Retain the reader composition.
+At80×24 only the card is visible, with bounded scrolling and an explicit return.
+The active section exposes its Markdown source; switching to Scope renders the
+Statement, preserving scientific text and fixed labels. Source AI/unknown and
+unresolved-field signals remain above the scrolled document. Full source and
+scientific context open through Ctrl+G without losing editing state.
+
+Ctrl+S shows field-specific Before/After, the reason, inherited origin and
+manuscript reach. `a` opens the exact complete audit; changing review display or
+width resets its end-of-comparison state. Fresh typed `record` remains required.
+Recording and cancellation restore the original navigation; temporary editor
+panning is excluded from saved view preferences. Unrecorded buffers remain
+session-only. The advanced field list remains available through Ctrl+O or V.
+Actual checks and Opus findings are recorded in the existing ExecPlan; no
+persistence schema, scientific authority or release boundary changes here.
+
 ### Reference board and limits
 
 Primary sources inspected 2026-11-10. Borrow interaction mechanisms, not assets
@@ -239,6 +423,94 @@ or a replacement application framework:
 The implementation should make technical defects reproducible on owned data,
 then collect one short actual Herdr reading/scrolling observation. Human
 comprehension and host behavior remain separate from frame timings and CI.
+
+## Compact graph and focus expansion
+
+Research and implementation brief, 2026-11-14. The owner requests small default
+nodes so the argument structure fits more readily, with only the focused node
+growing to reveal detail. The previous `tui_graph.graph_scene` allocated28–48
+terminal-cell card widths and focus changed emphasis without geometry.
+Larger cards improve local reading but consume the overview's space. This is a
+new presentation direction within PG-1–PG-5, not a return to ID-only nodes.
+
+**Researcher action:** identify the main branches, focus one scientific statement
+or result, inspect its exact connections and return without losing the map.
+Use the same behavior in thesis entry and experiment/result entry; the latter
+must retain its selected root and actual result-to-claim direction. The graph
+can share evidence and contain cross-links, so a tree-shaped reading projection
+must not discard those relationships or duplicate accepted observations.
+
+### Reference assessment
+
+Primary documentation and research inspected2026-11-14. These sources describe
+mechanisms, not measured usability of ClaimBranch or a proposed framework change.
+
+| Reference and inspected view | Mechanism to borrow | Limit when adapting |
+| --- | --- | --- |
+| [DOITrees Revisited, Heer and Card2004](https://jheer.org/publications/2004-DOITree-AVI.pdf), description and space constraints | Focus-dependent size/content, aggregate hidden subtrees, ancestor context and controlled transitions | Its interest estimate controls display, not scientific importance; unrestricted geometric distortion is a poor starting point for a terminal argument graph |
+| [SpaceTree, UMD HCIL](https://www.cs.umd.edu/projects/hcil/spacetree/), project description | Allocate available space to explored branches; preview the topology of branches that remain closed | Space-aware expansion does not make every node's full text readable simultaneously; preserve explicit folds and omitted-content cues |
+| [Kialo discussion minimap](https://support.kialo-edu.com/en/hc/discussion-minimap/), Tree and Sunburst navigation | Keep the selected path and nearby claims readable; optionally show the whole structure with the current region marked | Kialo distinguishes local Tree navigation from the all-claim Sunburst. Its pro/con vocabulary must not replace ClaimBranch's scientific edge types |
+| [React Flow contextual zoom](https://reactflow.dev/examples/interaction/contextual-zoom), example description | Change the amount of node content with available display space | This example responds to viewport zoom, not selection. Focus-driven content is our adaptation; terminal font size does not shrink with a graph zoom |
+| [yWorks incremental diagram layout](https://www.yworks.com/pages/incremental-diagram-layout), insertion comparison | Preserve relative order and move existing neighbors only enough to make space | The example concerns insertion. Applying its principle to an enlarged selected card needs a prototype and route/collision checks |
+
+### Terminal implementation and remaining comparison
+
+The owner authorized implementation after the reference assessment. The checkout
+now implements compact base cards, selected source enlargement into spare lane
+width and downward displacement within that column only. All edge routing uses
+the widest card in each column; navigation uses the unexpanded base positions.
+The map is top-left anchored rather than recentered on selection. Brief/Source
+detail and the existing explicit reader remain available. No animation, pointer
+hover expansion, new view sidecar field or scientific operation was added.
+Long aliases are clipped before scientific kind/state. Connected draft edges
+remain explicit on card cues, including parallel edges, notes, folds and search;
+shared solid/dotted strokes alone are not an authority label. Expansion is
+bounded by the pane where the compact card fits. Source wrapping is cached with
+a node-count bound so unchanged large maps do not repeatedly wrap each record.
+The following rationale guided this implementation; the callout alternative
+remains unimplemented, and human comprehension/physical-host comparison remains
+unverified. The linked plan records checks and review separately.
+
+- A small card leads with a meaningful authored title or faithful source
+  excerpt, normally one or two content lines, plus necessary kind/status cues.
+  IDs remain secondary. Do not shorten a qualification into a stronger claim;
+  missing/truncated detail stays explicit and available. No automatic AI summary
+  is needed for this view.
+- Focus enlarges only that card and reveals more of its recorded statement,
+  scope or measurement context. Direct neighbors and their typed edges gain
+  emphasis without growing. A large table or audit history still has an
+  explicit reader; focus must not turn one node into a full-screen document.
+- Use local expansion that holds the selected anchor/rank and
+  relative branch order, moving only colliding nearby geometry. Route edges
+  around the new box. Do not run an unconstrained whole-graph layout on every
+  selection or automatically refit the camera after every focus change.
+- Retain an anchored detail callout over the same compact base as an unimplemented
+  alternative for later feedback, acknowledging that overlays can obscure other nodes/edges.
+  Neither candidate may promise simultaneous fixed positions, unlimited detail
+  and zero occlusion. When space is insufficient, use explicit pan/fold/reader
+  fallback rather than shrinking text below legibility or hiding an edge.
+- Keep branch expansion separate from card expansion: focus reveals a card's
+  content, while explicit activation reveals additional graph records. Preserve
+  the owner's fold choices and back path. Very large graphs need branch
+  summaries/local scope as well as small cards; the overview cannot show every
+  full statement at once.
+- Fold indicators retain exact canonical relationship types and accessible
+  internal/boundary connections, challenges, qualifications, companions and
+  outstanding obligations. Counts indicate hidden content, never evidence
+  strength. Any display interest estimate is separate from scientific status.
+- Keyboard focus is primary. Wheel/pan does not select nodes or repeatedly
+  expand cards. Optional pointer focus needs stable hit targets; rapid navigation
+  should render the latest focus without queuing animations. Preserve the
+  existing bounded input path and offer a static/reduced-motion presentation.
+
+The next design comparison should use identical long Korean/English content,
+shared evidence and cross-links at80×24,144×42 and220×52 in both entries. Check
+whether the person can recognize the branches, follow a challenge or shared
+result, read the focused content and return without hunting for moved nodes.
+Inspect collision/edge visibility, bottom-edge scrolling, focus near viewport
+bounds, resize and rapid input in the actual TUI. Automated state checks cannot
+establish human comprehension or physical Herdr trackpad behavior. No claim is
+made that this exploration fixes the separate changed-checkpoint latency.
 
 ## Foldable two-entry graph and direct editing
 
@@ -292,6 +564,10 @@ presentation fields only; every load validates revision/context, and this policy
 never governs scientific history or writing checkpoints.
 
 ### Folding and exact connections
+
+The following interaction records the implemented baseline. The later
+[focus expansion proposal](#compact-graph-and-focus-expansion) supersedes its
+fixed-card-size design direction, while preserving explicit branch unfolding.
 
 Activation (an explicit expand key or click) of a folded card reveals one level;
 keyboard and pointer equivalents must be visible. Moving focus or hovering alone emphasizes

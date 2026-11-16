@@ -63,6 +63,31 @@ class TerminalProcessTests(unittest.TestCase):
                                         cwd=ROOT, env=env, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         **({'start_new_session': True} if no_job_control else {'process_group': 0}))
 
+    def test_compact_focus_source_and_two_entries_in_actual_terminal(self):
+        self.resize(180, 46)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('ARGUMENT GRAPH')
+        self.send('*', '10/10 visible')
+        self.send('/obs-1\n', 'obs-1')
+        self.send('\x1b')
+        self.send('\x0c', 'mask seed 42')
+        self.expect('0.4 percentage points')
+        self.send('/run-accuracy\n', 'run-accuracy')
+        self.send('\x1b')
+        self.send('2\x0c', 'EVIDENCE GRAPH')
+        self.expect('R1 / RUN')
+        self.send('\x0e', 'MY NOTE')
+        self.send('\x1b[200~포커스 이동 후 이어 쓰기\x1b[201~\x13', 'Note kept')
+        self.send('\x1b')
+        self.resize(80, 24)
+        self.send('1\x0c', 'ARGUMENT GRAPH')
+        self.send('2\x0c', 'EVIDENCE GRAPH')
+        self.send('\x0e\x0c', '포커스 이동 후 이어 쓰기')
+        self.send('\x1b')
+        self.send('q', 'UNSAVED DRAFTS')
+        self.send('y')
+        self.assert_restored(0)
+
     def test_fragmented_paste_prefix_does_not_dispatch_pasted_shortcuts(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('ARGUMENT GRAPH')
@@ -93,7 +118,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.launch(navigation='graph', ai_off=True)
         self.expect('ARGUMENT GRAPH')
         self.send('d', 'READ')
-        payload = ('\x1b[<65;20;10M' * 200 + '\x1b[<64;20;10M' + 'n' +
+        payload = ('\x1b[<65;20;10M' * 200 + '\x1b[<64;20;10M' + '\x0e' +
                    '\x1b[200~트랙패드 다음 입력\x1b[201~').encode()
         os.set_blocking(self.master, False)
         deadline = time.monotonic() + 10
@@ -128,14 +153,77 @@ class TerminalProcessTests(unittest.TestCase):
         self.resize(80,24);self.send('\x0c','EDIT RECORDED GRAPH');self.send('\x1b')
         original=helper.project.work.history.view('main')['claim']['statement']
         self.send('\x1b[H'+('\x1b[3~'*min(len(original),240))+'\x1b[200~제목은 직접 고친다\x1b[201~\t\t')
-        self.send('\x1b[200~Keep the original scientific statement.\x1b[201~\x13\x0c','"after"')
-        self.send('\x1b[F\x0c','"writes": false');self.send('r','Type record')
+        self.send('\x1b[200~Keep the original scientific statement.\x1b[201~\x13\x0c','Review changes')
+        self.send('\x1b[F\x0c','End of comparison');self.send('r','Type record')
         self.send('record\r','Graph revision recorded')
         self.send('q');self.assert_restored(0)
         with PersonalProjectStore(helper.work) as store:
             p=store.load();app=project_workspace(p);self.assertEqual('제목은 직접 고친다',app.title('T'))
             self.assertEqual(original,p.work.history.view('main')['claim']['statement'])
             self.assertEqual(helper.project.work.history.commands,p.work.history.commands[:-1])
+
+    def test_markdown_body_edit_preview_and_durable_return_in_actual_terminal(self):
+        from application import test_graph_edits as prior
+        from claimbranch.application.personal_project import PersonalProjectStore
+        helper=prior.GraphEditTests();helper.setUp();self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        original=helper.project.work.history.view('main')['claim']['statement']
+        source='## Limits\n\n**Rubric improvement** alone is insufficient.\n- 사람의 블라인드 평가 필요'
+        self.resize(120,36)
+        self.launch(personal_arguments=['open','--directory',str(helper.work)])
+        self.expect('ARGUMENT GRAPH');self.send('d','n edit card')
+        self.send('V','EDIT RECORDED GRAPH');self.send('\r','Markdown source')
+        self.send('\x1b[H'+'\x1b[3~'*len(original))
+        self.send('\x1b[200~'+source+'\x1b[201~\x10','Preview · not recorded')
+        self.expect('사람의 블라인드 평가 필요')
+        self.resize(80,24);self.send('\x0c','Preview · not recorded')
+        self.send('\x1b','Markdown source');self.send('\x1b','Enter: edit body')
+        self.send('\t\x1b[200~Clarify the bounded claim.\x1b[201~\x13','Review changes')
+        self.send('\x1b[F\x0c','End of comparison');self.send('r','Type record')
+        self.send('record\r','Graph revision recorded');self.send('q');self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            saved=store.load()
+            self.assertEqual(source,saved.work.history.view('main')['claim']['statement'])
+            self.assertEqual(helper.project.work.history.commands,saved.work.history.commands[:-1])
+        self.output=b'';self.launch(personal_arguments=['open','--directory',str(helper.work)])
+        self.expect('ARGUMENT GRAPH');self.send('d\x0c','Thesis')
+        self.expect('Rubric improvement');self.send('q');self.assert_restored(0)
+
+    def test_n_card_slash_scope_help_and_record_return_in_actual_terminal(self):
+        from application import test_graph_edits as prior
+        from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        from claimbranch.application.graph_edits import editable_record
+        helper=prior.GraphEditTests();helper.setUp();self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+            app=project_workspace(helper.project);app.recovery=PersonalProjectRecovery(store,app,helper.project)
+            app.select('C');app.keep_note('Separate note');app.recovery.save(app)
+        self.resize(120,36)
+        self.launch(personal_arguments=['open','--directory',str(helper.work)])
+        self.expect('ARGUMENT GRAPH');self.send('n','EDIT CARD')
+        self.send('\x1b[200~ / Edited title\x1b[201~\t','Statement')
+        self.send('\r/h2','Heading 2');self.send('\r\x1b[200~추가 단서\x1b[201~')
+        self.send('\t\x0c','Scope')
+        self.send('\x1b[200~ / 이번에 측정한 조건\x1b[201~\x13\x0c','Reason for change')
+        self.send('\x1b[200~본문과 범위를 명확히 했다.\x1b[201~\x13','Review changes')
+        self.send('\x1b[F\x0c','End of comparison');self.send('r','Type record')
+        self.send('record\r','Graph revision recorded')
+        self.send('?','Shortcuts');self.send('\x1b[6~\x0c','Write a personal note')
+        self.send('\x1b');self.send('h','Source & history')
+        self.send('\x1b');self.send('q');self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            saved=store.load();body=editable_record(saved,'C')['body']
+            self.assertTrue(editable_record(saved,'C')['title'].endswith(' / Edited title'))
+            self.assertTrue(body['statement'].endswith('\n## 추가 단서'))
+            self.assertTrue(body['scope'].endswith(' / 이번에 측정한 조건'))
+            app=project_workspace(saved);app.select('C');self.assertEqual('Separate note',app.note())
+            self.assertEqual(helper.project.work.history.commands,saved.work.history.commands[:-1])
+        self.output=b'';self.launch(personal_arguments=['open','--directory',str(helper.work)])
+        self.expect('ARGUMENT GRAPH');self.send('n','EDIT CARD')
+        self.send('\t\x0c','Statement');self.expect('## 추가 단서');self.send('\t\x0c','Scope')
+        self.expect('이번에 측정한 조건');self.send('\x1b');self.send('\x1b');self.send('q');self.assert_restored(0)
 
     def test_personal_init_writing_resize_restart_without_device_keys(self):
         from claimbranch.application.personal_project import PersonalProjectStore
@@ -155,7 +243,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.expect('PERSONAL'); self.expect('AI OFF')
             self.send('e', 'YOUR JUDGMENT')
             self.send('\x1b[200~아직 판단 중이다.\x1b[201~\t조건을 더 확인한다.\x13', 'Draft kept')
-            self.send('n', 'MY NOTE')
+            self.send('\x0e', 'MY NOTE')
             self.send('\x1b[200~직접 쌓아가는 논지\x1b[201~\r둘째 줄\x13', 'Note kept')
             self.resize(80, 24); self.send('\x0c', 'PERSONAL')
             self.send('q'); self.assert_restored(0)
@@ -309,7 +397,7 @@ class TerminalProcessTests(unittest.TestCase):
             path = Path(directory) / 'work.cbw'; earlier = path.read_bytes()
             self.launch(navigation='graph', series=True, ai_off=True, work_dir=directory)
             self.expect('writing recovery', timeout=30)
-            self.send('n', 'MY NOTE')
+            self.send('\x0e', 'MY NOTE')
             self.send('\x1b[200~ / 최신 글은 메모리에 남는다\x1b[201~\x13', 'Note kept')
             deadline = time.monotonic() + 8
             while path.read_bytes() == earlier and time.monotonic() < deadline:
@@ -327,7 +415,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.resize(132, 38); self.send('\x0c', 'WRITING SAVE')
             self.send('\x1b')
             self.send('\x0c', '; actions')
-            self.send('n\x0c', '최신 글은')
+            self.send('\x0e\x0c', '최신 글은')
             self.expect('메모리에 남는다')
             self.send('\x1b')
             self.send('q'); self.expect('DRAFT SAVE FAILED')
@@ -361,7 +449,7 @@ class TerminalProcessTests(unittest.TestCase):
                     store.save(project, preview=preview)
             self.launch(project_dir=directory)
             self.expect('ARGUMENT GRAPH', timeout=30)
-            self.send('n', 'MY NOTE')
+            self.send('\x0e', 'MY NOTE')
             self.send('\x1b[200~연결을 바꿔도 유지할 노트\x1b[201~\x13', 'Note kept')
             moved = Path(folder) / 'moved paper'; paper.rename(moved)
             self.send(';', 'ACTIONS /')
@@ -484,7 +572,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.expect('AI OFF')
             self.send('e', 'YOUR JUDGMENT')
             self.send('\x1b[200~아직 판단 중이다.\x1b[201~\t조건을 더 확인한다.\x13', 'Draft kept')
-            self.send('n', 'MY NOTE')
+            self.send('\x0e', 'MY NOTE')
             self.send('\x1b[200~직접 쌓아가는 논지\x1b[201~\x13', 'Note kept')
             self.send('q'); self.assert_restored(0)
             path.write_bytes(source + b'% external edit\n')
@@ -820,7 +908,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.expect('직접 작성한 공유 판단')
         self.expect('Linked:')
         self.send('\x1b')
-        self.send('n', 'MY NOTE')
+        self.send('\x0e', 'MY NOTE')
         self.send('\x1b[200~이 주장만의 노트\x1b[201~\x13', 'Note kept')
         self.send('q', 'LEAVE SESSION?')
         self.expect('judgment links')
@@ -1026,7 +1114,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('t', 'EPISODES')
         self.send('k\t', 'alternative')
         self.send('\r', 'Context changed')
-        self.send('n', 'MY NOTE')
+        self.send('\x0e', 'MY NOTE')
         self.send('\x1b[200~첫 단계의 노트\x1b[201~\x13', 'Note kept')
         self.send('W', 'PENDING WORK')
         self.send('\r', 'PENDING IF ACCEPTED')
@@ -1453,17 +1541,17 @@ class TerminalProcessTests(unittest.TestCase):
         self.launch(navigation="graph")
         self.expect("ARGUMENT GRAPH")
         self.send("/obs-1\n", "obs-1")
-        self.send("n", "MY NOTE")
+        self.send("\x0e", "MY NOTE")
         # Ordinary typing is repainted incrementally, so ask for a full frame
         # before asserting the complete phrase on the terminal wire.
         self.send("재현 메모\r다른 시드 확인\x0c", "다른 시드 확인")
         self.resize(62, 24)
         self.expect("재현 메모")
         self.send("\x13", "Note kept")
-        self.send("n", "Ctrl+S")
+        self.send("\x0e", "Ctrl+S")
         self.send("추가 입력\x0c", "추가 입력")
         self.send("\x1b", "Editing cancelled")
-        self.send("n", "MY NOTE")
+        self.send("\x0e", "MY NOTE")
         self.send("\x13", "Note kept")
         self.resize(156, 48)
         self.send("f", "Fit current scope")
@@ -1476,7 +1564,7 @@ class TerminalProcessTests(unittest.TestCase):
 
     def test_bare_escape_is_prompt_and_editing_suspend_resumes_after_resize(self):
         self.launch_job_shell()
-        self.send("n", "MY NOTE")
+        self.send("\x0e", "MY NOTE")
         self.send("shell continuity\x0c", "shell continuity")
         position = len(self.output)
         os.write(self.master, b"\x1a")
@@ -1503,7 +1591,7 @@ class TerminalProcessTests(unittest.TestCase):
             checkpoint = Path(directory) / "drafts.json"
             self.launch(navigation="graph", draft_file=checkpoint)
             self.expect("ARGUMENT GRAPH")
-            self.send("n", "MY NOTE")
+            self.send("\x0e", "MY NOTE")
             self.send("\x1b[200~복구할 미완성 메모\x1b[201~", "복구할 미완성 메모")
             deadline = time.monotonic() + 3
             while time.monotonic() < deadline:
@@ -1525,7 +1613,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_modified_keys_and_pasted_control_bytes_never_become_commands(self):
         self.launch(navigation='graph')
         self.expect('ARGUMENT GRAPH')
-        self.send('n', 'MY NOTE')
+        self.send('\x0e', 'MY NOTE')
         self.send('\x1b[200~literal\x03q\ntext\x1b[201~\x0c', 'literalq')
         self.send('\x1bb\x1bf\x1bq\x1b\x7f\x0c', 'MY NOTE')
         self.assertIsNone(self.process.poll())
@@ -1538,7 +1626,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.launch(navigation='graph', no_job_control=True)
         self.expect('ARGUMENT GRAPH')
         self.send('\x1a', 'No job-control shell')
-        self.send('n', 'MY NOTE')
+        self.send('\x0e', 'MY NOTE')
         self.send('still editable\x0c', 'still editable')
         self.send('\x03')
         self.assert_restored(130)

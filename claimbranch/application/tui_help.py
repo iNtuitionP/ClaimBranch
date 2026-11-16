@@ -21,20 +21,24 @@ def topics(app):
 def bindings(app):
     graph = app.focus == 'outline'
     return [
-        ('↑ ↓ ← →' if graph else '↑ ↓', 'Move between nodes' if graph else 'Read / choose a connection'),
-        ('Enter' if graph or app.reading_relation else 'Home End', 'Expand branch / read' if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
-        ('Space' if graph else 'PgUp PgDn', 'Fold / unfold branch' if graph else 'Page through content'),
-        ('1 / 2', 'Argument / experiments; 2 choose'),
-        ('d', READ_VIEWS['d'][0]),
-        ('r', 'Inspect typed connections'),
-        (';', 'All actions and availability'),
-        ('n / e', 'Write note / judgment'),
-        ('/', 'Find a node'),
-        ('f', 'Fit current graph'),
-        (',', 'Spacing, cards, mouse / copy'),
-        ('Tab', 'Change focused pane'),
-        ('Esc', 'Return to previous view'),
-        ('q', 'Save and quit' if app.recovery else 'Leave session'),
+        ('↑ ↓ ← →' if graph else '↑ ↓', 'Move between nodes' if graph else 'Scroll / select connection'),
+        ('Enter' if graph or app.reading_relation else 'Home End', 'Expand branch / read card' if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
+        ('Space' if graph else 'PgUp PgDn', 'Fold / unfold branch' if graph else 'Scroll page'),
+        ('1 / 2', 'Thesis / experiment views'),
+        ('n', 'Edit card title, content and properties'),
+        ('Tab · /', 'While editing: next field / format'),
+        ('d', 'Read card'),
+        ('h', 'Source & history'),
+        ('r', 'Read connection type and rationale'),
+        ('e', 'Write judgment and reason'),
+        ('Ctrl+N', 'Write a personal note'),
+        (';', 'All actions'),
+        ('/', 'Find node'),
+        ('f', 'Fit graph'),
+        (',', 'Spacing and mouse settings'),
+        ('Tab', 'Switch pane'),
+        ('Esc', 'Go back'),
+        ('q', 'Save and quit' if app.recovery else 'Quit'),
     ]
 
 
@@ -42,6 +46,7 @@ class HelpUI:
     def __init__(self, terminal):
         self.terminal = terminal
         self.page, self.index, self.scroll = 'keys', 0, 0
+        self.visible = 12
 
     def open(self):
         self.page, self.index, self.scroll = 'keys', 0, 0
@@ -68,50 +73,52 @@ class HelpUI:
             if self.page == 'topics':
                 self.index = (0 if event == 'home' else len(HELP) - 1 if event == 'end'
                               else max(0, min(len(HELP) - 1, self.index + amount)))
-            elif self.page == 'topic':
+            elif self.page in ('keys','topic'):
                 self.scroll = 0 if event == 'home' else 100000 if event == 'end' else max(0, self.scroll + amount)
 
     def wheel(self, dy):
-        if self.page != 'keys': self.key('down' if dy > 0 else 'up')
+        self.key('down' if dy > 0 else 'up')
 
     def draw(self, frame):
         HELP = topics(self.terminal.app)
         from .tui_retention import recovery_copy
-        w, h = max(10, frame.width - 4), max(6, frame.height - 2)
-        x, y = 2, 1
-        if frame.width < 48 or frame.height < 21:
-            page = 'KEYS' if self.page == 'keys' else 'HELP TOPICS'
-            frame.put(1, 1, '? ' + page + ' · enlarge to 48 × 21', 'heading', frame.width - 2)
-            frame.put(3, 1, 'Esc back · ; all actions', 'accent', frame.width - 2)
+        if frame.width < 48 or frame.height < 12:
+            frame.put(1, 1, 'Help · resize to at least 48×12', 'heading', frame.width - 2)
+            frame.put(3, 1, 'Esc Back · ; All actions', 'accent', frame.width - 2)
             return frame
-        frame.box(x, y, w, h, 'KEYS' if self.page == 'keys' else 'HELP TOPICS', True)
-        room = h - 5
+        w = min(72,frame.width-4)
+        if self.page=='keys': rows=bindings(self.terminal.app)
+        elif self.page=='topics': rows=HELP
+        else:
+            title,text=HELP[self.index]
+            rows=wrap(recovery_copy(self.terminal.app,text),w-6)
+        room = min(12,max(1,frame.height-8),max(1,len(rows)))
+        h=room+4
+        x,y=(frame.width-w)//2,(frame.height-h)//2
+        self.visible=room
+        self.bounds=(x,y,w,h)
+        frame.box(x,y,w,h,'Shortcuts' if self.page=='keys' else 'Help topics' if self.page=='topics' else 'Help',True)
         if self.page == 'keys':
-            rows = bindings(self.terminal.app)
-            columns = 2 if w >= 104 else 1
-            per_column = (len(rows) + columns - 1) // columns
-            for i, (key, action) in enumerate(rows):
-                column, row = divmod(i, per_column)
-                if row >= room: break
-                cell = (w - 4) // columns
-                left = x + 2 + column * cell
-                frame.put(y + 2 + row, left, key, 'accent', 13)
-                frame.put(y + 2 + row, left + 14, action, 'body', cell - 15)
-            frame.put(y + h - 2, x + 2, 'Tab topics · ; all actions · Esc / ? close', 'muted', w - 4)
+            self.scroll=min(self.scroll,max(0,len(rows)-room))
+            for row,(key,action) in enumerate(rows[self.scroll:self.scroll+room]):
+                frame.put(y+2+row,x+2,key,'accent',12)
+                frame.put(y+2+row,x+15,action,'body',w-17)
+            frame.put(y+1,x+2,f'{self.scroll+1}–{min(len(rows),self.scroll+room)} / {len(rows)} · ↓ / wheel for more','muted',w-4)
+            frame.put(y+h-2,x+2,'↑↓ / PgDn Scroll · Tab Topics · Esc Close','muted',w-4)
         elif self.page == 'topics':
             offset = max(0, self.index - room + 1)
             for row, (title, _) in enumerate(HELP[offset:offset + room]):
                 frame.put(y + 2 + row, x + 2, ('› ' if offset + row == self.index else '  ') + title,
                           'selected' if offset + row == self.index else 'body', w - 4)
-            frame.put(y + h - 2, x + 2, '↑↓ choose · Enter read · Tab keys · Esc back', 'muted', w - 4)
+            frame.put(y + h - 2, x + 2, '↑↓ Choose · Enter Read · Tab Shortcuts · Esc Back', 'muted', w - 4)
         else:
             title, text = HELP[self.index]
-            lines = wrap(recovery_copy(self.terminal.app, text), w - 6)
-            self.scroll = min(self.scroll, max(0, len(lines) - room + 1))
+            lines = rows
+            self.scroll = min(self.scroll, max(0, len(lines) - room))
             frame.put(y + 1, x + 2, clip(title, w - 4), 'heading', w - 4)
-            for row, text in enumerate(lines[self.scroll:self.scroll + room - 1]):
-                frame.put(y + 3 + row, x + 3, text, 'body', w - 6)
-            frame.put(y + h - 2, x + 2, '↑↓ / PgUp PgDn read · Esc topics · ? close', 'muted', w - 4)
+            for row, text in enumerate(lines[self.scroll:self.scroll + room]):
+                frame.put(y + 2 + row, x + 3, text, 'body', w - 6)
+            frame.put(y + h - 2, x + 2, '↑↓ / PgDn Scroll · Esc Topics · ? Close', 'muted', w - 4)
         return frame
 
 

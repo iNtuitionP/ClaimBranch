@@ -3,6 +3,14 @@ import base64
 
 
 def label(key):
+    names = {'authority':'Record basis', 'transport':'Import method', 'source_digest':'Source digest (SHA-256)',
+             'source_pointer':'Location in original source', 'source_sha256':'Source digest (SHA-256)',
+             'origin':'Content origin', 'recorded_at':'Recorded at', 'created_at':'Created at',
+             'rationale':'Reason', 'statement':'Statement', 'scope':'Scope', 'operation_id':'Operation ID',
+             'source_fidelity_verified':'Source fidelity verified',
+             'confirming_actor':'Confirming actor', 'confirming_actor_verified':'Confirming actor verified',
+             'event_id':'Observation event ID', 'expected_revision':'Expected revision ID'}
+    if key in names:return names[key]
     text = str(key).replace('_', ' ').replace('-', ' ')
     return text if str(key) in ('AI', 'H/A/U') else text[:1].upper() + text[1:]
 
@@ -93,7 +101,7 @@ def measurement(table, width):
 
 BASE_FIELDS = {'id', 'title', 'statement', 'objective', 'question', 'conditions',
                'metric', 'value', 'scope', 'method', 'source_ref', 'display_label',
-               'not_recorded', 'experiment_not_recorded'}
+               'not_recorded', 'experiment_not_recorded', 'status'}
 AUDIT_FIELDS = {'history', 'graph_revisions', 'original_statement'}
 CAPTIONS = {
     'graph_revisions': 'RECORDED REVISIONS / FRESH REVIEW REQUIRED',
@@ -107,19 +115,57 @@ CAPTIONS = {
 
 
 
-def metadata(app, width):
+ORIGIN_LABELS = {'human': 'Human', 'ai': 'AI', 'mixed': 'Human + AI', 'unknown': 'Unknown author'}
+RECORD_DETAILS = {'history', 'graph_revisions', 'original_statement', 'metadata_contributions',
+                  'historical_decisions', 'role', 'parent_ids', 'episode_id', 'run_id',
+                  'revision_id', 'measurement_revision', 'review_required'}
+
+
+def source_signals(content):
+    source=content.get('imported_source')
+    revisions=content.get('graph_revisions',[])
+    origins={r.get('origin') for r in revisions+content.get('metadata_contributions',[])}
+    paths=[]
+    if source:
+        origins.add(source.get('contributor'))
+        origins.update(key for key,present in source.get('origin_flags',{}).items() if present)
+        paths=[p for page in source.get('unresolved_pointer_pages',[]) for p in page]
+    tags=['Imported (not verified)'] if source else []
+    if origins & {'ai','mixed'}:tags.append('AI-assisted')
+    if 'unknown' in origins:tags.append('Author unknown')
+    if origins & {'human','mixed'}:tags.append('Human contribution')
+    if tags:yield 'Source · '+' · '.join(tags),'warning' if origins & {'ai','mixed','unknown'} else 'muted'
+    if paths:yield f'Needs review · {len(paths)} unresolved source fields','warning'
+    if revisions:yield f'History · {len(revisions)} card revisions','muted'
+    if content.get('review_required'):yield 'Fresh review required for judgments using these revisions.','warning'
+    if content.get('history'):yield 'Earlier observation values and reasons retained.','muted'
+    if content.get('historical_decisions'):yield 'Historical source decisions · not new app judgments.','muted'
+
+
+def record_summary(content):
+    yield from source_signals(content)
+    if any(content.get(k) for k in ('imported_source','graph_revisions','history','historical_decisions','metadata_contributions')):
+        yield 'h Source & history','muted'
+
+
+def metadata(app, width, *, detailed=False, content=None, kind=None):
     """All non-base content is presented or explicitly reachable in audit."""
-    content = app.nodes[app.selected_id]['content']
-    if app.nodes[app.selected_id]['kind'] == 'critique-question':
+    if content is None:
+        content = app.nodes[app.selected_id]['content']
+        kind = app.nodes[app.selected_id]['kind']
+    if kind == 'critique-question':
         yield 'SOURCED RESEARCH QUESTION / NOT EMPIRICAL EVIDENCE', 'warning'
         yield 'Associated work proves neither motivation nor resolution.', 'warning'
         yield 'Private original excluded here; project critique-original reads it locally. No confidentiality or anonymity is implied.', 'muted'
     if content.get('measurement'):
         yield '', 'body'
         yield from measurement(content['measurement'], width)
-    if content.get('imported_source'):
+    if not detailed:
+        yield from record_summary(content)
+    if content.get('imported_source') and detailed:
         source = content['imported_source']
-        yield 'IMPORTED SOURCE / ' + source['contributor'].upper(), 'heading'
+        yield 'Imported record / ' + ORIGIN_LABELS.get(source['contributor'], source['contributor']), 'heading'
+        yield 'Authorship, dates and mappings below come from the imported source; the app has not verified them.', 'muted'
         yield 'Source-claimed authorship/date; no prior app approval. ' + ('Recorded at: ' + source['recorded_at'] if source.get('recorded_at') else 'Original date unknown.'), 'warning'
         if source.get('origin_flags'):
             yield 'RETAINED SOURCE INFLUENCE', 'warning'
@@ -139,6 +185,16 @@ def metadata(app, width):
         yield from fields(content['protocol_context'])
     for key, value in content.items():
         if key in BASE_FIELDS or key in ('measurement', 'imported_source', 'protocol_context'): continue
+        if not detailed and key in RECORD_DETAILS: continue
+        if detailed and key=='original_statement':
+            yield 'Original wording', 'heading'
+            yield from fields(value)
+            continue
+        if detailed and key in ('history', 'graph_revisions', 'metadata_contributions', 'historical_decisions'):
+            yield {'history':'Observation value history', 'graph_revisions':'Card revisions',
+                   'metadata_contributions':'Content contributions', 'historical_decisions':'Historical source decisions'}[key], 'heading'
+            yield from fields(value)
+            continue
         if key in CAPTIONS: yield CAPTIONS[key], 'warning'
         if key in AUDIT_FIELDS:
             count = len(value) if isinstance(value, list) else 1

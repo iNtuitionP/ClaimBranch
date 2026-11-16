@@ -42,7 +42,7 @@ def relation_phrase(edge, node_id, other_label):
     return f"{active} {other_label}" + (' · draft' if edge.get('draft') else '')
 
 
-def node_heading(app, key):
+def node_heading(app, key, budget=27):
     label = app.evidence_label(key) if app.nodes[key]['kind'] == 'observation' else app.node_label(key) + ' ' + app.kind(key)
     if app.nodes[key]['kind'] == 'experiment-plan':
         label = app.node_label(key) + ' UNRUN PLAN'
@@ -51,7 +51,18 @@ def node_heading(app, key):
     if app._row_by_path[app._paths[key]].unlinked:
         label = ('! ' if app.density == 'compact' else 'UNLINKED / ') + label
     fold = '▸ ' if key in app.collapsed and app.children(key) and not app.search else ''
-    return ' ' + app.marker(key) + fold + label
+    heading = ' ' + app.marker(key) + fold + label
+    if cell_width(heading) > budget:
+        # Long aliases cannot push scientific kind/draft/unrun state off-card.
+        state = (('! ' if app.density == 'compact' else 'UNLINKED / ')
+                 if app._row_by_path[app._paths[key]].unlinked else '')
+        state += 'DRAFT ' if app.nodes[key].get('draft') else ''
+        state += 'UNRUN PLAN' if app.nodes[key]['kind'] == 'experiment-plan' else app.kind(key)
+        if app.nodes[key]['kind'] == 'observation':
+            state += ' · ' + app.evidence_label(key).split(' · ', 1)[1]
+        prefix = ' ' + app.marker(key) + fold + state + ' '
+        heading = prefix + clip(app.node_label(key), max(1, budget - cell_width(prefix)))
+    return heading
 
 
 def header_relations(heading, phrases, width):
@@ -113,6 +124,7 @@ class Scene:
     routes: tuple
     width: int
     height: int
+    navigation_boxes: dict | None = None
 
     def endpoint_counts(self):
         counts = {}
@@ -123,7 +135,7 @@ class Scene:
         return counts
 
     def focus(self, node_id, edge_key=None):
-        """Only recorded, direct connections brighten; focus never changes layout."""
+        """Only recorded, direct connections brighten; no transitive inference."""
         nodes, edges = {node_id}, set()
         for route in self.routes:
             edge = route.edge
@@ -134,10 +146,11 @@ class Scene:
         return nodes, edges
 
     def neighbor(self, node_id, direction):
-        x, y = self.boxes[node_id].center
+        boxes = self.navigation_boxes if self.navigation_boxes is not None else self.boxes
+        x, y = boxes[node_id].center
         vx, vy = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}[direction]
         candidates = []
-        for key, box in self.boxes.items():
+        for key, box in boxes.items():
             dx, dy = box.center[0] - x, box.center[1] - y
             if dx * vx + dy * vy > 0:
                 candidates.append(((dx / 2) ** 2 + dy ** 2, key))
@@ -169,12 +182,34 @@ def _track_overlap(index,cache,fixed,low,high):
     return integral(high+1)-integral(low)
 
 
-def card_lines(app, key, width):
+def _card_wrap(app, text, width):
+    """Bounded source/width cache; focus and wheel reads never rewrap old text."""
+    cache = getattr(app, '_card_wrap_cache', None)
+    if cache is None:
+        cache = app._card_wrap_cache = {}
+    key = (text, width)
+    if key not in cache:
+        if len(cache) >= max(128, 4 * len(app.nodes)):
+            cache.pop(next(iter(cache)))
+        cache[key] = tuple(wrap(text, width))
+    return list(cache[key])
+
+
+def card_lines(app, key, width, *, expanded=None):
+    if expanded is None:
+        expanded = key == app.selected_id
     compact = app.density == 'compact'
-    copy = overview_copy(app, key) if compact else None
+    copy = overview_copy(app, key) if compact and not expanded else None
     content = app.nodes[key]['content']
-    lines = list(copy) if copy else wrap(app.caption(key), width - 4)
-    source_rows = (4 if compact else 6) - bool(app.note(key).strip() and not compact)
+    lines = list(copy) if copy else _card_wrap(app, app.caption(key), width - 4)
+    if expanded and content.get('title'):
+        original = content.get('statement') or content.get('objective') or content.get('question')
+        if original and original != content['title']:
+            lines += _card_wrap(app, original, width - 4)
+    source_rows = (6 if expanded else 2 if compact else 4) - bool(app.note(key).strip() and not compact)
+    if expanded:
+        source_rows = max(2, min(source_rows, app.graph_size[1] - 2 -
+                                bool(app.note(key).strip() and not compact)))
     extra = None
     if not copy:
         metric = content.get('metric') or {}
@@ -185,6 +220,10 @@ def card_lines(app, key, width):
             extra = f"{len(table.get('rows', []))} rows × {len(table.get('columns', []))} columns · d read"
         elif content.get('conditions'):
             extra = content['conditions']
+    # A compact observation keeps its subject before optional detail. Exact
+    # values remain in focused source and the full reader, never fabricated.
+    if not expanded and len(lines) >= source_rows:
+        extra = None
     limit = source_rows - bool(extra)
     if len(lines) > limit:
         lines[limit - 1] = clip(lines[limit - 1], width - 5, ellipsis=False).rstrip() + "…"
@@ -214,20 +253,25 @@ def graph_scene(app):
     extra_gap = 2 if app.graph_spacing == 'spacious' else 0
     minimum_vertical_gap = 3 + extra_gap
     count = max(1, len(columns))
-    # Allocate reading width first, then spread rank columns. Overflow remains
-    # pannable rather than shrinking scientific content to ID-sized cards.
-    card_w = max(28, min(48, (available_w - (count - 1) * 8 - 2) // count))
-    gap_x = (max(8, min(16, (available_w - count * card_w - 2) // (count - 1)))
+    # Compact base geometry is independent of focus. Spare lane width lets the
+    # selected card grow without moving other argument columns.
+    card_w = max(24, min(30, (available_w - (count - 1) * 8 - 6) // count))
+    gap_x = (max(8, min(16, (available_w - count * card_w - 6) // (count - 1)))
              if count > 1 else 8)
-    card_h = 6 if app.density == 'compact' else 8
     labels = {key: app.node_label(key) for key in ranks}
-    headings = {key: node_heading(app, key) for key in ranks}
+    headings = {key: node_heading(app, key, card_w - 3) for key in ranks}
     # Canonical type/draft labels are never clipped to force a nominal fit.
     # The readability floor depends on content, never on selected/focused state.
     card_w = max(card_w, min(48, max((cell_width(text) + 3 for text in headings.values()), default=0)))
-    heights = {key: max(4, 2 + len(card_lines(app, key, card_w)) +
+    heights = {key: max(4, 2 + len(card_lines(app, key, card_w, expanded=False)) +
                            bool(app.note(key).strip() and app.density != 'compact')) for key in ranks}
-    scene_key = (tuple(heights.items()), tuple(ranks.items()), card_w, card_h, gap_x, available_h, app.graph_spacing, tuple(labels.items()), tuple(headings.items()),
+    # Leave a routing corridor as well as the next column's arrow/port cells.
+    focus_width = min(card_w + min(10, gap_x - 6), max(card_w, available_w))
+    focus_height = (max(heights[app.selected_id], 2 + len(card_lines(app, app.selected_id, focus_width)) +
+                        bool(app.note(app.selected_id).strip() and app.density != 'compact'))
+                    if app.selected_id in ranks else 0)
+    scene_key = (tuple(heights.items()), tuple(ranks.items()), card_w, gap_x, available_h, app.graph_spacing, app.density, app.lens, tuple(labels.items()), tuple(headings.items()),
+                 app.selected_id, focus_width, focus_height,
                  tuple((key, id(edge), edge['source_id'], edge['target_id'], edge['type'], edge['scientific'])
                        for key, edge in records.items()))
     if getattr(app, '_scene_key', None) == scene_key:
@@ -264,6 +308,16 @@ def graph_scene(app):
             boxes[key] = Box(1 + rank * (card_w + gap_x), next_y, card_w, node_h, reserved[key])
             next_y += node_h + (between(key, keys[index + 1], gap_y) if index + 1 < len(keys) else 0)
 
+    navigation_boxes = boxes.copy()
+    if app.selected_id in boxes:
+        chosen = boxes[app.selected_id]
+        extra_height = focus_height - chosen.height
+        boxes[app.selected_id] = Box(chosen.x, chosen.y, focus_width, focus_height)
+        for key, box in navigation_boxes.items():
+            if box.x == chosen.x and box.y > chosen.y:
+                boxes[key] = Box(box.x, box.y + extra_height, box.width, box.height)
+        area_h = max(box.y + box.height for box in boxes.values())
+
     # Match the vertical order of the opposite endpoints before allocating
     # ports. Parallel types still get individual routes/identities.
     ports, groups, vertical = {}, {}, set()
@@ -281,7 +335,8 @@ def graph_scene(app):
                 side = 'right' if boxes[key].x <= boxes[other].x else 'left'
             groups.setdefault((key, side), []).append((boxes[other].center[1], edge['key'], key == edge['target_id']))
     for (key, side), edges in groups.items():
-        extent = boxes[key].width if side in ('top', 'bottom') else boxes[key].height
+        # Top/bottom ports retain their base-column alignment on enlargement.
+        extent = card_w if side in ('top', 'bottom') else boxes[key].height
         positions = list(range(1, extent - 1))
         if side in ('top', 'bottom'):
             size = min(len(positions), max(1, 2 * len(edges) - 1))
@@ -305,7 +360,35 @@ def graph_scene(app):
                     'top': (box.x + offset, box.y - 1), 'bottom': (box.x + offset, box.y + box.height),
                 }[side]
     pairs, routes = {}, []
+    column_right = {rank: max(boxes[key].x + boxes[key].width for key in keys)
+                    for rank, keys in columns.items()}
     horizontal_tracks,vertical_tracks,h_cache,v_cache={},{},{},{}
+    def congestion(candidate, middle):
+        horizontal = vertical_overlap = 0
+        for first, last in zip(candidate, candidate[1:]):
+            if first == last:
+                continue
+            if first[1] == last[1]:
+                low, high = sorted((first[0], last[0]))
+                horizontal += _track_overlap(horizontal_tracks, h_cache, first[1], low, high)
+            else:
+                low, high = sorted((first[1], last[1]))
+                vertical_overlap += _track_overlap(vertical_tracks, v_cache, first[0], low, high)
+        return horizontal + vertical_overlap, horizontal, len(candidate), sum(abs(x - middle) for x, _ in candidate[1:-1])
+
+    def right_lanes(rank):
+        low = column_right[rank] + 1
+        high = boxes[columns[rank + 1][0]].x - 2 if rank + 1 in columns else low + 4
+        lanes = list(range(low, high))
+        return (sorted({lanes[round(i * (len(lanes) - 1) / 7)] for i in range(8)})
+                if len(lanes) > 8 else lanes)
+
+    def outer_lanes(key, port):
+        rank = ranks[key]
+        if port[0] > boxes[key].x:
+            return right_lanes(rank)
+        return right_lanes(rank - 1) if rank else [boxes[key].x - 3]
+
     for edge in sorted(records.values(), key=lambda edge: (not edge["scientific"], edge["key"])):
         source, target = boxes[edge["source_id"]], boxes[edge["target_id"]]
         pair = tuple(sorted((edge["source_id"], edge["target_id"])))
@@ -320,44 +403,38 @@ def graph_scene(app):
             path = (start, end) if start[0] == end[0] else (start, (start[0], mid_y), (end[0], mid_y), end)
             label_x, label_width = min(start[0], end[0]) + 2, card_w // 2
         elif source.x == target.x:
-            trunk = source.x + source.width + 3 + lane % 3
-            path = (start, (trunk, start[1]), (trunk, end[1]), end)
+            trunk = column_right[ranks[edge['source_id']]] + 2 + lane % 2
+            choices = [(start, (x, start[1]), (x, end[1]), end)
+                       for x in right_lanes(ranks[edge['source_id']])]
+            path = min(choices, key=lambda candidate: congestion(candidate, trunk))
             label_x, label_width = source.x + source.width + 1, gap_x - 2
         elif abs(ranks[edge["source_id"]] - ranks[edge["target_id"]]) == 1:
-            low, high = sorted((start[0], end[0]))
+            # Every route uses the lane outside the widest card in the column,
+            # including an enlarged third node between its two endpoints.
+            left_rank = min(ranks[edge['source_id']], ranks[edge['target_id']])
+            low = column_right[left_rank]
+            high = max(source.x, target.x) - 1
             middle = (low + high) // 2
-            def congestion(candidate):
-                # Reserve horizontal legs too: overlapping one route's final
-                # leg with another's source leg suggests a false direct edge.
-                horizontal = vertical_overlap = 0
-                for first, last in zip(candidate, candidate[1:]):
-                    if first == last:
-                        continue
-                    if first[1]==last[1]:
-                        low,high=sorted((first[0],last[0]));horizontal+=_track_overlap(horizontal_tracks,h_cache,first[1],low,high)
-                    else:
-                        low,high=sorted((first[1],last[1]));vertical_overlap+=_track_overlap(vertical_tracks,v_cache,first[0],low,high)
-                return horizontal, vertical_overlap, len(candidate), sum(abs(x - middle) for x, _ in candidate[1:-1])
-            lanes = list(range(low + 1, high))
-            if len(lanes) > 8:
-                lanes = sorted({lanes[round(i * (len(lanes) - 1) / 7)] for i in range(8)})
+            lanes = right_lanes(left_rank)
             choices = [(start, (column, start[1]), (column, end[1]), end)
                        for column in lanes]
-            path = min(choices, key=congestion)
-            if congestion(path)[0] and abs(start[1] - end[1]) > 1:
+            path = min(choices, key=lambda candidate: congestion(candidate, middle))
+            if congestion(path, middle)[0] and abs(start[1] - end[1]) > 1:
                 middle_y = (start[1] + end[1]) // 2
                 detours = [(start, (sx, start[1]), (sx, middle_y), (tx, middle_y), (tx, end[1]), end)
                            for sx in lanes for tx in lanes if sx != tx]
-                path = min([path, *detours], key=congestion)
-            label_x = min(source.x, target.x) + card_w + 1
-            label_width = gap_x - 2
+                path = min([path, *detours], key=lambda candidate: congestion(candidate, middle))
+            label_x = low + 1
+            label_width = max(1, high - low - 2)
         else:
             # Long connections travel outside the node rows, never through an
             # intermediate box. The endpoints and direction remain recorded.
             lower = area_h + 3 + len(routes) % 4
-            sx = start[0] + (2 if start[0] > source.x else -2)
-            tx = end[0] + (2 if end[0] > target.x else -2)
-            path = (start, (sx, start[1]), (sx, lower), (tx, lower), (tx, end[1]), end)
+            choices = [(start, (sx, start[1]), (sx, lower), (tx, lower), (tx, end[1]), end)
+                       for sx in outer_lanes(edge['source_id'], start)
+                       for tx in outer_lanes(edge['target_id'], end)]
+            path = min(choices, key=lambda candidate: congestion(candidate, (start[0] + end[0]) // 2))
+            sx, tx = path[1][0], path[-2][0]
             label_x, label_width = min(sx, tx), max(2, abs(tx - sx))
         routes.append(Route(edge, path, label_x, label_width))
         for a,b in zip(path,path[1:]):
@@ -370,7 +447,7 @@ def graph_scene(app):
     height = max([box.y + box.height + 1 for box in boxes.values()] +
                  [y + 2 for route in routes for _, y in route.points], default=1)
     app._scene_key = scene_key
-    app._scene = Scene(boxes, tuple(routes), width, height)
+    app._scene = Scene(boxes, tuple(routes), width, height, navigation_boxes)
     return app._scene
 
 
@@ -424,9 +501,9 @@ def graph(frame, app, x, y, width, height):
     px = max(0, min(px, max(0, scene.width - visible_w)))
     py = max(0, min(py, max(0, scene.height - visible_h)))
     app.graph_pan = (px, py)
-    # Center a fitting map; panning coordinates remain world coordinates.
-    offset_x = max(0, (visible_w - scene.width) // 2)
-    offset_y = max(0, (visible_h - scene.height) // 2)
+    # Anchor the map at the top-left. Re-centering after every card expansion
+    # would move all otherwise stationary branches under the user's eyes.
+    offset_x = offset_y = 0
 
     def put(wx, wy, text, style):
         if not 0 <= offset_y + wy - py < visible_h:
@@ -477,6 +554,12 @@ def graph(frame, app, x, y, width, height):
     stubs = shared_stubs(scene, (px, py, visible_w, visible_h))
     for (wx, wy), contributions in strokes.items():
         key, glyph = visible_stroke(contributions, focused_edges, selected_edge, stubs.get((wx, wy), ()))
+        # A mixed shared shaft makes no draft-only assertion. Selecting one
+        # exact edge exposes its own state; card cues retain mixed draft uses.
+        draft = (routes[selected_edge].edge.get('draft') if selected_edge in contributions else
+                 all(routes[member].edge.get('draft') for member in contributions))
+        if draft:
+            glyph = {'│': '┆', '─': '┄'}.get(glyph, glyph)
         put(wx, wy, glyph, edge_style(routes[key]))
 
     matches = app.matching_ids() if app.search else set()
@@ -499,9 +582,12 @@ def graph(frame, app, x, y, width, height):
             put(box.x + box.width - 1, box.y + dy, "│", style)
         note = app.note(key).strip()
         compact = app.density == 'compact'
-        heading = node_heading(app, key)
+        heading = node_heading(app, key, box.width - 3)
         header = '›' + heading if selected else heading
         put(box.x + 1, box.y, clip(header + (' ' if cell_width(header) < box.width - 2 else ''), box.width - 2), style)
+        connected = [r.edge for r in scene.routes if r.edge['key'] in focused_edges
+                     and key in (r.edge['source_id'], r.edge['target_id'])]
+        has_draft_connection = any(edge.get('draft') for edge in connected)
         if key in app.collapsed and app.children(key) and not app.search:
             inventory = app.fold_inventory(key)
             flags = []
@@ -515,7 +601,7 @@ def graph(frame, app, x, y, width, height):
                 reached = set(inventory['records']) & set(app.scenario['potentially_affected_claim_ids'])
                 if reached:
                     statuses = '~' + str(len(reached)) + ' hypothetical reach' + (' · ' + statuses if statuses else '')
-            parts = ['▸ ' + str(len(inventory['records']))]
+            parts = [('DRAFT link / ' if has_draft_connection else '') + '▸ ' + str(len(inventory['records']))]
             parts += flags + ([statuses] if statuses else [])
             if inventory['reference_positions']:
                 parts.append(str(inventory['reference_positions']) + ' refs')
@@ -539,12 +625,10 @@ def graph(frame, app, x, y, width, height):
             note_style = "selected_meta" if selected else "accent" if key in focused_nodes else "graph_dim"
             put(box.x + 2, box.y + box.height - 2, clip("✎ " + note, box.width - 4), note_style)
 
-        if key != app.selected_id and not (key in app.collapsed and app.children(key)) and (compact or not note):
-            connected = [r.edge for r in scene.routes if r.edge['key'] in focused_edges
-                         and key in (r.edge['source_id'], r.edge['target_id'])]
+        if key != app.selected_id and not (key in app.collapsed and app.children(key) and not app.search):
             if connected:
-                edge = connected[0]
-                cue = ('→ ' if edge['source_id'] == key else '← ') + edge['type']
+                edge = next((edge for edge in connected if edge.get('draft')), connected[0])
+                cue = ('→ ' if edge['source_id'] == key else '← ') + ('DRAFT ' if edge.get('draft') else '') + edge['type']
                 if len(connected) > 1: cue += ' +' + str(len(connected) - 1)
                 put(box.x + 1, box.y + box.height - 1, clip(cue, box.width - 2 - (2 if compact and note else 0)),
                     'relation_' + (edge['type'] if edge['scientific'] else 'accent'))
@@ -566,9 +650,9 @@ def graph(frame, app, x, y, width, height):
     frame.put(y + height - 3, x + 2, clip(context, width - 4), 'body', width - 4)
     grouped = {}
     for link in app.links():
-        grouped.setdefault((link.kind, link.outgoing), []).append(app.node_label(link.target_id))
-    summary = " · ".join(f"{kind} {'→' if outgoing else '←'} {','.join(targets)}"
-                         for (kind, outgoing), targets in grouped.items())
+        grouped.setdefault((link.kind, link.outgoing, link.draft), []).append(app.node_label(link.target_id))
+    summary = " · ".join(f"{'DRAFT ' if draft else ''}{kind} {'→' if outgoing else '←'} {','.join(targets)}"
+                         for (kind, outgoing, draft), targets in grouped.items())
     if app.selected_id in app.collapsed and not app.search:
         inventory = app.fold_inventory()
         hidden_types = ' · '.join(f'{kind} {direction} {count}'

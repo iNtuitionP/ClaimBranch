@@ -2,7 +2,7 @@
 kind: validation-case
 status: active
 owners: maintainers
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-16
 canonical_for: saturation workflow acceptance criteria
 ---
 
@@ -962,7 +962,19 @@ they are not part of the existing alpha.6 release:
 - Over the same long Korean/English claim/result content, increasing the graph
   pane from a standard to a wide terminal gives visible text and rank spacing
   more room. Narrow screens expose overflow/folding rather than erasing scientific
-  detail. Selecting nodes leaves geometry stable; resizing preserves identity.
+  detail. Selecting nodes enlarges only the selected card, preserving base order
+  and directional navigation targets. Lower cards in that column may move to
+  avoid overlap; unrelated columns retain their world positions. Resize preserves
+  identity. Returning to the same node at the same viewport restores its geometry.
+- In both entry views, visit every node at80×24,144×42 and220×52. No node boxes
+  overlap, no route crosses a box, and each arrow ends at its recorded target.
+  Expanded content includes source rather than only a demo caption. Authored
+  titles, Korean text, missing units and exact values stay accessible. Focus
+  preserves existing folds; wheel input never chooses or expands another node.
+- A long alias cannot force an otherwise fitting map into the reader fallback.
+  Critical kind/draft/unrun state remains visible. A draft connection retains
+  its own cue among parallel links, on noted/folded cards and during search;
+  shared shafts never label an accepted edge as a draft-only connection.
 - Cards have no empty selection-only relationship band. Their visible content
   identifies subject and relevant source condition/value without an ID lookup;
   truncated text is marked and complete source remains reachable. Typed
@@ -981,9 +993,52 @@ they are not part of the existing alpha.6 release:
   wording, source claims, AI/unknown influence and unresolved work retain their
   meanings. Explicit paged raw reading reaches retained details; default reading
   does not dump application objects. Original authored JSON text remains text.
-- `?` first-page navigation/read/edit/fold/return help fits80×24 and matches
+- `?` is centered and bounded to72×18cells, with one binding per line. At80×24
+  and220×60, arrows/pages/wheel reach every binding; resize preserves bounds.
+  Its navigation/read/edit/fold/return help matches
   dispatch. Full topics and capability explanations remain accessible. Closing
   help restores the selected record, view and exact editor state.
+- On a saved personal paper, `n` opens the selected record's main body under a
+  fixed semantic label. Enter edits multiple lines; Ctrl+P reads rendered Markdown
+  and returns with source, cursor and undo intact. A heading inside a body cannot
+  rename its field. Preview/cancel cannot alter scientific history. Explicit
+  compare/record retains the exact source, earlier records and inherited AI
+  origin through restart and backup. Test Korean lists, code, visible link
+  destinations and signed decimal table cells at narrow/wide widths; raw reading
+  remains literal. Typed measurements and bound experiment units/conditions still
+  require their established correction/transition paths. A real PTY must dispatch
+  the shortcut, preserve multiline paste through resize and restore shell modes.
+- App-owned labels in settings, help, card/advanced editing, formatting and
+  source/history use English. Authored Korean titles and Markdown remain unchanged
+  through preview/record/restart. In that editor, n focuses Title visibly at wide
+  and narrow sizes. Tab reaches
+  title, statement, scope, all record properties and reason without losing buffers.
+  Closed property/reference fields reject arbitrary text and open a compact
+  Enter chooser; selection and cancel return to the same field. Empty choice sets
+  preserve current values. Title multiline paste preserves the prior title and
+  explains the single-line constraint. Record title/body/scope together and verify
+  the graph title and source text after restart with original history retained.
+  A blank-line `/` offers explicit local syntax insertion, with filter/selection,
+  undo, cancel, size limits and no URL/paste command dispatch. Keep a separate
+  Ctrl+N note unchanged while recording the modified statement and scope; verify
+  both after a fresh process. Unrecorded changes warn on quit and resume through
+  the same card; merely inspecting the editor creates no pending work.
+- In-place editing keeps the graph beside the card at160×42 and a scrollable
+  card at80×24. Statement is rendered while Scope is active; fixed labels do not
+  become authored text. Wheel/page scrolling retains the caret, source/history
+  round trips retain text/cursor/undo, and resize or queued cursor keys use the
+  current field width. Returning from advanced closed-category fields cannot
+  turn them into a free-text body. Cancel and successful record restore prior
+  lens/selection/pane; checkpoints must not save temporary editor panning.
+- Revision comparison shows literal Before/After, inherited AI/unknown signals,
+  reason and reach, with complete audit on `a`. Switching audit/comparison or
+  width cannot reuse an end-of-reading flag for a newly wrapped view. Review is
+  unrecorded; only fresh typed confirmation persists. Stale refusal returns to
+  the retained editor with actionable guidance and does not append history.
+- Default source/history disclosure explains imported origin, AI/unknown influence,
+  unresolved fields and fresh-review obligations. It avoids raw audit paths and
+  hashes; `h` reaches full prior wording/reasons and mappings, with explicit raw
+  original access. Closing restores graph selection without scientific writes.
 - Repeat a claim→result→judgment and experiment→result→claim journey, then
   save/quit/reopen. Manifests, origin and kept/unfinished text survive; manuscript
   bytes, CLI canonical JSON and confirmation requirements remain unchanged.
@@ -1238,7 +1293,7 @@ remain separate from production authority and the full paper-workspace gates.
 | See the small paper before reading | At 144 × 42 and 120 × 32, all ten example nodes fit with T or E1 selected. Cards distinguish the two pruning claims, retain measurement values and mark the unrun plan. A note cannot displace the compact card's scientific subject/result. Changed source text cannot retain a stale authored caption; full statements stay in the reader |
 | Close reading before undoing traversal | From the thesis, select another node, open reading and press Esc: the same node, graph pan and follow setting return. A second Esc may return along the previous traversal. Wide reading opens beside the map; 80-column reading uses its full pane. P pins the reader, including when used while reading, and its preference survives resizing |
 | Choose explicit local scope | E1's one-hop view has five unique nodes, all fitting at 80 × 26; at 80 × 24, clipped nodes stay counted and reachable. Selecting a neighbor keeps that root and layout; changing depth is explicit. Counts distinguish clipped cards from hidden nodes/edges. Home/End stay in scope. Following an outside edge reveals its target; Esc restores the prior scope and a returns to all nodes in the current lens |
-| Read shared evidence on a short screen | At 80 × 24, E1's first reader viewport exposes its recorded value/unit, conditions and both named scientific destinations before scrolling. Source, note and full relation rationale remain accessible. Compact framing does not change a relation or silently abbreviate its target identity |
+| Read shared evidence on a short screen | At 80 × 24, E1's first reader viewport prioritizes its recorded result and distinct-use count. Full conditions and both named scientific destinations remain reachable by scrolling or `u`; source, note and full rationale stay accessible. Compact framing does not change a relation or silently abbreviate its target identity |
 | Distinguish overlaps and offscreen context | Independent route strokes never combine into a false tee or crossing X. Exact-edge selection takes drawing priority through crossings while every route remains available in the reader. Only first legs sharing an actual port may show a common fork; an unlinked node reports no connections. Incomplete cards are omitted and offscreen direct-neighbor aliases remain inspectable through the relation picker |
 | Read edge types without a code key | Connected cards show canonical type/direction cues (`← supports`, `→ produced`), with additional parallel count; `r` retains each exact source/type/target and rationale. Source starts immediately below the title. Selection leaves geometry fixed; wider panes expand cards/spacing.220×52/280×52 ten-node views retain all cards; narrower views disclose overflow and preserve selected content through panning or explicit reading fallback. Meaning remains readable without color. |
 | Tune graph presentation and retain vertical arrows | Directly stacked connected cards leave at least three route cells, including upward challenges; an actual arrowhead has a visible shaft and selection never changes geometry. A short viewport reports clipping instead of collapsing the connector. `,` opens view settings; spacing/detail/pinning preview live, Enter keeps and Esc restores the prior settings/viewport without altering notes, judgments, source or reviews. Defaults also preview until kept. Resize preserves the selected setting; below 48×18 a visible cancel hint replaces controls and changes/keep pause until resizing. A pin toggle roundtrip preserves an existing fullscreen view, manual pan/follow restores on cancel, paste/unused keys cannot invoke actions, and comparison graphs inherit spacing/detail. Spacious changes layout after caching; returning to Balanced matches a fresh scene. Visible/hidden counts and `r follows` stay readable on short screens |

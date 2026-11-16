@@ -24,13 +24,14 @@ def _entry(episode,ref,nav):
 
 def snapshot(app):
     contexts={}
+    current=getattr(app,'_card_edit_navigation',None) or app._navigation()
     for (ep,ref),(nav,trail,lenses) in app._contexts.items():
         for value in [*lenses.values(),nav]:contexts[(ep,ref,value['lens'],value['evidence_root'])]=_entry(ep,ref,value)
-    for nav in [*app._lens_contexts.values(),app._navigation()]:contexts[(app.episode_id,app.ref,nav['lens'],nav['evidence_root'])]=_entry(app.episode_id,app.ref,nav)
+    for nav in [*app._lens_contexts.values(),current]:contexts[(app.episode_id,app.ref,nav['lens'],nav['evidence_root'])]=_entry(app.episode_id,app.ref,nav)
     active=(app.episode_id,app.ref,app.lens,app.evidence_root)
     # Discard only oldest presentation caches if there are many entry roots.
     contexts={k:v for k,v in contexts.items() if k!=active}
-    entries=[*contexts.values()][-127:]+[_entry(app.episode_id,app.ref,app._navigation())]
+    entries=[*contexts.values()][-127:]+[_entry(app.episode_id,app.ref,current)]
     value=dict(schema='claimbranch.graph-view/v1',project_id=app.view['project_id'],active=len(entries)-1,entries=entries)
     def size():return len(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
     while size()>MAX_BYTES and len(entries)>1:

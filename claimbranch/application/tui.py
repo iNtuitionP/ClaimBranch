@@ -248,6 +248,9 @@ def inspector(frame, app, x, y, width, height):
     title = {"detail": "READ", "draft": "YOUR JUDGMENT", "impact": "WHAT IF",
              "writing": "WRITING", "provenance": "CONTRIBUTIONS", "work": "WORK / REVIEW", "raw": "ORIGINAL RECORD / AUDIT"}[app.mode]
     relation = app.reading_relation and app.mode == "detail"
+    if app.mode == 'detail' and not relation:
+        from .tui_retention import personal
+        if personal(app) and app.ref=='main' and app.view['episode']['status']=='active':title += ' · n edit card · h source'
     x, y, width, height = frame.panel(
         x, y, width, height, "CONNECTION" if relation else title, app.focus == "detail")
     measure = min(72, width - 6)
@@ -260,7 +263,8 @@ def inspector(frame, app, x, y, width, height):
     for index, (text, style) in enumerate(document.rows[app.scroll:app.scroll + visible]):
         if app.scroll + index == 0 and style == 'heading' and app.mode == 'detail' and not relation:
             style = node_style(app, app.selected_id)
-        frame.put(y + index + 3, x + inset, text, style, measure)
+        from .tui_markdown import paint
+        paint(frame, y + index + 3, x + inset, text, style, measure)
     total = str(len(document.rows)) if document.done else str(len(document.rows)) + '+'
     frame.put(y + height - 1, x + 2,
               f"{app.scroll + 1}–{min(len(document.rows), app.scroll + visible)} / {total}   PgUp/PgDn",
@@ -330,12 +334,12 @@ def compose(app, width, height):
         {"outline": outline, "links": relationships, "detail": inspector}[kind](frame, app, x, y, w, h)
     if width < 76:
         hints = "↑↓ move   Tab pane   ? help   q quit"
-        actions = "n note  e draft  r links  ? more"
+        actions = "n edit card  e draft  r links  ? more"
     else:
         hints = {"outline": "↑↓ select   ← parent/fold   → expand   Enter edge   r all links   / search",
                  "links": "↑↓ select   Enter follow   Tab read rationale   Esc back",
                  "detail": "↑↓ scroll   PgUp/PgDn page   d read   r relations"}[app.focus]
-        actions = "n note   e draft   Tab pane   s what if   v layout   z density"
+        actions = "n edit card   e draft   Tab pane   s what if   v layout   z density"
         if app.search and app.focus == "outline":
             hints = "↑↓ select   ← parent   → child   Enter edge   Esc clear search"
         if app.selected_row().reference:
@@ -346,9 +350,9 @@ def compose(app, width, height):
         hints = "Arrows move   Enter read   r follow edge   / search"
         if app.search:
             hints = "Arrows select   Enter read   Esc clear search"
-        actions = "n note   f fit   l local   a all   z cards   P pin"
+        actions = "n edit card   f fit   l local   a all   z cards   P pin"
     elif app.navigation == "graph":
-        actions = "n note   e draft   f fit graph   P pin   Esc back"
+        actions = "n edit card   e draft   f fit graph   P pin   Esc back"
     unfinished = app.review.unfinished or bool(app.unfinished)
     proposal = None
     if app.mode == 'work' and app.focus == 'detail':
@@ -488,7 +492,7 @@ HELP = [
     ("WHAT IF", "s selects an unrun experiment and a possible result. i shows impact."),
     ("DRAFT", "e edits. Tab changes field; Ctrl+S keeps the draft; Esc cancels."),
     ("WORK", "w connects the selected node's judgment to paper services. A chooses exact offline-example context; Enter reviews then requests it. y compares your judgment with the proposal; Enter explicitly replaces it, Esc keeps yours. e edits with AI origin retained, B compares before restoring the replaced text. c edits/selects scientific changes, R prepares their review, G compares before/after graphs, Enter finishes the unaccepted review, x is Not now. No live provider or accepted write is available. Change reviews remain session-only. --work-dir retains adopted judgment AI origin; --draft-file does not."),
-    ("NODE NOTE", "n edits a free-form note beside the graph. Enter adds a line; Ctrl+S keeps it; Esc cancels changes. ✎ marks notes on compact cards; source cards and the reader show their text. N recovers a cancelled note; E recovers a cancelled judgment; U lists unfinished writing across nodes and branches. Ctrl+_ undoes, Ctrl+Y redoes. Kept text changes only with Ctrl+S."),
+    ("NODE NOTE", "Ctrl+N edits a free-form note beside the graph. Enter adds a line; Ctrl+S keeps it; Esc cancels changes. ✎ marks notes on compact cards; source cards and the reader show their text. N recovers a cancelled note; E recovers a cancelled judgment; U lists unfinished writing across nodes and branches. Ctrl+_ undoes, Ctrl+Y redoes. Kept text changes only with Ctrl+S."),
     ("RETURN TO REVIEW WRITING", "U resumes unfinished scientific fields and review answers. Ctrl+O compares original/current science, authored baseline and judgment/AI contributions without changing text. --work-dir preserves this input; --draft-file excludes it. Answers require a freshly prepared review. Changed field context requires Ctrl+O, r and Enter to choose the displayed current basis before keeping. Restoring text grants no review authority."),
     ("RETURN TO EXPLANATION", "W → explanation item → Enter → e opens its causal topics. Enter reads one topic; e writes partial text, r links/unlinks the original reason, Tab reads original/current science, the earlier draft basis and AI history. [ and ] change topic. Ctrl+O in the editor inspects source without losing writing; Ctrl+S keeps and Esc retains unfinished input separately. s previews an explicit basis update. --work-dir retains this writing and original context; --draft-file excludes it. Without encrypted recovery it is session-only. Returning never grades understanding or closes an item."),
     ("CONTEXT", "m shows writing context; p shows human/AI history; b changes branch."),
@@ -562,6 +566,10 @@ class Terminal:
 
         for name in ("supports", "challenges", "qualifies", "inconclusive", "accent"):
             self.styles["relation_" + name] = self.styles[name] & ~c.A_BOLD
+        self.styles.update(md_bold=self.styles['lead'], md_heading=self.styles['accent'],
+                           md_code=self.styles['body'] | getattr(c, 'A_UNDERLINE', 0),
+                           md_em=self.styles['body'] | getattr(c, 'A_ITALIC', getattr(c, 'A_UNDERLINE', 0)),
+                           md_link=self.styles['accent'] | getattr(c, 'A_UNDERLINE', 0))
 
     def read(self, timeout=100):
         self.screen.timeout(timeout)
@@ -707,6 +715,9 @@ class Terminal:
 
     def draw_modal(self, frame):
         if self.modal == "help": return help_ui(self).draw(frame)
+        if self.modal == 'record-info':
+            from .tui_record_info import record_info
+            return record_info(self).draw(frame)
         if self.modal.startswith('graph-edit-'):
             from .tui_graph_edit import graph_edit_ui
             return graph_edit_ui(self).draw(frame)
@@ -839,6 +850,8 @@ class Terminal:
                 content = [("WRITING SAVED", "Judgments, AI origin, notes, links, argument/result drafts, partial explanations, unfinished scientific-review input and manuscript wording/source input are checkpointed."),
                            ("SESSION-ONLY WORK WILL BE DISCARDED", ', '.join(excluded_work(self.app))),
                            ("y / discard listed work and exit", "n or Esc / return to your work")]
+            if getattr(self, '_graph_edit_ui', None) and self._graph_edit_ui.has_unrecorded():
+                content.insert(0, ('Unrecorded card edits', 'Card edits are session-only and will be lost on quit. Press n or Esc to return, then n on the card to resume, review and record.'))
         else:
             title = "HYPOTHETICAL / nothing runs"
             plans = [node for node in self.app.view["nodes"] if node["kind"] == "experiment-plan"]
@@ -916,6 +929,9 @@ class Terminal:
 
     def modal_key(self, event):
         if self.modal == "help": return help_ui(self).key(event)
+        if self.modal == 'record-info':
+            from .tui_record_info import record_info
+            return record_info(self).key(event)
         if self.modal.startswith('graph-edit-'):
             from .tui_graph_edit import graph_edit_ui
             graph_edit_ui(self).dispatch(event)
@@ -1104,6 +1120,19 @@ class Terminal:
         if self.modal:
             if self.modal == 'help' and event.dy:
                 help_ui(self).wheel(event.dy)
+            elif self.modal == 'record-info' and event.dy:
+                from .tui_record_info import record_info
+                record_info(self).key('down' if event.dy>0 else 'up')
+            elif self.modal == 'graph-edit-slash' and event.dy:
+                from .tui_graph_edit import graph_edit_ui
+                graph_edit_ui(self).dispatch('down' if event.dy>0 else 'up')
+            elif self.modal in ('graph-edit-text','graph-edit-markdown') and event.dy:
+                from .tui_graph_edit import graph_edit_ui
+                editor=graph_edit_ui(self)
+                if editor.card_body():editor.card.scroll(3*event.dy)
+            elif self.modal == 'graph-edit-preview' and event.dy:
+                from .tui_graph_edit import graph_edit_ui
+                graph_edit_ui(self).dispatch('down' if event.dy>0 else 'up')
             return
         height, width = self.screen.getmaxyx()
         for pane, x, y, w, h in panes(self.app, width, height):
@@ -1167,6 +1196,16 @@ class Terminal:
             from .tui_actions import actions_ui
             actions_ui(self).open()
             return None
+        if event == 'h':
+            from .tui_record_info import record_info
+            record_info(self).open()
+            return None
+        if event in ('n','V'):
+            from .tui_graph_edit import graph_edit_ui
+            try:
+                graph_edit_ui(self).open(body_first=event!='n',inline=event=='n')
+            except (ContractError,OSError,ValueError) as error:app.message=str(error)
+            return None
         if event == 'A':
             from .tui_proposals import available, proposals_ui
             if available(app):
@@ -1187,13 +1226,14 @@ class Terminal:
         if review_ui(self).dispatch(event):
             return None
         if event == "q":
+            card_writing = bool(getattr(self, '_graph_edit_ui', None) and self._graph_edit_ui.has_unrecorded())
             if app.recovery:
                 if self.checkpoint():
-                    if (excluded_work(app) if encrypted_judgments(app) else app.review.volatile_work()):
+                    if card_writing or (excluded_work(app) if encrypted_judgments(app) else app.review.volatile_work()):
                         self.modal = 'quit'
                     else:
                         return 0
-            elif app.review.volatile_work() or any(app.notes.values()) or any(any(texts) for texts in app.unfinished.values()) or any(draft["text"] or draft["rationale"] for draft in app.drafts.values()):
+            elif card_writing or app.review.volatile_work() or any(app.notes.values()) or any(any(texts) for texts in app.unfinished.values()) or any(draft["text"] or draft["rationale"] for draft in app.drafts.values()):
                 self.modal = "quit"
             else:
                 return 0
@@ -1346,7 +1386,7 @@ class Terminal:
             draft = app.draft()
             values = app.unfinished.get((*app.work_key(), "edit")) if event == "E" else None
             self.buffers, self.field, self.modal = [Buffer(t) for t in (values or [draft["text"], draft["rationale"]])], 0, "edit"
-        elif event in ("n", "N"):
+        elif event in ("\x0e", "N"):
             self.note_return_context, self.note_return_depth = app._navigation(), len(app.trail)
             app.open_view()
             values = app.unfinished.get((*app.context_key(), "note")) if event == "N" else None
@@ -1459,7 +1499,7 @@ class Terminal:
                     if (not self.modal and isinstance(event, str) and event not in
                             {"interrupt", "suspend", "redraw", "resize", "tab", "backtab", "up", "down", "left", "right",
                              "page-up", "page-down", "home", "end", "enter", "escape", "keep",
-                             *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wAcRyxGBtWCM,;*"}):
+                             *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wAcRyxGBtWCM,V;*h\x0e"}):
                         break
                     before = (self.modal, self.app.focus, self.app.mode)
                     code = self.key(event)

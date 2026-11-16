@@ -2,7 +2,7 @@
 kind: product-spec
 status: draft
 owners: maintainers
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-16
 canonical_for: intended product behavior and boundaries
 ---
 
@@ -929,14 +929,18 @@ box, and recorded connections appear as lines with arrowheads toward their
 actual targets. Shared evidence connects to several claims from that one box.
 Selecting a node keeps that node, its direct neighbors and incident connections
 bright; other nodes and edges remain readable with subdued contrast. Focus
-does not propagate transitively or move/filter the graph. Selecting a
+does not propagate transitively or filter the graph. Selecting a
 relationship concentrates emphasis on its two endpoints and exact edge, and
 reveals its type and rationale. Crossed lines are not new
 nodes or inferred relations. Connected cards use canonical type/direction cues
 on their lower border; the selected-node strip and exact relation reader retain
 full endpoints, parallel types and reasons. Source text starts immediately below
-the title without an empty relationship band. Selection does not resize cards.
-Available pane width expands source text and rank spacing; insufficient room
+the title without an empty relationship band. The owner-selected November14
+refinement keeps small content-bearing base cards and enlarges only the selected
+card with more source text. Relative branch order and base navigation remain
+stable; only lower cards in the same column move to avoid overlap. Focus never
+unfolds a branch implicitly. Available pane width expands rank spacing and the
+focus allowance; insufficient room
 retains panning or a readable selected-source fallback.
 Inspecting one relation reveals its actual type and prioritizes that trace.
 Visual occlusion cannot delete a relation or replace its recorded direction. Full graph, contextual reading and
@@ -948,7 +952,8 @@ returning along earlier node traversals. The default overview gives the graph
 the full panel, with small cards and selected-source context below it. Reading
 opens on demand, beside the graph on wide terminals and in a dedicated pane
 on narrow terminals; the reader can be pinned. Switching focus within an open
-wide composition keeps its geometry stable. Partially visible nodes have named
+wide composition keeps its pane geometry stable; card expansion follows the
+bounded rule above. Partially visible nodes have named
 offscreen connections instead of broken card fragments. Stable short aliases
 disambiguate claims; compact captions distinguish scientific subjects/results,
 while full statements and conditions remain available in reading.
@@ -958,7 +963,7 @@ Fit changes card density and spacing within a legibility floor; it must not
 pretend an oversized graph fits. Visible/in-scope counts distinguish clipping
 from nodes and edges deliberately hidden by a local neighborhood. Local scope
 is an explicit action rooted at a chosen node, with adjustable connection
-depth; selecting another visible node does not re-root or rearrange that scope.
+depth; selecting another visible node does not re-root or change membership of that scope.
 Returning to all nodes preserves evidence identity. Following a connection
 outside local scope reveals its target, and back restores the previous scope.
 Typed labels must remain whole, with exact endpoints/rationale reachable when
@@ -973,6 +978,46 @@ statement or reviewed Judgment. Enter in its editor adds a line; navigation
 input must not leak into terminal output or scroll the whole display. Resize
 and redraw preserve the active text buffer. Unrecognized modified keys must not
 cancel active writing; standalone Escape remains an explicit cancellation action.
+
+The November14 body-editing refinement keeps semantic section headings fixed
+while exposing the actual claim statement, scope, observation description,
+question, method and other supported prose fields for direct human editing.
+Notes are separate; they are not a substitute for editing those bodies. Card
+content opens with `n`; Tab moves between writable bodies, and an empty-line
+`/` menu inserts explicit Markdown syntax. Separate notes use Ctrl+N. Default
+reading explains source and revisions in plain language, retaining AI/unknown
+origin and unresolved-source signals; `h` opens complete detail. The compact,
+centered `?` list scrolls without losing the selected record. These disclosures
+must not hide scientific caveats, values or failed gates. Unrecorded card input
+is session-only and normal quit warns before discarding it.
+The owner's subsequent clarification selects English for application UI labels,
+settings, help, editor prompts and source/history headings: readable grouping,
+concise terminology and continuity between reading and editing are the goals.
+Authored research titles and bodies retain their original language. The Title
+field and fixed section headings use English in both the card and advanced editor.
+The current in-place editor keeps the graph beside
+the reader on wide screens and shows the same card on narrow screens. Only the
+active semantic section exposes editable source; surrounding bodies stay rendered.
+The November16 refinement starts at editable Title and exposes all supported
+record-editor fields in the card, including closed property/reference choices.
+Enter selects those values from the defined categories; text and Markdown bodies
+remain directly authored. Fixed labels, identities, historical provenance and
+derived scientific status retain their existing semantics and review paths.
+Tab moves between fields, and leaving or recording restores the prior view
+with revalidated selection. Source/history inspection retains the input and cursor.
+Exact field Before/After is the default revision review; complete audit remains
+explicitly accessible. This is section-level editing, not a full rich-text editor.
+The [living design](../designs/2026-09-22-episode-review.md#in-place-card-editing-reference-assessment)
+records the reference choices and composition.
+Authored Markdown renders as a document with an explicit source editor and preview; exact
+source remains available for comparison and return. The terminal supports a finite
+subset rather than full CommonMark/GFM. It cannot fetch links/images or execute
+embedded content. AI-assisted writing remains editable without erasing AI origin.
+Scientific revisions retain exact review and explicit recording; observation
+corrections remain append-only. Typed measurements, categories and manuscript
+sources retain their existing specialized editing/read-only boundaries.
+The [terminal editing workflow](../development/workflow.md#terminal-paper-prototype)
+owns current profile coverage, shortcuts and rendering limits.
 
 A failed writing checkpoint preserves live text and gives an appropriate next
 action for input refusal, unavailable storage/encryption or uncertain/external

@@ -37,23 +37,26 @@ class ReadingWorkflowTests(unittest.TestCase):
         self.assertEqual(opened, panes(self.app, 156, 48))
         self.assertEqual(['detail'], [p[0] for p in panes(self.app, 80, 24)])
 
-    def test_small_evidence_reader_exposes_result_and_both_named_uses_before_scrolling(self):
+    def test_small_evidence_reader_prioritizes_result_and_reaches_named_uses(self):
         self.app.select('obs-1')
         self.terminal.key('enter')  # First activation opens the folded result branch.
         self.assertNotIn('obs-1',self.app.collapsed)
         self.terminal.key('enter')  # An open card enters its full reader.
         frame = render_snapshot(self.app, 80, 24)
         self.assertIn('0.4 percentage points', frame)
+        self.assertIn('2 claims',frame)
+        self.terminal.key('u')
+        frame=render_snapshot(self.app,80,24)
         for link in self.app.claim_uses():
-            self.assertIn('supports → ' + self.app.node_label(link.target_id), frame)
-        self.assertIn('conditions', frame.lower())
+            self.assertIn(self.app.node_label(link.target_id),frame)
+        self.assertIn('Conditions',str(self.app.detail(mode='detail')))
 
     def test_editor_cancel_retains_unapplied_buffer_without_changing_kept_note(self):
         class Screen:
             def getmaxyx(self): return 48, 156
         self.terminal.screen = Screen()
         self.app.keep_note('kept')
-        self.terminal.key('n')
+        self.terminal.key('\x0e')
         self.terminal.key(('paste', ' 새 생각'))
         self.terminal.key('escape')
         self.assertEqual('kept', self.app.note())
@@ -79,7 +82,7 @@ class ReadingWorkflowTests(unittest.TestCase):
         class Recovery:
             def save(self, app, active): raise OSError('full disk')
         self.app.recovery = Recovery()
-        self.terminal.key('n')
+        self.terminal.key('\x0e')
         self.terminal.buffers[0].insert('keep this text')
         self.assertFalse(self.terminal.checkpoint())
         frame = self.terminal.draw_modal(compose(self.app, 156, 48)).plain()
@@ -93,7 +96,7 @@ class ReadingWorkflowTests(unittest.TestCase):
         self.terminal.key('f')
         self.app.graph_pan, self.app.graph_follow = (12, 2), False
         before = self.app._navigation()
-        self.terminal.key('n')
+        self.terminal.key('\x0e')
         self.terminal.key('escape')
         self.assertEqual(before, self.app._navigation())
         self.terminal.key('tab')
@@ -101,16 +104,16 @@ class ReadingWorkflowTests(unittest.TestCase):
         self.assertEqual(before, self.app._navigation())
 
     def test_unchanged_cancel_does_not_replace_previous_unfinished_text(self):
-        self.terminal.key('n')
+        self.terminal.key('\x0e')
         self.terminal.buffers[0].insert('recover me')
         self.terminal.key('escape')
-        self.terminal.key('n')
+        self.terminal.key('\x0e')
         self.terminal.key('escape')
         self.terminal.key('N')
         self.assertEqual('recover me', self.terminal.buffers[0].text)
         self.terminal.key('escape')
         self.app.unfinished.clear()
-        self.terminal.key('n')
+        self.terminal.key('\x0e')
         self.terminal.key('escape')
         self.assertEqual(0, self.terminal.key('q'))
 

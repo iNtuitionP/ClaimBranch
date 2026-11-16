@@ -53,7 +53,7 @@ class ActionsUI:
             personal_reason = reasoning_unavailable(app)
         return failures + [
             Action('Write a judgment', 'e', 'Edit judgment ' + app.node_label(app.work_key()[-1]) + ' beside this node\'s recorded context. Keep with Ctrl+S; choose another judgment from actions.', work=True),
-            Action('Edit personal note', 'n', 'A free-form note on this node. It does not replace evidence or your scientific judgment.'),
+            Action('Write a personal note', '\x0e', 'Ctrl+N opens a separate note. Use n to edit the card statement and scope.'),
             Action('Add a claim or subclaim', 'candidate:claim', 'Choose its level and parent; write the claim and scope. Drafts are unaccepted; --work-dir retains them.', 'CREATE'),
             Action('Connect research records', 'candidate:scientific-edge', 'Choose source, target claim, supports/challenges/qualifies and your reason. Reuses existing evidence.', 'CREATE'),
             Action('Plan a follow-up experiment', 'candidate:experiment-plan', 'Choose a claim; write the question, conditions and measurement. An unrun draft; --work-dir retains it.', 'CREATE'),
@@ -82,11 +82,12 @@ class ActionsUI:
             Action('Choose an experiment or observation', 'browse:roots', 'Search content-first titles; experiments with no results stay selectable.', 'GRAPH'),
             Action('Read defined edge types', 'browse:legend', 'Canonical relation names, directions and definitions.', 'GRAPH'),
             Action('Unfold all records in this view', 'fold:all', 'Explicit full inspection; large maps may need panning.', 'GRAPH'),
+            Action('Source & history', 'h', 'Inspect imported content, human and AI contributions, and revision history.', 'READ'),
             Action('Original record / audit', 'raw-reader', 'Read complete retained fields, original mappings and earlier values. This does not approve or change research.', 'READ'),
             Action('Paper connection', 'project-source', 'Inspect the saved paper; preview relocation or source refresh while retaining earlier writing.',
                    unavailable='' if hasattr(app, 'project_source_status') else 'Open a selected project with demo project open first.'),
         ] + ([
-            Action('Edit this node title and content', 'graph-edit-node', 'Revise recorded fields and reason; compare exact history before recording. Esc keeps input.', 'PERSONAL HISTORY'),
+            Action('Edit this node title and content', 'graph-edit-node', 'n edits the title, content and properties. Tab switches fields; / inserts Markdown; Ctrl+P previews. Compare before recording; Esc retains input.', 'PERSONAL HISTORY'),
             Action('Edit a recorded scientific connection', 'graph-edit-edge', 'Choose an incident scientific edge; edit its type, endpoints and rationale with history.', 'PERSONAL HISTORY'),
             Action('Register extended records together', 'metadata-batch', 'Choose a private extended-record file here; compare graph effects and declared origins, then record the selected batch once.', 'PERSONAL HISTORY', unavailable='' if app.paper.history.schema_version in (4, 5, 14, 18) else 'Use a paper-profile personal project.'),
             Action('Record selected reasoning personally', 'personal:reasoning', 'Review chosen claims/relations and reuse this judgment/reason. Record main and retain the alternative; manuscript stays read-only.', 'PERSONAL HISTORY',

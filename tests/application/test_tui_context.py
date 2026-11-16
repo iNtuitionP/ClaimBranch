@@ -187,7 +187,7 @@ class ContextTests(unittest.TestCase):
 
     def test_unfinished_editor_can_resume_across_episodes(self):
         terminal = self.terminal()
-        terminal.key('n')
+        terminal.key('\x0e')
         terminal.buffers[0].insert('한글 unfinished')
         terminal.key('escape')
         self.app.switch_context('episode', 'alternative')

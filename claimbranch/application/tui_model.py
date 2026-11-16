@@ -791,7 +791,7 @@ class TerminalWorkspace:
         if len(text) > 12000:
             raise ValueError("Keep a node note within 12,000 characters.")
         self.notes[self.context_key()] = clean(text)
-        self.message = "Note kept in this session. ✎ marks its card; n edits, z changes card density."
+        self.message = "Note kept in this session. ✎ marks its card; Ctrl+N edits, z changes card density."
         self.mode, self.scroll, self.reading_relation = "detail", 0, False
 
     def keep_draft(self, text, rationale):
@@ -886,6 +886,11 @@ class TerminalWorkspace:
 
         def section(title, body, style="body"):
             lines.extend([(title, "heading"), (str(body), style), ("", "body")])
+
+        def prose(name, value):
+            from .tui_sections import document_label
+            kind = 'thesis' if self.selected_id == self.view.get('thesis_id') else node['kind']
+            section(document_label(kind, name), value, 'markdown' if mode == 'detail' else 'body')
 
         if mode == 'raw':
             if node['kind']=='manuscript-anchor' and 'block' in content:
@@ -992,52 +997,50 @@ class TerminalWorkspace:
                     wrap(self.title(self.selected_id), 58), wrap(draft["text"], 58),
                     fromfile="selected-argument", tofile="your-session-draft", lineterm="")))
             return lines
-        lines.append((self.node_label(self.selected_id) + " / " + self.kind(self.selected_id), "heading"))
+        label = self.evidence_label(self.selected_id) if node['kind'] == 'observation' else self.node_label(self.selected_id)
+        lines.append((label + " / " + self.kind(self.selected_id), "heading"))
+        if content.get('status'):
+            lines.append(('Status: ' + content['status'] + (' · DRAFT / not accepted' if node.get('draft') else ''), 'warning' if node.get('draft') else 'accent'))
         if node["kind"] == "observation" and content.get("value") is not None and content.get("metric") and content["metric"].get("unit") and content["metric"].get("name"):
             lines.append((content["value"] + " " + content["metric"]["unit"] + " · " + content["metric"]["name"], "accent"))
         elif node["kind"]=="observation" and content.get("value") is not None:
             lines.append((content["value"]+" · metric name or unit not recorded","accent"))
         if content.get("experiment_not_recorded"):section("EXPERIMENT FIELDS NOT RECORDED",", ".join(content["experiment_not_recorded"]),"warning")
-        if content.get("conditions"):
-            label = 'Run conditions: ' if node['kind'] == 'observation' else 'Conditions: '
-            lines.append((label + content["conditions"], "muted"))
-        if node["kind"] == "observation":
-            uses = self.claim_uses()
-            lines.extend([("", "body"), ("CLAIM USES / " + self.evidence_label(self.selected_id) + " · u choose", "heading")])
-            for link in uses:
-                lines.append((link.kind + " → " + self.node_label(link.target_id) + " · " +
-                              clip(self.caption(link.target_id), 42), link.kind))
-                if include_links:
-                    lines.append((self.title(link.target_id), "body"))
-            if not uses:
-                lines.extend([("No direct scientific claim uses recorded.", "muted"), ("", "body")])
         lines.append(("", "body"))
-        if content.get('title'):section('TITLE', content['title'])
-        section('DRAFT STATEMENT / NOT ACCEPTED' if node.get('draft') else "SOURCE STATEMENT",
-                content.get('statement') or content.get('objective') or content.get('question') or self.title(self.selected_id))
-        if self.note().strip():
-            section("MY NOTE · n edit", self.note())
-        elif not getattr(self, 'projection_only', False):
-            lines.extend([("n writes a personal note for this node.", "muted"), ("", "body")])
+        if content.get('title'):section('Title', content['title'])
+        if node.get('draft') and not content.get('status'):lines.append(('DRAFT / NOT ACCEPTED', 'warning'))
+        subject = next((key for key in ('statement','objective','question') if content.get(key)), 'statement')
+        prose(subject, content.get(subject) or self.title(self.selected_id))
         if content.get("display_label"):section("ORIGINAL LABEL",content["display_label"])
         if content.get("not_recorded"):section("NOT RECORDED IN THIS IMPORT",", ".join(content["not_recorded"]),"warning")
         if content.get("scope"):
-            section("SCOPE", content["scope"])
+            prose('scope', content['scope'])
+        if content.get('conditions'):
+            prose('conditions', content['conditions'])
         if content.get("method"):
-            section("METHOD", content["method"])
+            prose('method', content['method'])
         if content.get("metric"):
             metric = content["metric"]
-            section("MEASUREMENT / " + (metric.get("name") or "not recorded"), metric.get("definition") or "not recorded")
-            section("UNIT", metric.get("unit") or "not recorded")
-            section("COMPARISON", metric.get("comparison") or "not recorded")
+            section('Metric name', metric.get('name') or 'not recorded')
+            prose('metric.definition', metric.get('definition') or 'not recorded')
+            section('Unit', metric.get('unit') or 'not recorded')
+            prose('metric.comparison', metric.get('comparison') or 'not recorded')
         if content.get("source_ref"):
-            section("SOURCE REFERENCE", content["source_ref"] + " (declared reference; no artifact opened)", "muted")
+            section('Source reference', content["source_ref"] + " (declared reference; no artifact opened)", "muted")
         if node["kind"] == "experiment-plan":
             section("NOT RUN", ("No measured result. Scenarios on this draft graph are unavailable."
                                if getattr(self, 'projection_only', False) else
                                "Press s to explore a possible result. This app does not execute experiments."), "warning")
         if node["kind"] == "manuscript-anchor" and "block" not in content:
             section("SOURCE UNAVAILABLE", "No manuscript source or file patch is included in this paper example. Press m to inspect the connection.", "muted")
+        if self.note().strip():
+            section('My note · Ctrl+N to edit', self.note(), 'markdown' if mode=='detail' else 'body')
+        if node['kind'] == 'observation':
+            uses = self.claim_uses()
+            lines.append(('CLAIM USES / ' + self.evidence_label(self.selected_id) + ' · u choose', 'heading'))
+            lines.extend((link.kind + ' → ' + self.node_label(link.target_id) + ' · ' + self.caption(link.target_id), link.kind) for link in uses)
+            if not uses:lines.append(('No direct scientific claim uses recorded.', 'muted'))
+            lines.append(('', 'body'))
         for link in self.links() if include_links else []:
             direction = "→" if link.outgoing else "←"
             section(direction + " " + link.kind.upper(), self.title(link.target_id), "accent" if link.scientific else "muted")
@@ -1045,7 +1048,7 @@ class TerminalWorkspace:
                 lines.extend([(link.rationale, "muted"), ("", "body")])
         if not include_links:
             section("CONNECTIONS", f"{len(self.links())} typed connections · r to inspect their direction and rationale.", "muted")
-        section("RECORD", self.selected_id + recovery_copy(self, " / synthetic, unverified candidate"), "muted")
+        section("Record ID", self.selected_id + recovery_copy(self, " / synthetic, unverified candidate"), "muted")
         if mode == 'detail':
             from .tui_presenters import metadata
             lines.extend(metadata(self, width))

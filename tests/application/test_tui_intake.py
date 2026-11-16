@@ -206,7 +206,7 @@ class ResultIntakeUITests(unittest.TestCase):
                 self.assertIsNone(self.t.modal)
                 self.assertTrue(self.t.checkpoint())
                 self.assertNotIn('UNCONFIRMED_RESULT_SENTINEL', path.read_text())
-                self.t.key('n')
+                self.t.key('\x0e')
                 self.assertTrue(self.t.checkpoint())
                 self.assertNotIn('UNCONFIRMED_RESULT_SENTINEL', path.read_text())
                 self.t.key('escape')

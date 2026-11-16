@@ -142,8 +142,9 @@ python3.13 -m claimbranch project open --directory "$HOME/claimbranch-work"
 | Arrow keys / `Enter` | Move through the graph / read a record |
 | `r` | Follow a recorded relationship |
 | `;` / `?` | Open named actions / show help |
-| `n` / `e` | Write a node note / write your judgment and reason |
-| `Ctrl+S` / `Esc` in an editor | Keep writing / retain unfinished input separately |
+| `n` / `e` | Edit a saved paper card / write your judgment and reason |
+| `Ctrl+N` / `h` | Write a separate note / read origin and revision history |
+| `Ctrl+S` / `Esc` in an editor | Review card changes or keep other writing / retain unfinished input |
 | `q` | Save personal work and quit |
 
 Start with **Draft a result and source**, then explicitly confirm what you

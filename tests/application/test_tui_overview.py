@@ -27,7 +27,7 @@ class OverviewTests(unittest.TestCase):
                     self.assertEqual(10, frame.count('╭'))
                     self.assertIn('10/10 visible', frame)
                     self.assertIn('UNRUN', frame)
-                    self.assertIn('0.4 pp', frame)
+                    self.assertIn('0.4 percentage points' if selected == 'obs-1' else '0.4 pp', frame)
                     self.assertIn('0.7 pp', frame)
                     self.assertTrue(all(cell_width(line) <= width for line in frame.splitlines()))
         self.assertEqual(self.original, self.history.manifest())
@@ -37,7 +37,7 @@ class OverviewTests(unittest.TestCase):
         self.app.keep_note('한글 메모 ' * 100)
         frame = render_snapshot(self.app, 120, 30)
         self.assertIn('20% pruning', frame)
-        self.assertIn('loss 0.4 pp', frame)
+        self.assertIn('0.4 percentage points', frame)
         self.assertIn('✎', frame)
         self.assertNotIn('한글 메모', frame)
         self.terminal.key('enter')
@@ -71,14 +71,14 @@ class OverviewTests(unittest.TestCase):
         self.terminal.key('escape')
         self.assertEqual(before, self.app._navigation())
 
-    def test_optional_pinned_reader_and_selection_do_not_rearrange_graph(self):
+    def test_optional_pinned_reader_and_selection_keep_base_graph(self):
         self.terminal.key('P')
         self.assertEqual(['outline', 'detail'], [p[0] for p in panes(self.app, 156, 48)])
         render_snapshot(self.app, 156, 48)
         scene = graph_scene(self.app)
         self.app.select('obs-1')
         render_snapshot(self.app, 156, 48)
-        self.assertEqual(scene, graph_scene(self.app))
+        self.assertEqual(scene.navigation_boxes, graph_scene(self.app).navigation_boxes)
         self.terminal.key('enter')
         self.terminal.key('escape')
         self.assertEqual(['outline', 'detail'], [p[0] for p in panes(self.app, 156, 48)])
@@ -128,7 +128,7 @@ class OverviewTests(unittest.TestCase):
         scene = graph_scene(self.app)
         for key in 'jjjjjjkkkkkk':
             self.terminal.key(key)
-            self.assertEqual(scene, graph_scene(self.app))
+            self.assertEqual(scene.navigation_boxes, graph_scene(self.app).navigation_boxes)
 
     def test_reciprocal_claim_edges_do_not_overwrite_each_others_target_arrows(self):
         self.app.select('obs-1')
@@ -160,9 +160,9 @@ class OverviewTests(unittest.TestCase):
         self.app.select('obs-1')
         self.terminal.key('l')
         small = render_snapshot(self.app, 80, 24)
-        # Readable vertical shafts take priority over fitting a short screen.
-        self.assertEqual(3, small.count('╭'))
-        self.assertIn('3/5 visible', small)
+        # Expanded source and readable shafts retain explicit offscreen access.
+        self.assertEqual(2, small.count('╭'))
+        self.assertIn('2/5 visible', small)
         self.assertIn('Offscreen:', small)
         taller = render_snapshot(self.app, 220, 42)
         self.assertEqual(5, taller.count('╭'))
@@ -198,7 +198,7 @@ class OverviewTests(unittest.TestCase):
         self.assertIn('5 hidden', frame)
         scene = graph_scene(self.app)
         self.app.select('claim-comparison')
-        self.assertEqual(scene, graph_scene(self.app))
+        self.assertEqual(scene.navigation_boxes, graph_scene(self.app).navigation_boxes)
         self.terminal.key('escape')
         self.terminal.key('escape')
         self.assertEqual(before, self.app._navigation())

@@ -142,7 +142,7 @@ class ResponsiveReadingTests(unittest.TestCase):
 
 
 class ResponsiveGraphTests(unittest.TestCase):
-    def test_width_grows_content_and_rank_spacing_without_focus_reflow(self):
+    def test_width_grows_spacing_and_focus_keeps_the_base_map(self):
         app = TerminalWorkspace(replay_example('manual', paper=True))
         app.collapsed.clear()
         compose(app, 144, 42); normal = graph_scene(app)
@@ -151,7 +151,8 @@ class ResponsiveGraphTests(unittest.TestCase):
         self.assertGreater(wide.width, normal.width)
         self.assertTrue(all(box.relation_rows == 0 for box in wide.boxes.values()))
         app.select('obs-1'); compose(app, 280, 52)
-        self.assertEqual(wide.boxes, graph_scene(app).boxes)
+        self.assertEqual(wide.navigation_boxes, graph_scene(app).navigation_boxes)
+        self.assertGreater(graph_scene(app).boxes['obs-1'].width, wide.boxes['obs-1'].width)
 
     def test_source_conditions_and_missing_metrics_are_not_rewritten(self):
         app = TerminalWorkspace(replay_example('manual', paper=True))
@@ -166,8 +167,8 @@ class ResponsiveGraphTests(unittest.TestCase):
         from claimbranch.application.tui import Frame
         from claimbranch.application.tui_graph import graph
         app = TerminalWorkspace(replay_example('manual', paper=True))
-        frame = Frame(30, 18)
-        graph(frame, app, 0, 0, 30, 18)
+        frame = Frame(24, 18)
+        graph(frame, app, 0, 0, 24, 18)
         self.assertIn('THESIS', frame.plain())
         self.assertIn('Map needs more room', frame.plain())
 
@@ -221,9 +222,11 @@ class ReadableDetailsTests(unittest.TestCase):
         with patch.object(self.app, 'imported_original_source', create=True, return_value='retained original') as original:
             text = '\n'.join(t for t, _ in self.app.detail())
             original.assert_not_called()
-            self.assertIn('IMPORTED SOURCE / MIXED', text)
-            self.assertIn('/unknown', text)
-            self.assertIn('HUMAN, AI, UNKNOWN', text)
+            self.assertIn('Imported (not verified)', text)
+            self.assertIn('1 unresolved', text)
+            self.assertIn('AI', text);self.assertIn('Author unknown', text)
+            from claimbranch.application.tui_presenters import metadata
+            self.assertIn('/unknown',str(list(metadata(self.app,72,detailed=True))))
             self.assertIn('Must accompany every use', text)
             audit = '\n'.join(t for t, _ in self.app.detail(mode='raw'))
             original.assert_called_once_with('obs-1')
@@ -255,12 +258,12 @@ class ConciseHelpTests(unittest.TestCase):
         before = app._navigation()
         term.key('?')
         frame = term.draw_modal(Frame(80, 24)).plain()
-        for value in ('KEYS', 'Enter', 'Argument / experiments', 'Write note / judgment', 'Tab topics'):
+        for value in ('Shortcuts', 'Enter', 'Thesis / experiment views', 'Edit card title, content and properties', 'Tab Topics'):
             self.assertIn(value, frame)
-        self.assertNotIn('HELP TOPICS', frame)
+        self.assertNotIn('Help topics', frame)
         term.key(';'); self.assertEqual('actions', term.modal)
         term.key('escape'); term.key('?')
-        term.key('tab'); self.assertIn('HELP TOPICS', term.draw_modal(Frame(80, 24)).plain())
+        term.key('tab'); self.assertIn('Help topics', term.draw_modal(Frame(80, 24)).plain())
         term.key('enter'); term.draw_modal(Frame(80, 24))
         term.key('escape'); term.key('escape'); term.key('escape')
         self.assertIsNone(term.modal)

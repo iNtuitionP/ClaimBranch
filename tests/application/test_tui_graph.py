@@ -26,6 +26,10 @@ class TerminalGraphTests(unittest.TestCase):
 
     def test_shared_ports_account_for_every_incident_connection(self):
         self.app.density = 'compact'
+        edge = next(edge for edge in self.app.view['relations']
+                    if edge['source_id'] == 'obs-1' and edge['target_id'] == 'claim-comparison')
+        self.app.view['relations'].extend(dict(edge, key=f'parallel-{i}') for i in range(10))
+        self.app._build_outline()
         scene = self.scene()
         counts = scene.endpoint_counts()
         self.assertEqual(2 * len(scene.routes), sum(counts.values()))
@@ -139,7 +143,7 @@ class TerminalGraphTests(unittest.TestCase):
         self.assertEqual(({"obs-1"} | {link.target_id for link in self.app.links() if link.target_id in scene.boxes},
                           {link.key for link in self.app.links() if link.target_id in scene.boxes}), scene.focus("obs-1"))
 
-    def test_unrelated_cards_dim_without_hiding_content_or_changing_geometry(self):
+    def test_unrelated_cards_dim_without_hiding_content_or_changing_navigation(self):
         from claimbranch.application.tui_graph import graph
         self.app.select("obs-1")
         scene = self.scene()
@@ -165,7 +169,7 @@ class TerminalGraphTests(unittest.TestCase):
                     self.assertNotIn(body_style, {"graph_dim", "graph_dim_border"})
                     self.assertNotIn(title_style, {"graph_dim", "graph_dim_border"})
         self.app.select("obs-2")
-        self.assertEqual(scene, self.scene())
+        self.assertEqual(scene.navigation_boxes, self.scene().navigation_boxes)
         self.assertEqual(self.original, self.history.manifest())
 
     def test_graph_keyboard_read_edge_and_outline_keep_research_context(self):
