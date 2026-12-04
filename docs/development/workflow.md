@@ -5177,7 +5177,9 @@ full endpoint/type/rationale details remain in the reader. The same phrases and
 target arrows work without color and require no code key.
 
 Arrow keys select nodes spatially; `j`/`k` visit in-scope nodes in column order.
-The viewport follows the selection. `H`/`J`/`K`/`L` pan manually. `f` opens the
+The viewport follows the selection. `H`/`J`/`K`/`L` pan manually. A card
+that crosses an edge keeps its visible portion on screen. The footer shows
+the number of clipped cards. `f` opens the
 full-width map with compact cards, resets pan and fits the current scope as
 far as its readable minimum permits; Esc restores the previous view. It does
 not silently discard nodes or shrink the terminal font. Oversized graphs still

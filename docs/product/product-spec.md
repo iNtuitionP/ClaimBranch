@@ -940,8 +940,8 @@ refinement keeps small content-bearing base cards and enlarges only the selected
 card with more source text. Relative branch order and base navigation remain
 stable; only lower cards in the same column move to avoid overlap. Focus never
 unfolds a branch implicitly. Available pane width expands rank spacing and the
-focus allowance; insufficient room
-retains panning or a readable selected-source fallback.
+focus allowance. When the graph exceeds the viewport, panning and the
+selected-source reader keep the record accessible.
 Inspecting one relation reveals its actual type and prioritizes that trace.
 Visual occlusion cannot delete a relation or replace its recorded direction. Full graph, contextual reading and
 an outline alternative retain the same selection, drafts and hypothetical state.
@@ -953,8 +953,10 @@ the full panel, with small cards and selected-source context below it. Reading
 opens on demand, beside the graph on wide terminals and in a dedicated pane
 on narrow terminals; the reader can be pinned. Switching focus within an open
 wide composition keeps its pane geometry stable; card expansion follows the
-bounded rule above. Partially visible nodes have named
-offscreen connections instead of broken card fragments. Stable short aliases
+bounded rule above. At a viewport edge, each visible part of a card and its
+connections remains on screen. A character that needs two terminal cells
+appears when both cells fit. The map reports how many cards are clipped.
+Offscreen connections remain accessible through their named endpoints. Stable short aliases
 disambiguate claims; compact captions distinguish scientific subjects/results,
 while full statements and conditions remain available in reading.
 An evidence reader prioritizes its measurement, conditions and named uses.
@@ -966,8 +968,9 @@ is an explicit action rooted at a chosen node, with adjustable connection
 depth; selecting another visible node does not re-root or change membership of that scope.
 Returning to all nodes preserves evidence identity. Following a connection
 outside local scope reveals its target, and back restores the previous scope.
-Typed labels must remain whole, with exact endpoints/rationale reachable when
-there is no room for an inline label. Connection counts are not evidence strength.
+Typed labels fit their cards without changing their names. The relation reader
+retains exact endpoints and rationale when the viewport crops a label.
+Connection counts are not evidence strength.
 
 Nodes can carry editable personal notes. Compact overview cards mark their
 presence without displacing the scientific subject or result; source-density

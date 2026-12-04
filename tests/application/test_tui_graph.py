@@ -1,5 +1,6 @@
 """Graph projection checks use recorded endpoints, not a screenshot golden."""
 import unittest
+from unittest.mock import patch
 
 from claimbranch.application.tui import Frame, Terminal, render_snapshot
 from claimbranch.application.tui_model import TerminalWorkspace, cell_width
@@ -208,6 +209,67 @@ class TerminalGraphTests(unittest.TestCase):
                 self.assertIn("GRAPH", frame)
                 self.assertIn("E1", frame)
         self.assertEqual(self.original, self.history.manifest())
+
+    def test_pan_keeps_the_visible_parts_of_cards_and_their_true_arrowheads(self):
+        from claimbranch.application.tui_graph import graph
+        wide = Frame(220, 80)
+        graph(wide, self.app, 0, 0, wide.width, wide.height)
+        scene = self.scene()
+        self.app.graph_follow = False
+        checked_sides = set()
+        arrow_count = 0
+        for px, py in ((20, 2), (22, 2)):
+            narrow = Frame(60, 18)
+            self.app.graph_pan = px, py
+            with patch('claimbranch.application.tui_graph.graph_scene', return_value=scene):
+                graph(narrow, self.app, 0, 0, narrow.width, narrow.height)
+            vw, vh = self.app.graph_size
+            self.assertEqual((px, py), self.app.graph_pan)
+            self.assertIn('clipped)', narrow.plain())
+            for key, box in scene.boxes.items():
+                left, right = max(px, box.x), min(px + vw, box.x + box.width)
+                top, bottom = max(py, box.y), min(py + vh, box.y + box.height)
+                if left >= right or top >= bottom:
+                    continue
+                if left > box.x: checked_sides.add('left')
+                if top > box.y: checked_sides.add('top')
+                if right < box.x + box.width: checked_sides.add('right')
+                if bottom < box.y + box.height: checked_sides.add('bottom')
+                for row in range(top, bottom):
+                    with self.subTest(pan=(px, py), node=key, row=row):
+                        self.assertEqual(wide.cells[row + 3][left + 4:right + 4],
+                                         narrow.cells[row - py + 2][left - px + 2:right - px + 2])
+                if (left, top, right, bottom) == (box.x, box.y, box.x + box.width, box.y + box.height):
+                    continue
+                for route in scene.routes:
+                    x, y = route.points[-1]
+                    if route.edge['target_id'] == key and px <= x < px + vw and py <= y < py + vh:
+                        glyph = wide.cells[y + 3][x + 4][0]
+                        self.assertIn(glyph, '▶◀▼▲')
+                        self.assertEqual(glyph, narrow.cells[y - py + 2][x - px + 2][0])
+                        arrow_count += 1
+        self.assertEqual({'left', 'right', 'top', 'bottom'}, checked_sides)
+        self.assertGreater(arrow_count, 0)
+
+    def test_oversized_focus_can_pan_without_drawing_half_of_a_wide_character(self):
+        from claimbranch.application.tui_graph import graph
+        self.app.nodes['thesis']['content']['title'] = 'A한\u0301B'
+        wide = Frame(220, 80)
+        graph(wide, self.app, 0, 0, wide.width, wide.height)
+        scene = self.scene()
+        box = scene.boxes['thesis']
+        narrow = Frame(42, 18)
+        with patch('claimbranch.application.tui_graph.graph_scene', return_value=scene):
+            graph(narrow, self.app, 0, 0, narrow.width, narrow.height)
+            self.assertEqual(box.x, self.app.graph_pan[0])
+            self.assertIn('╭', narrow.plain())
+            self.app.graph_follow = False
+            self.app.graph_pan = box.x + 4, box.y
+            clipped = Frame(42, 18)
+            graph(clipped, self.app, 0, 0, clipped.width, clipped.height)
+        body_row = box.y + 3 - self.app.graph_pan[1]
+        self.assertEqual(' ', clipped.cells[body_row][2][0])
+        self.assertEqual('B', clipped.cells[body_row][3][0])
 
 
 if __name__ == "__main__":

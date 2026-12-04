@@ -91,8 +91,11 @@ class OriginalTableHistoryTests(unittest.TestCase):
         self.assertEqual(mark['origin_flags'],graph_mark['origin_flags'])
         self.assertEqual('argument-envelope/v2',graph_mark['source_digest_scope'])
         from claimbranch.application.tui_model import TerminalWorkspace
-        app=TerminalWorkspace(h,ai_off=True);app.select('O');rendered=str(app.detail())
-        self.assertIn('RETAINED SOURCE INFLUENCE',rendered);self.assertIn('HUMAN, UNKNOWN',rendered)
+        app=TerminalWorkspace(h,ai_off=True);app.select('O')
+        source_line=next(text for text, _ in app.detail() if text.startswith('Source ·'))
+        self.assertIn('Imported (not verified)',source_line)
+        self.assertIn('Author unknown',source_line)
+        self.assertIn('Human contribution',source_line)
         state=_reduce(h.seed,h.commands)
         refs=source_references(state,state['branches']['main'],[],'O')
         self.assertTrue(next(r for r in refs if r['record_id']=='O')['origin_flags']['unknown'])

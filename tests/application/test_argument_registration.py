@@ -115,8 +115,8 @@ class ImportedProjectTests(unittest.TestCase):
         with PersonalProjectStore(self.work) as store:
             original = store.load(); app = project_workspace(original)
             app.selected_id = 'C'
-            self.assertIn('IMPORTED SOURCE / AI', str(app.detail()))
-            self.assertIn('banned_terms', str(app.detail()))
+            self.assertIn('Imported (not verified) · AI-assisted', str(app.detail()))
+            self.assertIn('banned_terms', str(app.detail(mode='raw')))
             app.notes[app.context_key()] = 'Keep the wording limitation visible.'
             later = original.with_work(PaperWork.create(app.paper.history, workspace=snapshot_value(app)))
             store.save(later); archived = store.backup()
@@ -265,9 +265,9 @@ class ImportedProjectTests(unittest.TestCase):
 
     def test_original_uninterpreted_values_are_readable_without_entering_science(self):
         app = project_workspace(self.project)
-        app.select('C'); self.assertIn('UNRESOLVED SOURCE FIELDS', str(app.detail()))
+        app.select('C'); self.assertIn('1 unresolved source fields', str(app.detail()))
         self.assertIn('guarantees', str(app.detail(mode='raw')))
-        app.select('O'); self.assertIn('Original record / audit', str(app.detail()))
+        app.select('O'); self.assertIn('Source & history', str(app.detail()))
         self.assertIn('seed1', str(app.detail(mode='raw')))
         self.assertNotIn('values', app.nodes['O']['content'].get('value', ''))
 
