@@ -486,44 +486,50 @@ def graph(frame, app, x, y, width, height):
         frame.put(y + 2, x + 2, 'No matching records in this scope. Esc returns; / changes search.', 'muted', width - 4)
         return
     chosen = scene.boxes[app.selected_id]
-    if chosen.width > visible_w or chosen.height > visible_h:
-        frame.put(top, left, app.node_label(app.selected_id) + ' / ' + app.kind(app.selected_id), 'heading', visible_w)
-        for row, line in enumerate(wrap(app.title(app.selected_id), visible_w)[:max(1, visible_h - 3)], 1):
-            frame.put(top + row, left, line, 'body', visible_w)
-        frame.put(y + height - 2, left, 'Map needs more room · d read · , view · Esc back', 'warning', visible_w)
-        return
     px, py = app.graph_pan
     if app.graph_follow:
         gutter = min(6, max(0, (visible_w - chosen.width) // 2))
-        px = max(chosen.x + chosen.width + gutter - visible_w, min(px, chosen.x - gutter))
+        px = (chosen.x if chosen.width > visible_w else
+              max(chosen.x + chosen.width + gutter - visible_w, min(px, chosen.x - gutter)))
         py = (chosen.y if chosen.height > visible_h else
               max(chosen.y + chosen.height - visible_h, min(py, chosen.y - 1)))
     px = max(0, min(px, max(0, scene.width - visible_w)))
     py = max(0, min(py, max(0, scene.height - visible_h)))
     app.graph_pan = (px, py)
+
     # Anchor the map at the top-left. Re-centering after every card expansion
     # would move all otherwise stationary branches under the user's eyes.
-    offset_x = offset_y = 0
-
     def put(wx, wy, text, style):
-        if not 0 <= offset_y + wy - py < visible_h:
+        row = wy - py
+        if not 0 <= row < visible_h:
             return
-        position = wx
+        column = wx - px
+        base_column, glyph = column, ''
         for char in text:
             size = char_width(char)
-            if size and 0 <= offset_x + position - px and offset_x + position + size - px <= visible_w:
-                frame.put(top + offset_y + wy - py, left + offset_x + position - px, char, style)
-            elif not size and 0 < offset_x + position - px <= visible_w:
-                frame.put(top + offset_y + wy - py, left + offset_x + position - px, char, style)
-            position += size
+            if not size:
+                if glyph:
+                    glyph += char
+                continue
+            if glyph:
+                frame.put(top + row, left + base_column, glyph, style)
+            # A wide glyph and its combining marks need both cells.
+            base_column = column
+            glyph = char if 0 <= column and column + size <= visible_w else ''
+            column += size
+        if glyph:
+            frame.put(top + row, left + base_column, glyph, style)
 
     links = app.display_links()
     selected_edge = (links[app.link_index].key if app.reading_relation and
                      0 <= app.link_index < len(links) else None)
     focused_nodes, focused_edges = scene.focus(app.selected_id, selected_edge)
-    complete = {key for key, box in scene.boxes.items() if px <= box.x and py <= box.y and
-                box.x + box.width <= px + visible_w and box.y + box.height <= py + visible_h}
-    hidden = sorted(focused_nodes - complete)
+    right, bottom = px + visible_w, py + visible_h
+    visible = {key: box for key, box in scene.boxes.items()
+               if box.x < right and px < box.x + box.width and box.y < bottom and py < box.y + box.height}
+    clipped = sum(box.x < px or box.y < py or box.x + box.width > right or box.y + box.height > bottom
+                  for box in visible.values())
+    hidden = sorted(focused_nodes - visible.keys())
     outside = {link.target_id for link in app.links()} - scene.boxes.keys()
     def edge_style(route):
         edge = route.edge
@@ -563,9 +569,7 @@ def graph(frame, app, x, y, width, height):
         put(wx, wy, glyph, edge_style(routes[key]))
 
     matches = app.matching_ids() if app.search else set()
-    for key, box in scene.boxes.items():
-        if key not in complete:
-            continue  # No broken card fragments at the viewport boundary.
+    for key, box in visible.items():
         selected = key == app.selected_id
         style = "selected_meta" if selected else "warning" if key in matches or app.marker(key) == "~ " else {
             "claim": "claim", "observation": "evidence", "experiment-record": "run", "experiment-plan": "plan",
@@ -573,8 +577,10 @@ def graph(frame, app, x, y, width, height):
         body = "selected" if selected else "body"
         if key not in focused_nodes:
             style, body = "graph_dim_border", "graph_dim"
-        for dy in range(box.height):
-            put(box.x, box.y + dy, " " * box.width, body)
+        body_left = max(px, box.x)
+        body_width = min(right, box.x + box.width) - body_left
+        for row in range(max(py, box.y), min(bottom, box.y + box.height)):
+            frame.fill(top + row - py, left + body_left - px, body_width, body)
         put(box.x, box.y, "╭" + "─" * (box.width - 2) + "╮", style)
         put(box.x, box.y + box.height - 1, "╰" + "─" * (box.width - 2) + "╯", style)
         for dy in range(1, box.height - 1):
@@ -637,8 +643,8 @@ def graph(frame, app, x, y, width, height):
     for route in sorted(scene.routes, key=lambda route: (route.edge['key'] in focused_edges,
                                                         route.edge['key'] == selected_edge)):
         edge = route.edge
-        if edge['target_id'] in complete:
-            target = scene.boxes[edge['target_id']]
+        if edge['target_id'] in visible:
+            target = visible[edge['target_id']]
             end = route.points[-1]
             glyph = {(-1, 0): '▶', (1, 0): '◀', (0, -1): '▼', (0, 1): '▲'}[target.outward(end)]
             put(*end, glyph, edge_style(route))
@@ -668,7 +674,10 @@ def graph(frame, app, x, y, width, height):
     lens_count = len(app.nodes) - len(all_ids)
     scope = f'Local {app.node_label(app.graph_root)} / {app.graph_depth} hop' if app.graph_root else 'All'
     hidden_count = len({row.node_id for row in app.graph_rows()}) - len(scene.boxes)
-    counts = f'{len(complete)}/{len(scene.boxes)} visible'
+    visibility = f'{len(visible)}/{len(scene.boxes)} visible'
+    if clipped:
+        visibility += f' ({clipped} clipped)'
+    counts = visibility
     if hidden_count:
         counts += f' · {hidden_count} hidden by scope / {len(all_edges) - len(scene.routes)} edges'
     else:
@@ -678,7 +687,6 @@ def graph(frame, app, x, y, width, height):
         unavailable = ('Offscreen: ' + ' '.join(app.node_label(key) for key in hidden) if hidden else '')
         if outside:
             unavailable += (' · ' if unavailable else '') + 'Outside scope: ' + ' '.join(app.node_label(key) for key in sorted(outside))
-        visibility = f'{len(complete)}/{len(scene.boxes)} visible' + (f' · {hidden_count} hidden' if hidden_count else '')
         footer = visibility + more + ' · r follows · ' + unavailable + ' · ' + counts.split(' · ', 1)[-1]
     footer = f"{folded_count} {'filtered' if app.search else 'folded'} · " + footer
     if lens_count:

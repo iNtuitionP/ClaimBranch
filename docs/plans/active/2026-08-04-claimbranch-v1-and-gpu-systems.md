@@ -3491,6 +3491,14 @@ on research data, implementation or publication claim.
 
 ## Responsive terminal reading implementation plan
 
+**Viewport clipping.** The owner chose to keep the visible part of each graph
+card as it crosses a pane edge. Arrowheads stay at visible recorded target
+ports. The viewport count includes partially visible cards and identifies how
+many are clipped. The regression checks compare a full scene with crops on
+all four sides and cover oversized selection and wide text. The local split
+showed all seven cards with three clipped after panning. Opus 5.5 reviewed
+the rendering change.
+
 Current card-interaction correction,2026-11-14:
 
 - [x] Make `n` edit card bodies directly; keep separate notes reachable and add

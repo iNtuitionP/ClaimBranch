@@ -163,14 +163,15 @@ class ResponsiveGraphTests(unittest.TestCase):
         text = compose(app, 220, 52).plain()
         self.assertIn('With noise seed 43', text)
 
-    def test_oversized_card_falls_back_to_selected_source_instead_of_empty_map(self):
+    def test_oversized_card_keeps_the_visible_source_on_the_map(self):
         from claimbranch.application.tui import Frame
         from claimbranch.application.tui_graph import graph
         app = TerminalWorkspace(replay_example('manual', paper=True))
         frame = Frame(24, 18)
         graph(frame, app, 0, 0, 24, 18)
-        self.assertIn('THESIS', frame.plain())
-        self.assertIn('Map needs more room', frame.plain())
+        text = frame.plain()
+        self.assertIn('╭› T THESIS', text)
+        self.assertIn('│ On a fixed synthet', text)
 
 
 class ReadableDetailsTests(unittest.TestCase):
