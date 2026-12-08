@@ -221,7 +221,7 @@ class TerminalWorkspaceTests(unittest.TestCase):
         self.app.keep_note("재현 메모\nseed 43으로 다시 확인")
         self.assertEqual(source, self.app.title("obs-1"))
         self.assertEqual("판단 초안", self.app.draft()["text"])
-        self.assertIn(("재현 메모\nseed 43으로 다시 확인", "body"), self.app.detail("detail"))
+        self.assertIn(("재현 메모\nseed 43으로 다시 확인", "markdown"), self.app.detail("detail"))
         self.app.follow(next(link for link in self.app.claim_uses() if link.target_id == "claim-comparison"))
         self.assertEqual("", self.app.note())
         self.app.back()

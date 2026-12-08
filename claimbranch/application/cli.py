@@ -122,14 +122,15 @@ def main(argv=None):
             if args.json:
                 print(json.dumps(result, ensure_ascii=False, sort_keys=True))
             else:
-                print('개인 프로젝트: '+ ('사용 가능' if result['personal_workspace']=='ready' else '준비 필요'))
-                print('저장·재개·백업·복원: 개인 로컬 파일, 암호화 없음. AI는 꺼져 있습니다.')
-                print('보호된 승인 / 원고 적용·컴파일 / 실시간 AI: 후속 기능')
-                if result['missing_prerequisites']: print('필요한 환경: '+', '.join(result['missing_prerequisites']))
+                print('Personal workspace: ' + ('ready' if result['personal_workspace'] == 'ready' else 'setup required'))
+                print('Save, resume, back up and restore using unencrypted local files. AI is off by default.')
+                print('Protected approval, manuscript updates and compilation, and live AI are outside this readiness check.')
+                if result['missing_prerequisites']:
+                    print('Missing prerequisites: ' + ', '.join(result['missing_prerequisites']))
                 print_guidance(result)
                 if "capacity" in result:
                     print("Capacity: " + json.dumps(result["capacity"],ensure_ascii=False,sort_keys=True))
-                print("다음 동작: " + result["next_action"])
+                print("Next step: " + result["next_action"])
             return 0 if result['personal_workspace']=='ready' else 3
         if args.demo == "paper":
             from .paper_service import PaperService

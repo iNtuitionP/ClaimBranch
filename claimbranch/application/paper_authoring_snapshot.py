@@ -94,7 +94,7 @@ def restore_authoring(workspace, value):
             raise ContractError('Candidate owner must be one unique saved judgment work.')
         seen.add(owner)
         source, query = original(item['source'], owner)
-        work = PaperCandidates(workspace, owner, workspace._drafts[owner])
+        work = PaperCandidates(workspace, owner, workspace._drafts[owner], allow_retired=True)
         records = {record['id']: record for record in item['records']}
         unfinished = {record['id']: record for record in item['unfinished']}
         aliases = {pair['id']: pair['alias'] for pair in item['aliases']}

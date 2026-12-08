@@ -157,13 +157,18 @@ class OverviewTests(unittest.TestCase):
         self.assertFalse(cells[0] & cells[1])
 
     def test_local_depth_scope_counts_and_home_do_not_silently_reveal_everything(self):
+        from claimbranch.application.tui import compose
         self.app.select('obs-1')
         self.terminal.key('l')
-        small = render_snapshot(self.app, 80, 24)
-        # Expanded source and readable shafts retain explicit offscreen access.
-        self.assertEqual(2, small.count('╭'))
-        self.assertIn('2/5 visible', small)
-        self.assertIn('Offscreen:', small)
+        frame = compose(self.app, 80, 24)
+        small = frame.plain()
+        self.assertEqual(5, len(frame.graph_hits))
+        self.assertIn(f'{len(frame.graph_hits)}/5 visible', small)
+        self.assertRegex(small, r'\([1-4] clipped\)')
+        self.assertIn('5 hidden by scope', small)
+        narrow = compose(self.app, 64, 19)
+        self.assertLess(len(narrow.graph_hits), 5)
+        self.assertIn(f'{len(narrow.graph_hits)}/5 visible', narrow.plain())
         taller = render_snapshot(self.app, 220, 42)
         self.assertEqual(5, taller.count('╭'))
         self.assertIn('5/5 visible', taller)

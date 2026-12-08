@@ -11,7 +11,7 @@ from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, w
 from .tui_graph import graph, graph_scene, move_graph
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
-from .tui_input import Mouse, Wheel, sgr_wheel
+from .tui_input import Mouse, PrimaryButton, Wheel, sgr_mouse
 from .tui_help import READ_VIEWS, ENTRY_VIEWS, help_ui
 
 
@@ -20,6 +20,9 @@ class Frame:
         self.width, self.height = width, height
         self.cells = [[(" ", "canvas") for _ in range(width)] for _ in range(height)]
         self.cursor = None
+        self.terminal_focused = False
+        self.graph_hits = {}
+        self.action_hits = []
 
     def put(self, y, x, text, style="body", width=None):
         if y < 0 or y >= self.height or x < 0 or x >= self.width:
@@ -58,7 +61,8 @@ class Frame:
             self.put(row, x + width - 1, "│", style)
         self.put(y, x + 2, " " + title + " ", style, width - 4)
 
-    def panel(self, x, y, width, height, title, focused):
+    def panel(self, x, y, width, height, title, focused, *, terminal=False):
+        focused = focused and (terminal or not self.terminal_focused)
         for row in range(y, y + height):
             self.fill(row, x, width, "body")
         # Keep the gray surface around its content, including the footer.
@@ -76,12 +80,32 @@ class Frame:
         return "\n".join("".join(char for char, _ in row) for row in self.cells)
 
 
-def panes(app, width, height):
-    margin = 3 if width >= 100 else 1
+def panes(app, width, height, *, embedded_allowed=True, margin=None):
+    if margin is None:
+        margin = 3 if width >= 100 else 1
     gap = 3 if width >= 100 else 2
     y = 5 if height >= 36 else 3
     h = height - y - (5 if height >= 36 else 3)
     available = width - 2 * margin
+    embedded = getattr(app, 'embedded_terminal', None) if embedded_allowed else None
+    chat = getattr(app, 'graph_chat', None)
+    if (embedded_allowed and not (embedded and embedded.focused)
+            and app.navigation == 'graph' and app.focus == 'outline'
+            and chat and chat.current and chat.current.pane_open):
+        if width >= 140:
+            right = min(72, available * 2 // 5)
+            return [('outline', margin, y, available - gap - right, h),
+                    ('chat', width - margin - right, y, right, h)]
+        if chat.focus:
+            return [('chat', margin, y, available, h)]
+    if embedded:
+        if width >= 112:
+            right = available * 45 // 100
+            left = panes(app, width - gap - right, height, embedded_allowed=False, margin=margin)
+            return [*left,
+                    ('embedded', width - margin - right, y, right, h)]
+        if embedded.focused:
+            return [('embedded', margin, y, available, h)]
     if app.navigation == "graph":
         if (app.focus == "outline" and (not app.graph_pinned or app.graph_fullscreen)) or width < 140:
             return [(app.focus, margin, y, available, h)]
@@ -271,17 +295,22 @@ def inspector(frame, app, x, y, width, height):
               "muted", width - 4)
 
 
-def compose(app, width, height):
+def compose(app, width, height, *, cli_context=None):
     app.viewport_height = height
     frame = Frame(width, height)
     frame.put(0, 2, "◆ ClaimBranch", "brand")
-    actual_panes = len(panes(app, width, height))
+    layout = panes(app, width, height)
+    cli_pane = next((pane for pane in layout if pane[0] == 'embedded'), None)
+    embedded = getattr(app, 'embedded_terminal', None)
+    frame.terminal_focused = bool(cli_pane and embedded.focused)
+    actual_panes = len(layout)
     density = app.density
     from .tui_proposals import available
     connection = getattr(app,'provider_connection',None)
     ai_label = (('AI Codex' if connection.profile.value.get('schema')=='claimbranch.codex-profile/v1' and connection.profile.value['model']=='gpt-6-sol' else 'AI preview') if connection and available(app) else
                 'AI example' if app.paper.ai_available or available(app) else 'AI OFF')
-    badge = ai_label + ' · ' + (f"{actual_panes} pane{'s' if actual_panes != 1 else ''} · " if width >= 100 else '') + density
+    badge = ('GRAPH + LLM' if cli_pane and actual_panes > 1 else 'LLM TERMINAL' if cli_pane else
+             ai_label + ' · ' + (f"{actual_panes} pane{'s' if actual_panes != 1 else ''} · " if width >= 100 else '') + density)
     context_width = width - len(badge) - 23 if width >= 76 else width - 21
     frame.put(0, 19, "⑂ " + app.ref + (" / " + app.episode_id if app.series else ""), "top_accent", max(0, context_width))
     if width >= 76:
@@ -292,9 +321,12 @@ def compose(app, width, height):
         state = "writing recovery / reviews session-only"
     elif app.recovery and app.review.influenced() and not recovery_error:
         state = 'AI draft session-only / notes checkpointed'
+    pending_count = getattr(app, 'native_plan_count', 0)
+    if pending_count and not recovery_error:
+        state += f' · + {pending_count} LLM proposals · ; Review'
     workspace_kind = 'PERSONAL' if getattr(app.recovery, 'personal_project', False) else 'SYNTHETIC'
     frame.put(1, 2, workspace_kind + "  /  " + state, "top_warning" if recovery_error else "top_muted", width - 4)
-    status = workspace_kind + " / " + (ai_label + ' / ' if width < 76 else '') + state
+    status = workspace_kind + " / " + (ai_label + ' / ' if width < 76 and not embedded else '') + state
     if app.series:
         status += " / " + app.view["episode"]["status"] + " reasoning / current global evidence"
     if app.scenario:
@@ -314,7 +346,9 @@ def compose(app, width, height):
     frame.put(1, 2, status, "top_warning" if recovery_error or app.scenario or source_warning else "top_muted", width - 4)
     if width < 48 or height < 18:
         frame.put(4, 2, "Enlarge to at least 48 columns × 18 rows.", "top_accent", width - 4)
-        frame.put(6, 2, "Resize to continue. Ctrl+C exits to the shell.", "top_muted", width - 4)
+        resize_hint = ('F6 switches focus to the graph.' if frame.terminal_focused
+                       else 'Resize to continue. Ctrl+C exits to the shell.')
+        frame.put(6, 2, resize_hint, "top_muted", width - 4)
         return frame
     context = " › ".join(app.kind(key) for key in app.selected_path) if len(app.selected_path) > 1 else app.view["title"]
     if app.lens == "evidence":
@@ -330,8 +364,17 @@ def compose(app, width, height):
         frame.put(tabs_y, 38, "[ / ] root · 2 chooser", "top_muted", width - 40)
     if width >= 80 and app.series:
         frame.put(tabs_y, width - 32, "t Episodes   W Pending work", "top_accent", 30)
-    for kind, x, y, w, h in panes(app, width, height):
-        {"outline": outline, "links": relationships, "detail": inspector}[kind](frame, app, x, y, w, h)
+    if cli_pane and actual_panes > 1:
+        _, x, y, _, h = cli_pane
+        for row in range(y, y + h):
+            frame.put(row, x - 1, '│', 'border')
+    for kind, x, y, w, h in layout:
+        if kind == 'chat':
+            app.graph_chat.draw(frame, x, y, w, h)
+        elif kind == 'embedded':
+            embedded.draw(frame, x, y, w, h, context=cli_context)
+        else:
+            {"outline": outline, "links": relationships, "detail": inspector}[kind](frame, app, x, y, w, h)
     if width < 76:
         hints = "↑↓ move   Tab pane   ? help   q quit"
         actions = "n edit card  e draft  r links  ? more"
@@ -380,6 +423,28 @@ def compose(app, width, height):
         actions = ('y compare · keep AI origin · x reject' if encrypted_judgments(app) else
                    'y compare SESSION ONLY · x reject' if width < 76 else
                    'y compare SESSION ONLY · x reject · PgDn read')
+    chat = getattr(app, 'graph_chat', None)
+    if app.navigation == 'graph' and app.focus == 'outline':
+        graph_hints = hints
+        hints = ';t LLM terminal   ' + graph_hints
+        if chat and chat.current and chat.current.pane_open:
+            actions = actions.replace('Tab pane', 'Tab Chat')
+            hints = ';t LLM terminal   Tab Chat   ' + graph_hints
+            if chat.current.reply_status and not chat.focus:
+                hints = chat.current.reply_status + ' · Tab Chat   ' + graph_hints
+            if chat.focus:
+                hints = ('↑↓ select · Del remove · Tab write · Esc graph' if chat.focus == 'citations'
+                         else 'Type question · Tab citations · Esc graph')
+                actions = 'Ctrl+S review request · Ctrl+R replies'
+    if embedded and (cli_pane or not (chat and chat.focus)):
+        click_switch = bool(cli_pane and actual_panes > 1 and app.mouse_scroll)
+        if frame.terminal_focused:
+            hints = 'Keyboard: LLM terminal · ' + ('Click graph or F6' if click_switch else 'F6 graph')
+            actions = 'Ctrl+\\ also switches focus'
+        else:
+            hints = ('Keyboard: Graph · ' + ('Click terminal or F6 · ' if click_switch else 'F6 terminal · ') +
+                     ('Arrows move · Enter read' if app.focus == 'outline' else 'Scroll to read'))
+            actions = '; actions · ? help · q quit'
     frame.put(height - 3, 2, hints, "top_accent", width - 4)
     frame.put(height - 2, 2, actions, "top_muted", width - 4)
     frame.put(height - 1, 2, app.message, "top_muted", width - 4)
@@ -581,6 +646,10 @@ class Terminal:
             event = self.pending.popleft()
             return controls.get(event, event)
         prefix = getattr(self, '_paste_prefix', '')
+        embedded = getattr(getattr(self, 'app', None), 'embedded_terminal', None)
+        if embedded:
+            controls['\x1c'] = 'terminal-focus'
+        cli_input = embedded and embedded.focused and not self.modal
         if prefix:
             event = '\x1b'
         else:
@@ -591,7 +660,8 @@ class Terminal:
         keys = {c.KEY_UP: "up", c.KEY_DOWN: "down", c.KEY_LEFT: "left", c.KEY_RIGHT: "right",
                 c.KEY_HOME: "home", c.KEY_END: "end", c.KEY_BACKSPACE: "backspace", c.KEY_DC: "delete",
                 c.KEY_NPAGE: "page-down", c.KEY_PPAGE: "page-up", c.KEY_BTAB: "backtab",
-                c.KEY_ENTER: "enter", c.KEY_RESIZE: "resize"}
+                c.KEY_ENTER: "enter", c.KEY_RESIZE: "resize",
+                getattr(c, 'KEY_F6', -6): 'terminal-focus'}
         if isinstance(event, int):
             if event == getattr(c, "KEY_MOUSE", -1) and getattr(self, "mouse", None):
                 return self.mouse.read()
@@ -700,20 +770,29 @@ class Terminal:
             self.discard_sequence = not (len(suffix) > 2 and suffix[-1] in "Mm")
             self.discard_sgr, self.discard_deadline = True, time.monotonic() + .1
             mouse = getattr(self, "mouse", None)
-            return sgr_wheel(suffix) if mouse and mouse.enabled and mouse.owner == "sgr" else None
+            return sgr_mouse(suffix) if mouse and mouse.enabled and mouse.owner == "sgr" else None
         if suffix in decoded:
             return decoded[suffix]
+        if suffix == '[17~':
+            return 'terminal-focus'
         if suffix.startswith(("[", "O")):
             # An overlong or truncated sequence can finish on a later read.
             # Its trailing letters still belong to that key, not to q/s/etc.
             self.discard_sequence = len(suffix) < 2 or not "@" <= suffix[-1] <= "~"
             self.discard_sgr, self.discard_deadline = False, time.monotonic() + .1
+            if cli_input and not self.discard_sequence:
+                return ('terminal-sequence', '\x1b' + suffix)
             return None  # Unknown terminal sequences are one key, never application shortcuts.
+        if cli_input and suffix:
+            return ('terminal-sequence', '\x1b' + suffix)
         # Alt/Option arrives as ESC + a character. Replaying that character as
         # a command could cancel editing, switch branch or quit unintentionally.
         return None if received_suffix else "escape"
 
     def draw_modal(self, frame):
+        if self.modal == 'claude-terminal':
+            from .tui_claude_terminal import claude_terminal
+            return claude_terminal(self).draw(frame)
         if self.modal == "help": return help_ui(self).draw(frame)
         if self.modal == 'record-info':
             from .tui_record_info import record_info
@@ -721,6 +800,9 @@ class Terminal:
         if self.modal.startswith('graph-edit-'):
             from .tui_graph_edit import graph_edit_ui
             return graph_edit_ui(self).draw(frame)
+        if self.modal == 'disconnect-argument':
+            from .tui_graph_edit import disconnect_ui
+            return disconnect_ui(self).draw(frame)
         if self.modal == 'graph-browse':
             from .tui_view_ui import graph_browse_ui
             return graph_browse_ui(self).draw(frame)
@@ -731,8 +813,10 @@ class Terminal:
         if self.modal.startswith('personal-'):
             from .tui_personal import personal_ui
             return personal_ui(self).draw(frame)
-        if self.modal == 'save-status' and (frame.width < 48 or frame.height < 18):
-            frame.put(3, 1, 'Save details paused. Enlarge to 48 x 18.', 'top_warning', frame.width - 2)
+        if self.modal in ('save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history') and (frame.width < 48 or frame.height < 18):
+            if self.modal == 'llm-review':
+                self.native_plan_basis = None
+            frame.put(3, 1, 'Enlarge to 48 × 18 to read the details.', 'top_warning', frame.width - 2)
             frame.put(5, 1, 'Esc returns. Writing stays in memory.', 'top_muted', frame.width - 2)
             return frame
         if self.modal.startswith('metadata-'):
@@ -799,7 +883,9 @@ class Terminal:
             state = "modified" if buffer.text != buffer.initial else "unchanged"
             frame.put(height - 2, 2, f"{len(buffer.text):,}/12,000 · {state} · Ctrl+_ undo · Ctrl+Y redo", "top_muted", width - 4)
             warning = getattr(self.app, "recovery_error", None) or buffer.notice
-            frame.put(height - 1, 2, warning or "Esc leaves kept note unchanged · N recovers cancelled editing", "top_warning" if warning else "top_muted", width - 4)
+            frame.put(height - 1, 2, warning or "/ Format and templates · N recovers cancelled editing", "top_warning" if warning else "top_muted", width - 4)
+            if getattr(self, 'note_format', None):
+                self.note_format.draw(frame)
             return frame
         if self.modal == "search":
             frame.fill(height - 3, 1, width - 2, "body")
@@ -841,6 +927,19 @@ class Terminal:
             content = [('WRITING CHECKPOINT' if getattr(self.app, 'recovery_error', None) else 'WRITING SAVED', getattr(self.app, 'recovery_error', None) or
                         'The latest writing checkpoint succeeded. Nothing accepted.'),
                        ('RETURN TO WRITING', 'Esc returns to the same graph. Saving never confirms evidence or accepts science.')]
+        elif self.modal == 'llm-citation':
+            title = 'NEXT CITATION / Esc closes · PgUp/PgDn'
+            live = getattr(self, 'live_terminal', None)
+            content = live.citation_details() if live else [
+                ('No citation', 'Open a linked LLM terminal to preview its citation.')]
+        elif self.modal == 'llm-review':
+            from .native_graph_proposals import review_plan
+            title, content = review_plan(self)
+        elif self.modal == 'llm-origin':
+            title, content = 'DRAFT SOURCE / Esc returns', self.native_origin_details
+        elif self.modal == 'llm-history':
+            from .native_graph_proposals import topology_history
+            title, content = 'RECORDED LLM CHANGES', topology_history(self.app.view)
         elif self.modal == "quit":
             title = "LEAVE SESSION?"
             content = [("UNSAVED DRAFTS / SESSION WORK", ("Manual judgments/notes are checkpointed at their original nodes. Unconfirmed result drafts, judgment links, explanation drafts, unfinished change/explanation text, AI work, scientific changes/reviews, manuscript wording and branch/merge candidates will be discarded."
@@ -850,7 +949,12 @@ class Terminal:
                 content = [("WRITING SAVED", "Judgments, AI origin, notes, links, argument/result drafts, partial explanations, unfinished scientific-review input and manuscript wording/source input are checkpointed."),
                            ("SESSION-ONLY WORK WILL BE DISCARDED", ', '.join(excluded_work(self.app))),
                            ("y / discard listed work and exit", "n or Esc / return to your work")]
-            if getattr(self, '_graph_edit_ui', None) and self._graph_edit_ui.has_unrecorded():
+            chat = getattr(self.app, 'graph_chat', None)
+            if chat and chat.has_drafts():
+                content.insert(0, ('Unsent Chat', 'Local questions and citations will be lost on exit. Esc returns to the workspace.'))
+            if getattr(self, 'native_plans', None):
+                content.insert(0, ('Pending LLM proposals', 'Unreviewed LLM proposals will be discarded when this graph closes.'))
+            if getattr(self, '_graph_edit_ui', None) and self._graph_edit_ui.has_unrecorded(volatile_only=bool(self.app.recovery)):
                 content.insert(0, ('Unrecorded card edits', 'Card edits are session-only and will be lost on quit. Press n or Esc to return, then n on the card to resume, review and record.'))
         else:
             title = "HYPOTHETICAL / nothing runs"
@@ -859,7 +963,7 @@ class Terminal:
             plan = plans[self.plan_index]
             content = [("UNRUN PLAN", self.app.title(plan["id"])), ("CONDITIONS", plan["content"]["conditions"]),
                        ("1 supports   2 challenges   3 inconclusive", "0 clears · ↑↓ selects a plan · Esc cancels")]
-        w, h = min(width - 4, 96), min(height - 4, 30 if self.modal in ('help', 'save-status') else 19)
+        w, h = min(width - 4, 96), min(height - 4, 30 if self.modal in ('help', 'save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history') else 19)
         x, y = (width - w) // 2, (height - h) // 2
         frame.box(x, y, w, h, title, True)
         lines = []
@@ -868,18 +972,23 @@ class Terminal:
             lines.extend([(line, "body") for line in wrap(text, w - 4)])
             lines.append(("", "body"))
         offset = 0
+        body_height = h - (5 if self.modal == 'scenario' else 3 if self.modal == 'llm-review' else 2)
         if self.modal == "help":
             self.help_scroll = min(self.help_scroll, max(0, len(lines) - h + 2))
             offset = self.help_scroll
-        elif self.modal == 'save-status':
-            self.save_scroll = min(self.save_scroll, max(0, len(lines) - h + 2))
+        elif self.modal in ('save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history'):
+            self.save_scroll = min(self.save_scroll, max(0, len(lines) - body_height))
             offset = self.save_scroll
-        body_height = h - 5 if self.modal == "scenario" else h - 2
         for index, (text, style) in enumerate(lines[offset:offset + body_height]):
             frame.put(y + 1 + index, x + 2, text, style, w - 4)
         if self.modal == "scenario":
             frame.put(y + h - 3, x + 2, "1 supports  2 challenges  3 inconclusive", "accent", w - 4)
             frame.put(y + h - 2, x + 2, "0 clear · ↑↓ plan · Esc cancel", "muted", w - 4)
+        elif self.modal == 'llm-review':
+            from .native_graph_proposals import NativeTopology
+            proposal = getattr(self, 'native_plans', {}).get(self.native_plan_id)
+            action = 'r Review' if isinstance(proposal, NativeTopology) else 's Save draft'
+            frame.put(y + h - 2, x + 2, f'e Edit · {action} · d Dismiss · Tab next · ↑↓ read', 'muted', w - 4)
         return frame
 
     def paint(self):
@@ -892,15 +1001,35 @@ class Terminal:
         except (OSError, ValueError):
             pass
         height, width = self.screen.getmaxyx()
-        frame = (Frame(width, height) if self.modal in ('edit', 'actions') or (self.modal and self.modal.startswith(('personal-', 'review-', 'context-', 'manuscript-', 'branch-', 'candidate-', 'understanding-', 'intake-')) and width >= 48 and height >= 18)
+        proposal_screen = bool(self.modal and self.modal.startswith('proposal-'))
+        live = getattr(self, 'live_terminal', None)
+        from .native_graph_proposals import pending_plans
+        pending = pending_plans(self) if getattr(self, 'native_plans', None) else ()
+        self.app.native_plan_count = len(pending)
+        self.app.native_plan_targets = {plan.owner[2] for plan in pending
+                                        if plan.owner[:2] == (self.app.episode_id, self.app.ref)}
+        embedded = getattr(self.app, 'embedded_terminal', None)
+        cli_context = live.caption() if embedded and live and not self.modal else None
+        frame = (Frame(width, height) if proposal_screen or self.modal in ('edit', 'actions') or (self.modal and self.modal.startswith(('personal-', 'review-', 'context-', 'manuscript-', 'branch-', 'candidate-', 'understanding-', 'intake-')) and width >= 48 and height >= 18)
+                 else compose(self.app, width, height, cli_context=cli_context) if embedded
                  else compose(self.app, width, height))
         if self.modal:
+            if getattr(self.app, 'embedded_terminal', None):
+                frame.cursor = None
+                frame.terminal_focused = False
             frame = self.draw_modal(frame)
+        elif live and not embedded and self.app.navigation == 'graph':
+            cite = self.live_terminal.citation()
+            state = "LLM hook connected" if self.live_terminal.hook_seen else "LLM hook pending"
+            mode = "Pinned" if self.live_terminal.pinned is not None else "Following"
+            text = (f"Next citation · {mode} @{cite['id']} · {self.app.title(cite['id'])} · {state}" if cite
+                    else 'No LLM citation · ' + (self.live_terminal.notice or 'Select a scientific node.'))
+            frame.fill(height - 2, 0, width, 'canvas')
+            frame.put(height - 2, 2, text, 'top_accent', width - 4)
         self.screen.erase()
         layout = (width, height, tuple(panes(self.app, width, height)), self.modal)
         if layout != self._paint_layout:
             self.screen.clearok(True)
-            self._paint_layout = layout
         c = self.curses
         for y, row in enumerate(frame.cells):
             x = 0
@@ -919,6 +1048,10 @@ class Terminal:
                     except c.error:
                         if self.screen.getmaxyx() == (height, width):
                             raise
+                        self._paint_layout = None
+                        self._paint_graph_hits = {}
+                        self._paint_action_hits = None
+                        self.native_plan_basis = None
                         return  # A resize invalidated coordinates; rebuild next frame.
         try:
             c.curs_set(1 if frame.cursor else 0)
@@ -926,8 +1059,26 @@ class Terminal:
         except c.error:
             pass
         self.screen.refresh()
+        self._paint_layout = layout
+        self._paint_graph_hits = frame.graph_hits if not self.modal else {}
+        self._paint_graph_context = self.graph_click_context()
+        self._paint_action_hits = ((width, height), self._paint_graph_context, frame.action_hits)
 
     def modal_key(self, event):
+        if self.modal == 'note' and getattr(self, 'note_format', None):
+            if not self.note_format.key(event):
+                self.note_format = None
+            return None
+        if self.modal == 'disconnect-argument':
+            from .tui_graph_edit import disconnect_ui
+            disconnect_ui(self).key(event)
+            return None
+        if self.modal == 'llm-origin' and event in ('escape', 'enter', 'q'):
+            self.modal = 'candidate-list'
+            return None
+        if self.modal == 'claude-terminal':
+            from .tui_claude_terminal import claude_terminal
+            return claude_terminal(self).key(event)
         if self.modal == "help": return help_ui(self).key(event)
         if self.modal == 'record-info':
             from .tui_record_info import record_info
@@ -1023,6 +1174,10 @@ class Terminal:
                 self.app.focus, self.modal = "detail", None
             elif event == "tab":
                 self.buffers[0].insert("    ")
+            elif event == '/' and not self.buffers[0].text[:self.buffers[0].cursor].rsplit('\n', 1)[-1].strip():
+                from .tui_markdown_menu import MarkdownMenu
+                kind = self.app.nodes[self.app.selected_id]['kind']
+                self.note_format = MarkdownMenu(self.buffers[0], kind=kind)
             else:
                 width, height = self.screen.getmaxyx()[::-1]
                 _, _, _, w, _ = next(pane for pane in panes(self.app, width, height) if pane[0] == "detail")
@@ -1055,8 +1210,38 @@ class Terminal:
                 self.modal = None
             elif event in ("page-up", "up", "page-down", "down"):
                 self.help_scroll = max(0, self.help_scroll + (-8 if event in ("page-up", "up") else 8))
-        elif self.modal == 'save-status':
-            if event in ('enter', 'q'):
+        elif self.modal in ('save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history'):
+            if self.modal == 'llm-review' and event in ('tab', 'd', 'e', 's', 'r'):
+                from .native_graph_proposals import NativeTopology, pending_plans, plan_record, save_native_draft
+                plans = pending_plans(self)
+                current = next((i for i, plan in enumerate(plans) if plan.id == self.native_plan_id), None)
+                if current is None:
+                    if event == 'tab' and plans:
+                        self.native_plan_id = plans[0].id
+                    return None
+                proposal = plans[current]
+                if event in ('e', 's', 'r'):
+                    try:
+                        if event == 'e':
+                            from .tui_candidates_ui import candidates_ui
+                            candidates_ui(self).edit_native(proposal, plan_record(self, proposal))
+                        elif isinstance(proposal, NativeTopology):
+                            from .tui_graph_edit import disconnect_ui
+                            disconnect_ui(self).open_native(proposal, plan_record(self, proposal))
+                        elif event == 's':
+                            save_native_draft(self, proposal)
+                    except (ContractError, OSError) as error:
+                        self.native_plan_notice = str(error)
+                        self.save_scroll = 0
+                    return None
+                if event == 'd':
+                    del self.native_plans[plans.pop(current).id]
+                    getattr(self, 'native_plan_edits', {}).pop(proposal.id, None)
+                else:
+                    current += 1
+                self.native_plan_id = plans[current % len(plans)].id if plans else None
+                self.native_plan_basis, self.native_plan_notice, self.save_scroll = None, '', 0
+            elif event in ('enter', 'q'):
                 self.modal = None
             elif event in ('page-up', 'up', 'page-down', 'down'):
                 self.save_scroll = max(0, self.save_scroll + (-8 if event in ('page-up', 'up') else 8))
@@ -1112,6 +1297,48 @@ class Terminal:
                 self.modal = None
         return None
 
+    def graph_click_context(self):
+        app = self.app
+        return (app.navigation, app.lens, app.evidence_root, app.graph_revision, app.graph_pan,
+                app.selected_id, app.search, frozenset(app.collapsed), app.graph_root,
+                app.graph_depth, app.density, app.graph_spacing, app.graph_view)
+
+    def click_focus(self, event):
+        previous = getattr(self, '_focus_press', None)
+        self._focus_press = None
+        embedded = getattr(self.app, 'embedded_terminal', None)
+        if self.modal:
+            return
+        height, width = self.screen.getmaxyx()
+        layout = tuple(panes(self.app, width, height))
+        if (width, height, layout, None) != self._paint_layout:
+            return
+        context = self.graph_click_context()
+        hits = (getattr(self, '_paint_graph_hits', {}) if
+                context == getattr(self, '_paint_graph_context', None) else {})
+        split = embedded is not None and len(layout) > 1 and any(pane[0] == 'embedded' for pane in layout)
+        for kind, x, y, w, h in layout:
+            if x <= event.x < x + w and y <= event.y < y + h:
+                node = (next((key for key, (col, row, width, height) in hits.items()
+                              if col <= event.x < col + width and row <= event.y < row + height), None)
+                        if kind == 'outline' else None)
+                if not node and not split:
+                    return
+                target = (event.x, event.y, kind, layout, embedded, node, context)
+                now = time.monotonic()
+                if event.pressed:
+                    self._focus_press = target, now
+                elif previous and previous[0] == target and now - previous[1] <= .5:
+                    if split:
+                        embedded.focused = kind == 'embedded'
+                    if node:
+                        if embedded is not None:
+                            embedded.focused = False
+                        self.app.focus = 'outline'
+                        if self.app.selected_id != node:
+                            self.app.select(node, reveal=False)
+                break
+
     def wheel(self, event):
         if not getattr(self.app, 'mouse_scroll', False):
             return
@@ -1151,7 +1378,27 @@ class Terminal:
             break
 
     def key(self, event):
+        if isinstance(event, PrimaryButton):
+            if self.modal == 'actions':
+                from .tui_actions import actions_ui
+                actions_ui(self).click(event, getattr(self, '_paint_action_hits', None))
+            else:
+                self.click_focus(event)
+            return None
+        if getattr(self, '_focus_press', None) is not None:
+            self._focus_press = None
         app = self.app
+        embedded = getattr(app, 'embedded_terminal', None)
+        if embedded and not self.modal:
+            if event == 'terminal-focus':
+                if embedded.focused:
+                    embedded.focused = False
+                else:
+                    self.live_terminal.focus()
+                return None
+            if embedded.focused and event != 'resize' and not isinstance(event, Wheel):
+                embedded.key(event)
+                return None
         if isinstance(event, Wheel):
             self.wheel(event)
             return None
@@ -1189,6 +1436,28 @@ class Terminal:
             return None
         if self.modal:
             return self.modal_key(event)
+        chat = getattr(app, 'graph_chat', None)
+        if chat and chat.focus and chat.current is None:
+            chat.focus = None
+        if chat and chat.focus:
+            if event in ('keep', 'reuse-reason'):
+                from .tui_proposals import proposals_ui
+                try:
+                    ui = proposals_ui(self)
+                    if event == 'keep':
+                        ui.review_chat(chat.current)
+                    else:
+                        ui.chat_replies(chat.current.owner)
+                except (ContractError, ValueError, OSError) as error:
+                    app.message = str(error)
+            else:
+                chat.key(event)
+            return None
+        if (event == 'tab' and app.navigation == 'graph' and app.focus == 'outline'
+                and chat and chat.current and chat.current.pane_open):
+            chat.focus = 'question'
+            app.message = 'Local draft · session only'
+            return None
         if isinstance(event, tuple):
             app.message = "Paste into a draft (e) or search (/). Pasted text does not run shortcuts."
             return None
@@ -1205,6 +1474,13 @@ class Terminal:
             try:
                 graph_edit_ui(self).open(body_first=event!='n',inline=event=='n')
             except (ContractError,OSError,ValueError) as error:app.message=str(error)
+            return None
+        if event == 'A' and app.navigation == 'graph' and app.focus == 'outline':
+            session = getattr(self, 'live_terminal', None)
+            if session and session.active():
+                session.toggle_pin()
+            else:
+                app.message = 'Open LLM terminal from actions (;t). Your conversation will follow the graph selection.'
             return None
         if event == 'A':
             from .tui_proposals import available, proposals_ui
@@ -1226,14 +1502,17 @@ class Terminal:
         if review_ui(self).dispatch(event):
             return None
         if event == "q":
-            card_writing = bool(getattr(self, '_graph_edit_ui', None) and self._graph_edit_ui.has_unrecorded())
+            card_writing = bool(getattr(self, '_graph_edit_ui', None) and
+                                self._graph_edit_ui.has_unrecorded(volatile_only=bool(app.recovery)))
+            chat_writing = bool(chat and chat.has_drafts())
+            proposal_pending = bool(getattr(self, 'native_plans', None))
             if app.recovery:
                 if self.checkpoint():
-                    if card_writing or (excluded_work(app) if encrypted_judgments(app) else app.review.volatile_work()):
+                    if chat_writing or card_writing or proposal_pending or (excluded_work(app) if encrypted_judgments(app) else app.review.volatile_work()):
                         self.modal = 'quit'
                     else:
                         return 0
-            elif card_writing or app.review.volatile_work() or any(app.notes.values()) or any(any(texts) for texts in app.unfinished.values()) or any(draft["text"] or draft["rationale"] for draft in app.drafts.values()):
+            elif chat_writing or card_writing or proposal_pending or app.review.volatile_work() or any(app.notes.values()) or any(any(texts) for texts in app.unfinished.values()) or any(draft["text"] or draft["rationale"] for draft in app.drafts.values()):
                 self.modal = "quit"
             else:
                 return 0
@@ -1318,8 +1597,12 @@ class Terminal:
             app.graph_follow = True
             app.message = "Navigation: " + app.navigation + ". Same selection, evidence, drafts and scenario."
         elif event == "f":
+            if chat and chat.current:
+                chat.current.pane_open = False
             app.fit_graph()
         elif event == "P" and app.navigation == "graph":
+            if chat and chat.current:
+                chat.current.pane_open = False
             app.graph_pinned = app.graph_fullscreen or not app.graph_pinned
             app.graph_fullscreen = False
             app.message = ("Reader pinned at 140+ columns. P unpins; Enter reads."
@@ -1481,6 +1764,22 @@ class Terminal:
                 event = self.read()
                 if self.stopping is not None: return self.stopping
                 changed = self.app.review.poll()
+                if getattr(self, 'live_terminal', None):
+                    live = self.live_terminal
+                    embedded = getattr(live, 'embedded', None)
+                    if embedded is not None and embedded.fd is not None:
+                        try:
+                            changed = embedded.poll() or changed
+                        except OSError:
+                            embedded.close()
+                            changed = True
+                    if live.active():
+                        changed = live.poll() or changed
+                    else:
+                        self.live_terminal.close()
+                        self.live_terminal = None
+                        self.app.message = 'LLM terminal disconnected · Use ;t to open a new session.'
+                        changed = True
                 if hasattr(self, '_proposals_ui'):
                     changed = self._proposals_ui.poll() or changed
                 if event is None:
@@ -1496,8 +1795,18 @@ class Terminal:
                 deadline = time.monotonic() + .012
                 for _ in range(32):
                     if self.stopping is not None: return self.stopping
-                    if (not self.modal and isinstance(event, str) and event not in
-                            {"interrupt", "suspend", "redraw", "resize", "tab", "backtab", "up", "down", "left", "right",
+                    embedded = getattr(self.app, 'embedded_terminal', None)
+                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, Wheel)):
+                        self.key(event)
+                        if _ == 31 or time.monotonic() >= deadline:
+                            break
+                        event = self.read(0)
+                        if event is None:
+                            break
+                        continue
+                    chat = getattr(self.app, 'graph_chat', None)
+                    if (not self.modal and not (chat and chat.focus) and isinstance(event, str) and event not in
+                            {"interrupt", "suspend", "redraw", "resize", "terminal-focus", "tab", "backtab", "up", "down", "left", "right",
                              "page-up", "page-down", "home", "end", "enter", "escape", "keep",
                              *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wAcRyxGBtWCM,V;*h\x0e"}):
                         break
@@ -1526,6 +1835,8 @@ class Terminal:
         finally:
             try:
                 try:
+                    if getattr(self, 'live_terminal', None):
+                        self.live_terminal.close()
                     if hasattr(self, '_proposals_ui'): self._proposals_ui.shutdown()
                 finally:
                     self.checkpoint()

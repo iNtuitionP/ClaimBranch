@@ -50,9 +50,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # The complete suite plus independent source/PTY checks can exceed 45m
-    # on hosted Linux. Keep every test and the 60s cold-operation bound.
-    timeout-minutes: 55
+    # Hosted Linux can reach the previous 55-minute limit after all checks
+    # return results. Allow time for the job to finish.
+    timeout-minutes: 65
     steps:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

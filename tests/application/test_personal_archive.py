@@ -13,7 +13,8 @@ import unittest
 from claimbranch.application.cli import main
 from claimbranch.application.paper_work_store import PaperWork
 from claimbranch.application.personal_project import PersonalProjectStore
-from claimbranch.application.personal_archive import PersonalArchive, PersonalExport, split_personal_backup
+from claimbranch.application.personal_archive import PersonalArchive, PersonalExport, personal_backup, split_personal_backup
+from claimbranch.application.project_work import ProjectWork
 from claimbranch.application.tui_project import project_workspace
 from claimbranch.core.canonical import ContractError, canonical_bytes, decode
 from tests.application import test_personal_research as fixture
@@ -76,6 +77,26 @@ class PersonalArchiveTests(unittest.TestCase):
         self.assertEqual(self.source,(absent/'paper.tex').read_bytes())
         self.assertEqual(0o600,(archive/'backup.cbp').stat().st_mode&0o777)
         self.assertEqual(0o600,(export/'project.json').stat().st_mode&0o777)
+
+    def test_backup_reuses_verified_checkpoint_bytes_and_refuses_external_changes(self):
+        project = self.complete_work()
+        expected = personal_backup(project)
+        with patch.object(ProjectWork, '__post_init__', side_effect=AssertionError('checkpoint replayed')):
+            self.assertEqual(expected, self.store.backup())
+        self.assertEqual(project.payload, split_personal_backup(expected).payload)
+
+        checkpoint = self.directory / 'personal.cbp'
+        changed = checkpoint.read_bytes() + b' '
+
+        def replace_during_backup(saved_bytes):
+            self.assertEqual(checkpoint.read_bytes(), saved_bytes)
+            checkpoint.write_bytes(changed)
+            return expected
+
+        with patch('claimbranch.application.personal_archive._frame_personal_backup', side_effect=replace_during_backup):
+            with self.assertRaisesRegex(ContractError, 'work changed outside this session'):
+                self.store.backup()
+        self.assertEqual(changed, checkpoint.read_bytes())
 
     def test_corrupt_newer_wrong_project_and_export_are_not_restore_backups(self):
         backup=self.store.backup(); project=self.store.load()

@@ -52,6 +52,77 @@ class AuthoringTests(unittest.TestCase):
         self.t.key('keep')
         return next(iter(ui.work.records))
 
+    def test_add_node_keeps_a_disconnected_claim_and_connects_the_same_draft(self):
+        self.action('Add node')
+        self.t.key('enter')
+        self.field('statement', '동일한 점수라도 사람의 선호는 달라질 수 있다.')
+        self.field('scope', 'One blinded preference comparison.')
+        self.t.key('keep')
+        ui = self.ui()
+        key = next(iter(ui.work.records))
+        self.t.key('g')
+        self.assertEqual('candidate-graph', self.t.modal)
+        self.assertEqual(key, ui.graph.selected_id)
+        self.assertTrue(ui.graph.selected_row().unlinked)
+        self.assertNotIn(key, {r['source_id'] for r in ui.graph.view['relations']})
+        frame = ui.draw(Frame(120, 38)).plain()
+        self.assertIn('동일한 점수라도', frame)
+        self.assertIn('Connect', frame)
+        self.t.key('c')
+        ui.index = next(i for i, choice in enumerate(ui.choices) if choice[0] == ui.graph.view['thesis_id'])
+        self.t.key('enter')  # Choose the thesis for this draft's parent.
+        self.t.key('keep')
+        self.t.key('g')
+        self.assertIn(key, ui.graph.nodes)
+        target = ui.graph.view['thesis_id']
+        self.assertTrue(any(r['source_id'] == key and r['target_id'] == target and r['type'] == 'part-of'
+                            for r in ui.graph.view['relations']))
+        self.assertEqual(self.original, self.history.manifest())
+
+    def test_add_branch_and_connect_prefill_the_selected_record(self):
+        self.t.app.select('claim-pruning')
+        self.action('Add branch')
+        ui = self.ui()
+        self.assertEqual(['claim-pruning'], ui.record['body']['parent_ids'])
+        self.assertEqual('subclaim', ui.record['body']['role'])
+        self.t.key('escape')
+        self.t.key('escape')
+        self.t.app.select('obs-1')
+        self.action('Connect')
+        self.assertEqual('obs-1', ui.record['body']['source_id'])
+        self.assertEqual('target_id', ui.fields[ui.index])
+
+    def test_unrun_experiment_can_be_read_before_it_has_a_target(self):
+        self.action('Add node')
+        self.t.key('down')
+        self.t.key('down')
+        self.t.key('enter')
+        self.field('objective', 'Compare rubric optimization with blinded human preference.')
+        self.t.key('keep')
+        self.t.key('g')
+        ui = self.ui()
+        self.assertTrue(ui.graph.selected_row().unlinked)
+        self.assertIn('UNRUN PLAN', ui.draw(Frame(104, 34)).plain())
+        self.t.key('enter')
+        self.assertIn('blinded human preference', ui.draw(Frame(104, 34)).plain())
+
+    def test_markdown_template_inserts_editable_headings_on_request(self):
+        self.action('Add a claim or subclaim')
+        ui = self.ui()
+        ui.index = ui.fields.index('scope')
+        self.t.key('enter')
+        self.assertEqual('', self.t.buffers[0].text)
+        self.t.key('/')
+        for char in 'template':
+            self.t.key(char)
+        self.assertIn('Note template', self.t.draw_modal(Frame(104, 34)).plain())
+        self.t.key('enter')
+        self.t.key(('paste', '내가 쓴 조건'))
+        self.t.key('escape')
+        scope = ui.record['body']['scope']
+        self.assertIn('## Scope', scope)
+        self.assertIn('내가 쓴 조건', scope)
+
     def test_create_connect_project_and_return_without_judgment_or_ai(self):
         key = self.new_claim()
         ui = self.ui()
@@ -232,8 +303,8 @@ class AuthoringTests(unittest.TestCase):
         self.t.key('keep')
         self.assertEqual('candidate-list', self.t.modal)
         self.t.key('g')
-        self.assertEqual('candidate-list', self.t.modal)
-        self.assertTrue(self.ui().notice)
+        self.assertEqual('candidate-graph', self.t.modal)
+        self.assertTrue(self.ui().graph.selected_row().unlinked)
         self.assertIn('미완성 주장', self.t.draw_modal(Frame(80, 24)).plain())
         self.assertEqual(self.original, self.history.manifest())
 

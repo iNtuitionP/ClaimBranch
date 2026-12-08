@@ -60,6 +60,12 @@ def _catalog(project):
             record_origins.setdefault(key,set()).update(origins)
     for decision in view.get('co_reports',{}).values():
         for key,origins in decision['reading_origins'].items(): record_origins.setdefault(key,set()).update(origins)
+    for connection in view.get('argument_connections', ()):
+        if connection.get('native_source'):
+            record_origins.setdefault(connection['records'][0]['id'], set()).update(('ai', 'human'))
+    for revision in view.get('argument_revisions', ()):
+        for edit in revision['edits']:
+            record_origins.setdefault(edit['id'], set()).update(('ai', 'human'))
     branch_ai = any(c['contributor']=='ai' for j in view.get('judgments',[]) for c in j.get('history',[]))
     def public(key):
         if key not in mappings:

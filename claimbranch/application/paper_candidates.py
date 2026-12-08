@@ -6,12 +6,22 @@ valid science; neither selection nor projection changes source history.
 from copy import deepcopy
 import secrets
 
-from claimbranch.core.canonical import ContractError, canonical_bytes
+from claimbranch.core.canonical import ContractError, canonical_bytes, decode
 from claimbranch.core.paper_changes import amendment_schema
 
 
 FIELDS = {item['properties']['kind']['const']: tuple(item['properties']['body']['properties'])
           for item in amendment_schema()['items']['oneOf']}
+
+
+def is_detached_draft(record):
+    fields = {'claim': ('statement', 'parent_ids'), 'interpretation': ('statement', 'observation_ids'),
+              'experiment-plan': ('objective', 'claim_id')}
+    if record['kind'] not in fields:
+        return False
+    text, links = fields[record['kind']]
+    body = record['body']
+    return bool(body[text].strip() and not body[links])
 
 
 def interpretation_unavailable(workspace, owner, records=()):
@@ -28,7 +38,7 @@ def interpretation_unavailable(workspace, owner, records=()):
 
 
 class PaperCandidates:
-    def __init__(self, workspace, owner, session):
+    def __init__(self, workspace, owner, session, *, allow_retired=False):
         self.workspace, self._owner, self.session = workspace, tuple(owner), session
         self._records, self._selected = {}, set()
         self._origins = {}
@@ -36,7 +46,7 @@ class PaperCandidates:
         self._aliases = {}
         self._next_alias = 1
         self._revision = 0
-        self._binding = self._source_binding()
+        self._binding = self._source_binding(allow_retired=allow_retired)
         self._bound_history = workspace.history
         self._source_records = self._current_records()
 
@@ -60,11 +70,12 @@ class PaperCandidates:
     def origins(self):
         return dict(self._origins)
 
-    def _source_binding(self):
+    def _source_binding(self, *, allow_retired=False):
+        from .paper_workspace import source_ids
         episode, ref, node = self.owner
         view = self.workspace.service.query(ref, episode_id=episode)
-        if node not in {item['id'] for item in view['nodes']}:
-            raise ContractError('The owning source is missing; candidate text is retained.')
+        if node not in source_ids(view, allow_retired=allow_retired):
+            raise ContractError('The owning card is unavailable. See Removed nodes for retained writing.')
         return view['digest'], self.workspace.history.manifest()
 
     def require_current(self):
@@ -162,6 +173,51 @@ class PaperCandidates:
     def alias(self, key):
         """Session-stable draft alias; removed candidates never renumber survivors."""
         return self._aliases[key]
+
+    def save_new_native_draft(self, origin, save):
+        """Checkpoint the draft and its lineage together through the owning personal project."""
+        self.require_current()
+        record = origin.amendment
+        first = decode(origin.payload)['revisions'][0].get('native_origin')
+        citation = first['citation'] if first else {}
+        if (citation.get('episode_id'), citation.get('ref'), citation.get('id')) != self.owner:
+            raise ContractError('The native draft requires its original card and branch.')
+        key = record['id']
+        if key in self._records:
+            if self._origins.get(key) != origin:
+                raise ContractError('This proposal already has saved work. Open its draft to make further edits.')
+            return
+        if key in self._aliases:
+            raise ContractError('This proposal already has unfinished writing. Open that draft to continue.')
+        if len(self._records) >= 64:
+            raise ContractError('There is no room for this draft identity. Existing work is retained.')
+        episode, ref, _ = self.owner
+        if not is_detached_draft(record):
+            if record['kind'] == 'interpretation':
+                problem = interpretation_unavailable(self.workspace, self.owner,
+                    [item for item in self._records.values() if not is_detached_draft(item)])
+                if problem:
+                    raise ContractError(problem)
+            # Pure projection checks the linked draft against current science before saving.
+            self.workspace.service.project_draft(ref, [record], episode_id=episode)
+        previous = (self._records, self._origins, self._aliases, self._selected, self._omitted,
+                    self._next_alias, self._revision)
+        self._records = {**self._records, key: record}
+        self._origins = {**self._origins, key: origin}
+        self._aliases = {**self._aliases, key: 'D' + str(self._next_alias)}
+        if record['kind'] == 'experiment-plan':
+            self._selected = self._selected | {key}
+        else:
+            self._omitted = self._omitted | {key}
+        self._next_alias += 1
+        self._revision += 1
+        try:
+            save()
+        except BaseException:
+            (self._records, self._origins, self._aliases, self._selected, self._omitted,
+             self._next_alias, self._revision) = previous
+            raise
+        self.session.invalidate_change_reviews()
 
     def toggle(self, key):
         if key not in self._records:

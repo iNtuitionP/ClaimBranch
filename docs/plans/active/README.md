@@ -8,6 +8,8 @@ index and keep its progress current.
   — active execution from canonical scope lock through finite H0/H1 evidence
   and preregistered V0 live-paper validation. Next resume at the
   [alpha feedback and publication sequence](2026-08-04-claimbranch-v1-and-gpu-systems.md#alpha-feedback-and-publication-sequence).
+  The [checkpoint and graph responsiveness plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#checkpoint-and-graph-responsiveness-implementation-plan)
+  sequences the measured checkpoint, graph drawing and historical-answer work.
   Current UX implementation and qualification follow the
   [responsive terminal reading plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#responsive-terminal-reading-implementation-plan)
   after alpha.6 feedback; its four-outcome ledger separates measured defects,
@@ -15,6 +17,10 @@ index and keep its progress current.
   The [foldable two-entry graph plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#foldable-two-entry-graph-implementation-plan)
   links its [alpha.4 publication evidence](2026-08-04-claimbranch-v1-and-gpu-systems.md#alpha4-publication-evidence)
   for thesis/experiment entry, typed folding, direct editing and private view return.
+  The [linked-terminal architecture sketch](2026-08-04-claimbranch-v1-and-gpu-systems.md#architecture-sketch-for-the-linked-terminal)
+  sequences graph clicks, native CLI proposals and researcher-owned draft review.
+  Start each implementation session from the
+  [four implementation goals](2026-08-04-claimbranch-v1-and-gpu-systems.md#implementation-goals).
   The [original-ledger implementation plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#original-ledger-migration-implementation-plan)
   defines five next outcomes for original text sources, one-pass table import,
   proportional origin review/retention and label-based manuscript connections.

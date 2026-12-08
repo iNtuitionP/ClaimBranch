@@ -51,6 +51,8 @@ def node_heading(app, key, budget=27):
     if app._row_by_path[app._paths[key]].unlinked:
         label = ('! ' if app.density == 'compact' else 'UNLINKED / ') + label
     fold = '▸ ' if key in app.collapsed and app.children(key) and not app.search else ''
+    if key in getattr(app, 'native_plan_targets', ()):
+        fold += '+ '
     heading = ' ' + app.marker(key) + fold + label
     if cell_width(heading) > budget:
         # Long aliases cannot push scientific kind/draft/unrun state off-card.
@@ -478,7 +480,7 @@ def visible_stroke(contributions, focused_edges, selected_edge, shared=()):
 def graph(frame, app, x, y, width, height):
     title = ("EVIDENCE" if app.lens == "evidence" else "ARGUMENT") + " GRAPH"
     title += f' · Local {app.node_label(app.graph_root)} ({app.graph_depth})' if app.graph_root else ' · All'
-    x, y, width, height = frame.panel(x, y, width, height, title, app.focus == "outline")
+    x, y, width, height = frame.panel(x, y, width, height, title, app.focus == "outline" and not getattr(getattr(app, "graph_chat", None), "focus", None))
     left, top, visible_w, visible_h = x + 2, y + 2, width - 4, height - 5
     app.graph_size = (visible_w, visible_h)
     scene = graph_scene(app)
@@ -579,7 +581,10 @@ def graph(frame, app, x, y, width, height):
             style, body = "graph_dim_border", "graph_dim"
         body_left = max(px, box.x)
         body_width = min(right, box.x + box.width) - body_left
-        for row in range(max(py, box.y), min(bottom, box.y + box.height)):
+        body_top, body_bottom = max(py, box.y), min(bottom, box.y + box.height)
+        frame.graph_hits[key] = (left + body_left - px, top + body_top - py,
+                                 body_width, body_bottom - body_top)
+        for row in range(body_top, body_bottom):
             frame.fill(top + row - py, left + body_left - px, body_width, body)
         put(box.x, box.y, "╭" + "─" * (box.width - 2) + "╮", style)
         put(box.x, box.y + box.height - 1, "╰" + "─" * (box.width - 2) + "╯", style)
@@ -687,7 +692,8 @@ def graph(frame, app, x, y, width, height):
         unavailable = ('Offscreen: ' + ' '.join(app.node_label(key) for key in hidden) if hidden else '')
         if outside:
             unavailable += (' · ' if unavailable else '') + 'Outside scope: ' + ' '.join(app.node_label(key) for key in sorted(outside))
-        footer = visibility + more + ' · r follows · ' + unavailable + ' · ' + counts.split(' · ', 1)[-1]
+        scope_count = f' · {hidden_count} hidden by scope' if hidden_count else ''
+        footer = visibility + more + scope_count + ' · r follows · ' + unavailable
     footer = f"{folded_count} {'filtered' if app.search else 'folded'} · " + footer
     if lens_count:
         footer += f' · {lens_count} outside lens'

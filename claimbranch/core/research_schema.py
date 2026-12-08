@@ -155,19 +155,23 @@ CO_REPORT = obj(id=ID,candidates=array(CO_READING,4,2),selected_ids=array(ID,4,2
     disposition={'enum':['not-required','answered','deferred']},answers=array(TEXT,3,unique=True))
 
 def command_schema(version=1):
-    if version not in (6,7,8,9,10,11,12,13,15,16,17,19,20): seed_schema(version)
+    if version not in (6,7,8,9,10,11,12,13,15,16,17,19,20,21): seed_schema(version)
     if version == 11:
         from .critiques import PAYLOADS as CRITIQUE_PAYLOADS
     if version == 10:
         from .protocols import PAYLOADS as PROTOCOL_PAYLOADS
     if version == 9:
         from .typed_observations import PAYLOADS as MEASUREMENT_PAYLOADS
-    payloads = {} if version in (12,19,20) else CRITIQUE_PAYLOADS if version == 11 else PROTOCOL_PAYLOADS if version == 10 else MEASUREMENT_PAYLOADS if version == 9 else {"record-co-report":CO_REPORT} if version == 8 else REVISION_PAYLOADS if version == 7 else {"register-manuscript-anchor":ANCHOR} if version == 6 else PAYLOADS if version == 1 else paper_payloads(version)
+    payloads = {} if version in (12,19,20,21) else CRITIQUE_PAYLOADS if version == 11 else PROTOCOL_PAYLOADS if version == 10 else MEASUREMENT_PAYLOADS if version == 9 else {"record-co-report":CO_REPORT} if version == 8 else REVISION_PAYLOADS if version == 7 else {"register-manuscript-anchor":ANCHOR} if version == 6 else PAYLOADS if version == 1 else paper_payloads(version)
     if version == 12:
         from .critiques import PAYLOADS as C
         from .protocols import PAYLOADS as P
         from .typed_observations import PAYLOADS as M
         payloads={**C,**P,**M,**REVISION_PAYLOADS,'register-manuscript-anchor':ANCHOR,'record-co-report':CO_REPORT}
+    if version == 21:
+        from .graph_edits import connect_schema, disconnect_schema, native_topology_command_schema, retire_node_schema
+        payloads={'connect-argument':connect_schema(), 'disconnect-argument':disconnect_schema(),
+                  'retire-argument-node':retire_node_schema(), 'apply-native-argument-change':native_topology_command_schema()}
     if version == 20:
         from .wording_policy import WORDING_ACK
         payloads={'acknowledge-wording-warning':WORDING_ACK}
@@ -194,7 +198,7 @@ def command_schema(version=1):
                         "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
             operation_type={"const": kind}, expected_heads=HEADS,
             **({"contribution_origin":{"enum":["human","ai","mixed","unknown"]}} if version in (12,15,17,19,20) else {}),
-            evidence_watermark={"type": "integer", "minimum": 0, "maximum": 6 if version == 1 else (1024 if version in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20) else PAPER_LIMITS["events"])}, payload=payload)
+            evidence_watermark={"type": "integer", "minimum": 0, "maximum": 6 if version == 1 else (1024 if version in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21) else PAPER_LIMITS["events"])}, payload=payload)
             for kind, payload in payloads.items()]})
 
 

@@ -19,6 +19,120 @@ from claimbranch.core.canonical import ContractError, decode
 
 
 class PersonalProjectTests(unittest.TestCase):
+    def test_paper_profile_can_reopen_and_restore_native_plan_origin(self):
+        from claimbranch.application.paper_profile_project import new_paper_project
+        self.project = new_paper_project(self.preview, 'my-study', 'Paper profile',
+                                         'The rubric misses qualitative change.', 'How should we test it?')
+        self.assert_native_plan_round_trip()
+
+    def test_linked_cli_plan_is_edited_and_saved_once_with_original_citation(self):
+        self.assert_native_plan_round_trip()
+
+    def assert_native_plan_round_trip(self):
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Frame, Terminal
+        from claimbranch.application.tui_candidates_ui import candidates_ui
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        from claimbranch.application.native_graph_proposals import save_native_draft
+
+        checkpoint = self.save_initial()
+        before = checkpoint.read_bytes()
+        with self.store() as store:
+            project = store.load()
+            app = project_workspace(project)
+            app.recovery = PersonalProjectRecovery(store, app, project)
+            terminal = Terminal.__new__(Terminal)
+            terminal.app, terminal.screen = app, SimpleNamespace(getmaxyx=lambda: (34, 104))
+            terminal.native_plan_edits = {}
+            live = LiveTerminal(terminal)
+            self.addCleanup(live.close)
+            key = live.client_request({'action': 'begin', 'key': live.picker_key, 'client': 'Codex'})['key']
+            citation = live.client_request({'action': 'cite', 'key': key})
+            plan = {'objective': 'Blind rubric comparison', 'conditions': 'Fixed models',
+                    'metric': {'name': 'Preference', 'unit': 'fraction', 'definition': 'Blind vote',
+                               'comparison': 'Human vote versus rubric score'}}
+            receipt = live.client_request(dict(action='propose-plan', key=key, schema='claimbranch.native-plan/v1',
+                                               turn_id=citation['edit_turn'], plan=plan))
+            proposal = terminal.native_plans[receipt['proposal_id']]
+            terminal.native_plan_id, terminal.modal, terminal.save_scroll = proposal.id, 'llm-review', 0
+            terminal.draw_modal(Frame(104, 34))
+            with patch.object(type(proposal), 'current_target', return_value=('0' * 64, {'statement': 'Updated claim'})):
+                with self.assertRaisesRegex(ContractError, 'target or draft changed'):
+                    save_native_draft(terminal, proposal)
+                self.assertIn('Updated claim', terminal.draw_modal(Frame(104, 34)).plain())
+            terminal.draw_modal(Frame(104, 34))
+            terminal.modal_key('e')
+            editor = candidates_ui(terminal)
+            editor.key('enter')  # Objective in the existing typed plan form.
+            editor.key(('paste', ' / 사람 평가 추가'))
+            editor.key('keep')
+            editor.key('keep')
+            edited = terminal.native_plan_edits[proposal.id]
+            self.assertIn('사람 평가 추가', edited['body']['objective'])
+            with self.assertRaisesRegex(ContractError, 'Compare the current preview'):
+                save_native_draft(terminal, proposal)
+            terminal.draw_modal(Frame(104, 34))
+            with patch.object(store, '_sync', side_effect=OSError('before replacement')):
+                terminal.modal_key('s')
+            self.assertIn('prior checkpoint retained', terminal.native_plan_notice)
+            self.assertEqual(before, checkpoint.read_bytes())
+            work = app.paper.candidates(*proposal.owner)
+            self.assertEqual({}, work.records)
+            terminal.draw_modal(Frame(104, 34))
+            real_sync = store._sync
+            def uncertain(directory_or_file):
+                if directory_or_file == store._dir:
+                    raise OSError('after replacement')
+                real_sync(directory_or_file)
+            with patch.object(store, '_sync', side_effect=uncertain):
+                terminal.modal_key('s')
+            self.assertIn('close and reopen', terminal.native_plan_notice)
+            self.assertNotEqual(before, checkpoint.read_bytes())
+            self.assertEqual({}, work.records)
+            uncertain_result = checkpoint.read_bytes()
+            with self.assertRaises(WorkReopenRequired):
+                app.recovery.save(app)
+            self.assertEqual(uncertain_result, checkpoint.read_bytes())
+        with self.store() as store:
+            saved = store.load()
+            reopened = project_workspace(saved)
+            reopened.recovery = PersonalProjectRecovery(store, reopened, saved)
+            self.assertEqual(project.work.history.manifest(), saved.work.history.manifest())
+            work = reopened.paper.candidates(*proposal.owner)
+            self.assertEqual({proposal.id: edited}, work.records)
+            self.assertTrue(work.origins[proposal.id].ai_influenced)
+            draft_graph = work.project()
+            self.assertTrue(any(row['source_id'] == proposal.id and row['target_id'] == citation['id']
+                                and row['type'] == 'tests' for row in draft_graph['graph']['relations']))
+            work.save_new_native_draft(work.origins[proposal.id], lambda: self.fail('Duplicate draft written'))
+            terminal.app = reopened
+            terminal.native_plan_notice = ''
+            terminal.draw_modal(Frame(104, 34))
+            terminal.modal_key('s')
+            self.assertEqual('candidate-list', terminal.modal)
+            self.assertNotIn(proposal.id, terminal.native_plans)
+            editor.key('h')
+            readback = terminal.draw_modal(Frame(104, 34)).plain()
+            self.assertIn('Blind rubric comparison', readback)
+            self.assertIn(citation['id'], readback)
+            restored_dir = self.root / 'recovered'
+            restored_dir.mkdir(mode=0o700)
+            replica = store.restore_backup(store.backup(), restored_dir)
+            self.assertEqual(saved.payload, replica.payload)
+            from claimbranch.core.canonical import digest
+            snapshot = decode(saved.work.payload)['workspace']
+            revisions = snapshot['proposals']['origins'][0]['lineages'][0]['revisions']
+            native = revisions[0]['native_origin']
+            native['citation']['fields']['statement'] = 'A substituted claim'
+            native['citation_digest'] = digest(native['citation'])
+            revisions[1]['parent_digest'] = digest(revisions[0])
+            with self.assertRaisesRegex(ContractError, 'citation differs from its replayed'):
+                PaperWork.create(saved.work.history, workspace=snapshot)
+            work.remove(proposal.id)
+            reopened.recovery.save(reopened)
+            self.assertFalse(project_workspace(store.load()).paper.candidates(*proposal.owner).records)
+        self.assertEqual(self.source, (self.paper / 'paper.tex').read_bytes())
+
     def test_explicit_provider_attaches_on_init_and_open_without_saving_configuration(self):
         from claimbranch.application.provider_profile import ProviderProfile, ProviderProfileStore
         from claimbranch.application.tui_proposals import available

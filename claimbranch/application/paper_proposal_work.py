@@ -107,6 +107,31 @@ def imported_proposals_schema(version=1):
     return result
 
 
+NATIVE_WORKSPACE = 'claimbranch.paper-workspace/v18'
+
+
+def has_native_lineage(proposals):
+    return any(lineage['schema'].endswith(('/v4', '/v5'))
+               for row in (*proposals['origins'], *proposals['recorded'])
+               for lineage in row['lineages'])
+
+
+def retained_proposals_schema(history_version, *, native=False):
+    from claimbranch.core.paper_capacity import lifecycle_schema
+    if history_version in (5, 14, 18):
+        schema = imported_proposals_schema(2 if history_version in (14, 18) else 1)
+    elif history_version == 4:
+        schema = lifecycle_schema(PROPOSALS_V6)
+    else:
+        schema = PROPOSALS_V6
+    if native:
+        schema = deepcopy(schema)
+        lineages = {'oneOf': [lineage_schema(v) for v in (1, 2, 3, 4, 5)]}
+        for kind in ('origins', 'recorded'):
+            schema['properties'][kind]['items']['properties']['lineages']['items'] = lineages
+    return schema
+
+
 def _check_import_limits(entries):
     imported = [e for e in entries if 'external' in e]
     if len(imported) > 16 or len({tuple(e['owner']) for e in imported}) != len(imported):
@@ -172,6 +197,7 @@ def import_external_proposal(workspace, owner, request, raw, source, *, confirme
 
 
 def proposal_workspace_schema(proposals):
+    if has_native_lineage(proposals): return NATIVE_WORKSPACE
     if any('edit' in e for e in proposals['attempts']): return 'claimbranch.edit-workspace/v12'
     if any(lineage['schema'].endswith('/v3') for row in [*proposals['origins'],*proposals['recorded']]
            for lineage in row['lineages']): return 'claimbranch.edit-workspace/v12'
@@ -258,8 +284,7 @@ def check_capacity(workspace, proposals, *, records=None, selected=None, unfinis
         # its complete workspace/project envelope below, including all writing.
         version = workspace.history.schema_version
         from .paper_storage_codec import encode as storage_bytes, decode as storage_decode
-        from claimbranch.core.paper_capacity import lifecycle_schema
-        normalize(proposals, imported_proposals_schema(2 if version in (14,18) else 1) if version in (5,14,18) else lifecycle_schema(PROPOSALS_V6) if version == 4 else PROPOSALS_V6,
+        normalize(proposals, retained_proposals_schema(version, native=has_native_lineage(proposals)),
                   profile='paper' if version in (4, 5, 14, 18) else 'episode')
         value = {'seed': storage_decode(workspace.history.seed), 'commands': [storage_decode(c) for c in workspace.history.commands],
                  'proposals': proposals, 'candidates': list((records or {}).values()), 'unfinished':list((unfinished or {}).values())}
@@ -397,6 +422,18 @@ def _origin_check(history, origin, attempts):
     if value['project_id'] != storage_decode(history.seed)['project_id']:
         raise ContractError('Item origin belongs to another project')
     for revision in value['revisions']:
+        native = revision.get('native_origin')
+        if native:
+            citation = native['citation']
+            original = _prefix(history, {'commands': native['source_commands'], 'digest': citation['revision']},
+                               (citation['episode_id'], citation['ref'], citation['id']))
+            from .native_graph_proposals import citation_record
+            view = _imported_source_service(original).query(citation['ref'], episode_id=citation['episode_id'])
+            if citation_record(view, citation['id']) != citation:
+                raise ContractError('Native citation differs from its replayed original record')
+            if value['schema'].endswith('/v5'):
+                from .native_graph_proposals import check_node_links
+                check_node_links(view, revision['amendment'])
         advice = revision.get('advisory_origin')
         if advice:
             attempt = attempts.get(advice['request_id'])
@@ -445,10 +482,9 @@ def _origin_check(history, origin, attempts):
             raise ContractError('Provider-origin revision differs from its mapped proposal item')
 
 
-def restore_proposals(workspace, value, *, unfinished=None):
+def restore_proposals(workspace, value, *, unfinished=None, native=False):
     from .provider_profile import check_retained_provider_request, check_retained_codex_request
-    from claimbranch.core.paper_capacity import lifecycle_schema
-    schema = imported_proposals_schema(2 if workspace.history.schema_version in (14,18) else 1) if workspace.history.schema_version in (5, 14, 18) else lifecycle_schema(PROPOSALS_V6) if workspace.history.schema_version==4 else PROPOSALS_V6
+    schema = retained_proposals_schema(workspace.history.schema_version, native=native)
     value = normalize(value,schema, profile="paper" if workspace.history.schema_version in (4, 5, 14, 18) else "episode")
     check_retained_causes(workspace.history,value)
     _check_import_limits(value['attempts'])
@@ -532,6 +568,10 @@ def restore_proposals(workspace, value, *, unfinished=None):
                     (editing is None or origin.amendment['kind'] != editing['kind'])):
                 raise ContractError('Item origin differs from its kept candidate')
             _origin_check(workspace.history, origin, attempts)
+            if raw['schema'].endswith(('/v4', '/v5')):
+                citation = raw['revisions'][0]['native_origin']['citation']
+                if (citation['episode_id'], citation['ref'], citation['id']) != owner:
+                    raise ContractError('Native proposal belongs to a different card or branch')
             origins[key] = origin
         work._origins = origins
     from .paper_storage_codec import decode as storage_decode

@@ -293,7 +293,9 @@ class CardEditTests(unittest.TestCase):
             term.key('escape');self.assertEqual('graph-edit-text',term.modal)
             self.assertEqual(before,app.paper.history.commands)
 
-    def test_unrecorded_card_edit_warns_on_quit_and_can_be_resumed(self):
+    def test_unrecorded_card_edit_resumes_after_quit_and_needs_fresh_confirmation(self):
+        from claimbranch.application.graph_edits import editable_record, prepare_edits
+        from claimbranch.application.personal_archive import split_personal_backup
         from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
         from claimbranch.application.tui_project import project_workspace
         with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
@@ -305,11 +307,36 @@ class CardEditTests(unittest.TestCase):
             term.key('escape');self.assertFalse(ui.has_unrecorded())
             term.key('n');term.key('tab');term.key(('paste',' unfinished'))
             term.key('escape');self.assertTrue(ui.has_unrecorded())
-            with patch.object(term,'checkpoint',return_value=True):self.assertIsNone(term.key('q'))
-            self.assertEqual('quit',term.modal)
-            self.assertIn('Unrecorded card edits',term.draw_modal(Frame(80,24)).plain())
-            term.key('n');term.key('tab');self.assertIsNone(term.modal)
-            term.key('n');term.key('tab');self.assertTrue(ui.fields[ui.field][1].text.endswith(' unfinished'))
+            self.assertEqual(0,term.key('q'))
+            checkpoint = store.load()
+            self.assertEqual(self.project.work.history, checkpoint.work.history)
+            self.assertEqual(checkpoint.payload, split_personal_backup(store.backup()).payload)
+            newer = editable_record(checkpoint, 'C')
+            newer['body']['scope'] = 'Only the newly checked conditions.'
+            checkpoint, _ = prepare_edits(checkpoint, [newer], 'A separately reviewed scope revision.')
+            store.save(checkpoint)
+            reopened = project_workspace(checkpoint)
+            reopened.recovery = PersonalProjectRecovery(store,reopened,checkpoint)
+            reopened.select('C')
+            fresh = Terminal.__new__(Terminal);fresh.app=reopened;fresh.modal=None;fresh.screen=term.screen
+            fresh.key('n');fresh.key('tab')
+            restored_ui = graph_edit_ui(fresh)
+            self.assertEqual('graph-edit-text',fresh.modal)
+            self.assertTrue(restored_ui.fields[restored_ui.field][1].text.endswith(' unfinished'))
+            fresh.key('keep')
+            self.assertEqual('graph-edit-text',fresh.modal)
+            self.assertIn('Graph changed',restored_ui.notice)
+            fresh.key('source')
+            fresh.key('\x06')
+            self.assertEqual('Only the newly checked conditions.',dict(restored_ui.fields)['scope'].text)
+            self.assertTrue(dict(restored_ui.fields)['statement'].text.endswith(' unfinished'))
+            restored_ui.fields[-1][1].insert('Explain this change in my own words.')
+            fresh.key('keep')
+            self.assertEqual('graph-edit-preview',fresh.modal)
+            restored_ui.scroll = 100000;restored_ui.draw(Frame(80,24));fresh.key('r')
+            restored_ui.draw(Frame(80,24));restored_ui.confirmation.insert('record');fresh.key('enter')
+            self.assertIsNone(fresh.modal,restored_ui.notice)
+            self.assertFalse(project_workspace(store.load()).card_edits)
 
     def test_ai_prefill_cannot_replace_unrecorded_human_card_text(self):
         from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery

@@ -53,8 +53,8 @@ class ProjectTerminalTests(unittest.TestCase):
         store = SimpleNamespace(load=lambda: original, save=lambda work: None, verify_unchanged=lambda: None)
         recovery = ProjectRecovery(store, app, original)
         app.keep_note('Live selected-project writing')
-        with patch('claimbranch.application.tui_project.checkpoint_input', side_effect=WritingInputError('bounded writing')):
-            with self.assertRaises(WritingInputError): recovery.save(app)
+        with self.assertRaisesRegex(WritingInputError, 'outside the writing checkpoint'):
+            recovery.save(app, ('unsupported-editor', []))
         self.assertIs(original, recovery.project)
         with patch.object(store, 'save', side_effect=WorkReopenRequired('Work changed')) as failed:
             with self.assertRaises(WorkReopenRequired): recovery.save(app)

@@ -80,14 +80,14 @@ def restore_paper(history, value, *, frozen_response=None, clock=None):
         if owner in seen or draft_id in ids:
             raise ContractError('Duplicate judgment owner or identity.')
         seen.add(owner); ids.add(draft_id)
-        restore_session(workspace.draft(*owner), item['session'])
+        restore_session(workspace.draft(*owner, allow_retired=True), item['session'])
     links = set()
     for item in value['links']:
         owner = tuple(item['owner'])
         if owner not in seen or owner in links:
             raise ContractError('Saved links require one existing judgment owner.')
         links.add(owner)
-        workspace.link_work(owner, item['nodes'], activate_ids=[])
+        workspace.link_work(owner, item['nodes'], activate_ids=[], allow_retired=True)
     choices = set()
     for item in value['choices']:
         node, owner = tuple(item['node']), tuple(item['owner'])
@@ -95,42 +95,63 @@ def restore_paper(history, value, *, frozen_response=None, clock=None):
             raise ContractError('Duplicate or cross-context judgment choice.')
         choices.add(node)
         # A separate node's manual draft can exist without a scarce session.
-        workspace.draft(*owner) if owner in seen else _check_owner(workspace, owner)
-        workspace.activate_work(owner, node[2])
+        workspace.draft(*owner, allow_retired=True) if owner in seen else _check_owner(workspace, owner, allow_retired=True)
+        workspace.activate_work(owner, node[2], allow_retired=True)
     workspace.work_revision = value['revision']
     return workspace
 
 
-def _check_owner(workspace, owner, contexts=None):
+def _check_owner(workspace, owner, contexts=None, *, allow_retired=False):
     # Only validate_workspace supplies this call-local map. Historical session
     # restoration and independent owner checks still query their own sources.
     contexts = {} if contexts is None else contexts
+    from .paper_workspace import source_ids
     context = tuple(owner[:2])
     if context not in contexts:
         view = workspace.service.query(owner[1], episode_id=owner[0])
-        contexts[context] = frozenset(node['id'] for node in view['nodes'])
-    if owner[2] not in contexts[context]:
+        contexts[context] = (source_ids(view), source_ids(view, allow_retired=True))
+    active, archived = contexts[context]
+    if owner[2] not in (archived if allow_retired else active):
         raise ContractError('Saved writing requires an existing source node.')
 
 
 def validate_workspace(history, value):
     expected = {'claimbranch.paper-workspace/v16','claimbranch.paper-workspace/v17'} if history.schema_version in (14,18) else {'claimbranch.paper-workspace/v15'} if history.has_manuscript_anchors else {4: {'claimbranch.paper-workspace/v13'}, 5: {'claimbranch.paper-workspace/v14'}}.get(history.schema_version,set())
-    if (value.get('schema') in tuple('claimbranch.paper-workspace/v'+str(v) for v in range(13,18))) != bool(expected) or (expected and value.get('schema') not in expected):
+    from .paper_proposal_work import NATIVE_WORKSPACE, has_native_lineage
+    native = value.get('schema') == NATIVE_WORKSPACE
+    if not native and ((value.get('schema') in tuple('claimbranch.paper-workspace/v'+str(v) for v in range(13,18))) != bool(expected) or (expected and value.get('schema') not in expected)):
         raise ContractError("writing workspace capacity/profile mismatch")
-    value = normalize(value, workspace_schema(), profile='paper' if history.schema_version in (4, 5, 14, 18) else 'episode')
+    schema = native_workspace_schema(history.schema_version) if native else workspace_schema()
+    value = normalize(value, schema, profile='paper' if history.schema_version in (4, 5, 14, 18) else 'episode')
+    if native and not has_native_lineage(value['proposals']) and not value.get('card_edits'):
+        raise ContractError('Authoring checkpoint requires native provenance or retained card writing.')
+    if value.get('card_edits'):
+        from .graph_edits import card_draft_record
+        from .tui_graph_edit import flatten
+        seen = set()
+        for row in value['card_edits']:
+            owner = (row['episode_id'], row['id'])
+            record = card_draft_record(history, row)
+            fields = {item['name']: item['text'] for item in row['fields']}
+            initial = dict(flatten(record['body']), title=record['title'], reason='')
+            if (owner in seen or len(fields) != len(row['fields']) or fields.keys() != initial.keys()
+                    or fields == initial):
+                raise ContractError('Saved card writing needs distinct fields and its original editable record.')
+            seen.add(owner)
     workspace = restore_paper(history, value['paper'])
     contexts = {}
     for name in ('notes', 'drafts', 'buffers', 'unfinished'):
         seen = set()
         for item in value[name]:
             owner = tuple(item['owner'])
-            _check_owner(workspace, owner, contexts)
+            _check_owner(workspace, owner, contexts, allow_retired=True)
             key = (*owner, item['mode']) if name == 'unfinished' else owner
             if key in seen:
                 raise ContractError('Duplicate saved writing.')
             seen.add(key)
             if name == 'unfinished' and len(item['texts']) != (1 if item['mode'] == 'note' else 2):
                 raise ContractError('Saved editor fields do not match its kind.')
+    unfinished_candidates = {}
     if 'authoring' in value:
         from .paper_authoring_snapshot import restore_authoring
         unfinished_candidates, _ = restore_authoring(workspace, value['authoring'])
@@ -145,7 +166,7 @@ def validate_workspace(history, value):
         restore_wording(history, value['manuscript'])
     if 'proposals' in value:
         from .paper_proposal_work import restore_proposals
-        restore_proposals(workspace, value['proposals'], unfinished=unfinished_candidates)
+        restore_proposals(workspace, value['proposals'], unfinished=unfinished_candidates, native=native)
     _check_owner(workspace, tuple(value['selection']), contexts)
     return value
 
@@ -240,3 +261,20 @@ def workspace_schema(version=None):
     if version == 17:return retained
     if version is not None: raise ContractError('Unsupported writing workspace version')
     return {'oneOf': [WORKSPACE, current, explanation, writing, wording, pooled, proposals, provider, codex, external, advisory, edits, lifecycle, imported, anchored, original, retained]}
+
+
+def native_workspace_schema(history_version):
+    from .paper_proposal_work import NATIVE_WORKSPACE, retained_proposals_schema
+    if history_version == 3:
+        schema = workspace_schema(12)
+    else:
+        # Paper workspace v13–v17 share this writing shape. Only schema identity
+        # and retained proposal bounds differ between their proposal variants.
+        schema = workspace_schema(17)['oneOf'][1]
+    schema['properties']['schema'] = {'const': NATIVE_WORKSPACE}
+    schema['properties']['proposals'] = retained_proposals_schema(history_version, native=True)
+    if history_version != 3:
+        schema['properties']['card_edits'] = array(obj(episode_id=ID, id=ID, history_digest=HASH,
+            source_commands={'type': 'integer', 'minimum': 0, 'maximum': 2048},
+            fields=array(obj(name=ID, text=EMPTY_TEXT), 32, 1)), 64, 1)
+    return schema

@@ -46,6 +46,14 @@ alternatives, and consequences. Use the [ADR template](../../_meta/templates/adr
 
 | [0032](0032-iterative-preparation-and-proportional-metadata-review.md) | accepted | Iterate private preparations, review metadata proportionally and retain scoped lexical acknowledgements |
 
+| [0033](0033-live-cursor-in-native-ai-terminals.md) | accepted | Attach the currently selected graph card to a user-submitted native CLI turn |
+| [0034](0034-native-terminal-graph-proposals.md) | accepted | Queue native CLI edit proposals for researcher review in the active graph |
+| [0035](0035-retain-disconnected-argument-history.md) | accepted | Record branch-specific disconnections and retain the affected reasoning history |
+| [0036](0036-recorded-node-removal-and-reconnection.md) | accepted | Preserve removed reasoning and owned writing while reconnecting existing records |
+| [0037](0037-native-proposals-for-recorded-connections-and-removals.md) | accepted | Review native connection and removal proposals against the cited graph revision |
+| [0038](0038-native-reasoning-card-drafts.md) | accepted | Keep reviewed native reasoning cards in the existing argument draft workspace |
+| [0039](0039-reviewed-native-record-revisions.md) | accepted | Compare scoped revisions of existing records and retain unrecorded editor fields |
+
 Numbers are never reused. A proposed ADR may change during review. After
 acceptance, repair only wording, links, metadata, or explicit supersession;
 reverse the decision with a new ADR that names the one it supersedes.

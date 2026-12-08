@@ -24,8 +24,12 @@ class ProposalTerminalTests(unittest.TestCase):
             env={**os.environ,'TERM':'xterm-256color','PYTHONUTF8':'1',**(environment or {})},
             stdin=self.slave,stdout=self.slave,stderr=self.slave,process_group=0)
 
+    def open_proposal_picker(self, *, connected=False):
+        # From End, pass Compare and, on configured projects, the three connection actions.
+        self.send(';\x1b[F' + '\x1b[A' * (4 if connected else 1) + '\n', 'SELECT EXACT AI CONTEXT')
+
     def request(self):
-        self.send('A','SELECT EXACT AI CONTEXT')
+        self.open_proposal_picker()
         # Observation is the first row; the thesis is initially checked.
         self.send(' \n','REVIEW EXACT OFFLINE INPUT')
         self.send('\x1b[F\x0c','Request digest:')
@@ -82,7 +86,7 @@ class ProposalTerminalTests(unittest.TestCase):
             restored=root/'restored'; restored.mkdir(mode=0o700)
             PersonalProjectStore.restore_backup(archive,restored)
             self.launch('project','open','--directory',str(restored))
-            self.expect('AI OFF'); self.expect('ARGUMENT GRAPH')
+            self.expect('AI OFF', timeout=30); self.expect('ARGUMENT GRAPH')
             # End is personal explanation; one up = item origins, another = response history.
             self.send(';\x1b[F\x1b[A\x1b[A\n','AI RESPONSE HISTORY')
             self.send('\n','HISTORICAL AI RESPONSE')
@@ -97,7 +101,7 @@ class ProposalTerminalTests(unittest.TestCase):
             self.resize(80,24)
             self.launch('demo','proposals','--directory',str(root),'--create')
             self.expect('Type create'); self.send('create\r','ARGUMENT GRAPH')
-            self.send('A','SELECT EXACT AI CONTEXT'); self.send(' \n','REVIEW EXACT OFFLINE INPUT')
+            self.open_proposal_picker(); self.send(' \n','REVIEW EXACT OFFLINE INPUT')
             self.resize(40,12); self.send('\x0c','Proposal controls paused')
             self.send('\n'); self.send('\x1b')
             self.resize(132,38); self.send('\x0c','ARGUMENT GRAPH')
@@ -122,7 +126,7 @@ class ProposalTerminalTests(unittest.TestCase):
         case.research.clock = time.time
         _, _, _, _, keys = case.candidates()
         case.app.recovery.save(case.app); case.store.close()
-        self.launch('project','open','--directory',str(case.directory)); self.expect('AI OFF')
+        self.launch('project','open','--directory',str(case.directory)); self.expect('AI OFF', timeout=30)
         self.send(';\x1b[F'+'\x1b[A'*4+'\n','PERSONAL RECORD PREVIEW')
         self.send('G','PERSONAL COMPARISON')
         self.resize(80,24); self.send('\t\x0c','BEFORE')
@@ -145,7 +149,7 @@ class ProposalTerminalTests(unittest.TestCase):
             backup = store.backup()
         restored = case.directory.parent/'pty-restored'; restored.mkdir(mode=0o700)
         PersonalProjectStore.restore_backup(backup,restored)
-        self.launch('project','open','--directory',str(restored)); self.expect('AI OFF')
+        self.launch('project','open','--directory',str(restored)); self.expect('AI OFF', timeout=30)
         self.send(';\x1b[F\x1b[A\n','SAVED AI ORIGIN')
         # The heading may arrive in an earlier PTY read than the source details.
         # Wait for those visible details instead of inspecting an undrained buffer.
@@ -170,6 +174,7 @@ class ProviderPreviewTerminalTests(unittest.TestCase):
     send=helper.TerminalProcessTests.send
     assert_restored=helper.TerminalProcessTests.assert_restored
     launch=ProposalTerminalTests.launch
+    open_proposal_picker=ProposalTerminalTests.open_proposal_picker
 
     def test_owned_wire_selection_edit_and_fresh_process_origin_return(self):
         import json
@@ -203,7 +208,7 @@ with patch.object(PersonalProviderConnection, 'require_qualification'):
             self.process=subprocess.Popen([sys.executable,'-B','-c',driver,str(work),str(config)],cwd=helper.ROOT,
                 env={**os.environ,'TERM':'xterm-256color','PYTHONUTF8':'1'},
                 stdin=self.slave,stdout=self.slave,stderr=self.slave,process_group=0)
-            self.expect('ARGUMENT GRAPH'); self.send('A','SELECT EXACT AI CONTEXT')
+            self.expect('ARGUMENT GRAPH', timeout=30); self.open_proposal_picker(connected=True)
             self.send(' \n','REVIEW EXACT API REQUEST'); self.send('\x1b[F\x0c','Enter check live gate')
             self.send('\n','PERSONAL API REQUEST PENDING'); self.send('m','Request still pending')
             self.send('e','YOUR JUDGMENT'); self.send('\x1b[200~내가 직접 해석하는 중이다.\x1b[201~\x13','Draft kept')
@@ -229,7 +234,7 @@ with patch.object(PersonalProviderConnection, 'require_qualification'):
                 backup=store.backup()
             restored=root/'restored'; restored.mkdir(mode=0o700)
             PersonalProjectStore.restore_backup(backup,restored)
-            self.launch('project','open','--directory',str(restored)); self.expect('AI OFF')
+            self.launch('project','open','--directory',str(restored)); self.expect('AI OFF', timeout=30)
             self.send(';\x1b[F\x1b[A\n','AI RESPONSE HISTORY')
             self.send('\n','HISTORICAL AI RESPONSE'); self.send('\x1b[F\x0c','staging_available')
             self.send('\x1b','AI RESPONSE HISTORY'); self.send('\x1b','ARGUMENT GRAPH')
@@ -254,6 +259,7 @@ with patch.object(PersonalProviderConnection, 'require_qualification'):
             with PersonalProjectStore.create(work,project_id='cache-study') as store:
                 store.save(ProjectWork.create(PaperWork.create(history()),association),preview=association)
             with ProviderProfileStore(config) as store: store.write(CodexProfile.create(model='gpt-6-sol').payload)
+            self.resize(160,42)
             # Own only the transport result, never invoke a provider or login.
             driver='''import sys, hashlib
 from types import SimpleNamespace
@@ -264,10 +270,18 @@ from claimbranch.application.codex_app_server import CodexResult
 from claimbranch.core.advisory import advice_from_text
 from claimbranch.core.canonical import canonical_bytes
 def start(prepared, **options):
+    import json
+    from claimbranch.application.codex_egress import compile_codex_http
+    context = options['current_context']
+    assert [row['id'] for row in json.loads(context.payload)['records']] == ['thesis','run-a']
+    body = compile_codex_http(prepared, current_context=context, current_profile=options['current_profile'], now=options['now'])
+    assert hashlib.sha256(body).hexdigest() == options['confirmed_http_digest']
     raw=canonical_bytes(advice_from_text('CPU-B는 미측정입니다. 조건을 맞춘 실험을 제안합니다.'.encode()))
     result=CodexResult(prepared.review.request_id,prepared.digest,'completed',42,
         hashlib.sha256(raw).hexdigest(),raw,'gpt-6-sol','0.158.0','thread-owned','turn-owned')
-    return SimpleNamespace(poll=lambda:result,cancel=lambda:False,wait_closed=lambda _:True)
+    from pathlib import Path
+    return SimpleNamespace(poll=lambda:result if (Path(sys.argv[1]).parent/'finish').exists() else None,
+        cancel=lambda:False,wait_closed=lambda _:True)
 with patch.object(PersonalProviderConnection,'require_codex_qualification'),patch(
         'claimbranch.application.codex_relay.CodexRelayTransport.start',side_effect=start):
     raise SystemExit(main(['project','open','--directory',sys.argv[1],'--provider-directory',sys.argv[2]]))
@@ -276,15 +290,34 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
             self.process=subprocess.Popen([sys.executable,'-B','-c',driver,str(work),str(config)],cwd=helper.ROOT,
                 env={**os.environ,'TERM':'xterm-256color','PYTHONUTF8':'1'},
                 stdin=self.slave,stdout=self.slave,stderr=self.slave,process_group=0)
-            self.expect('ARGUMENT GRAPH')
-            self.send(';\x1b[F\x1b[A\x1b[A\x1b[A\n','DISCUSS THE SELECTED ARGUMENT')
-            self.send('\x1b[200~CPU-B에서 무엇을 더 확인해야 하나요?\x1b[201~','CPU-B')
+            self.expect('ARGUMENT GRAPH', timeout=30)
+            self.send(';A', 'Chat · local draft')
+            self.send('\x1b[200~CPU-B에서 무엇을 더 확인해야 하나요?\x1b[201~', 'CPU-B')
+            self.send('\x1b')
+            self.send('2\x0c', 'EVIDENCE GRAPH')
+            self.send(';A\x0c', 'Citations (2)')
+            self.send('\x1b')
+            self.send('1\x0c', 'ARGUMENT GRAPH')
+            self.send('\t\x13', 'SELECT EXACT AI CONTEXT')
             self.resize(40,12);self.send('\x0c','Proposal controls paused')
-            self.resize(80,24);self.send('\x0c','DISCUSS THE SELECTED ARGUMENT')
-            self.send('\x13','SELECT EXACT AI CONTEXT')
-            self.send(' \n','REVIEW COMPLETE CODEX HTTP REQUEST')
-            self.send('\x1b[F\x0c','Enter send reviewed request');self.send('\n','READ AI ADVICE')
+            self.resize(80,24);self.send('\x0c','SELECT EXACT AI CONTEXT')
+            self.send('\n','REVIEW COMPLETE CODEX HTTP REQUEST')
+            self.send('\x1b[F\x0c','Enter send reviewed request');self.send('\n','Question sent')
+            self.send('2\x0c','EVIDENCE GRAPH')
+            self.send('\t','Chat · local draft')
+            self.send('\x1b[200~Second unsent question\x1b[201~', 'Second unsent question')
+            self.send('\x1b[D')
+            (root/'finish').touch()
+            self.expect('Reply read')  # curses can keep the final y from the previous status
+            self.send('!');self.resize(160,42);self.send('\x0c','Second unsent questio!n')
+            self.send('\x12','REPLIES TO THIS JUDGMENT')
+            self.send('\n','READ AI ADVICE')
             self.expect('CPU-B는 미측정입니다')
+            self.expect('@thesis · Caching improves latency')
+            self.expect('@run-a · Does caching reduce CPU-A latency?')
+            self.send('f\x0c','Second unsent questio!n')
+            self.send('\x12\n','READ AI ADVICE')
+            self.send('j','At the original judgment')
             self.send('2','SELECT AN EXACT ANSWER PASSAGE')
             self.resize(40,12);self.send('\x0c','Proposal controls paused')
             self.resize(80,24);self.send('\x0c','SELECT AN EXACT ANSWER PASSAGE')
@@ -292,7 +325,7 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
             self.send('\x1b[F\x0c','Enter prepare editable draft')
             self.send('\n','PLAN A FOLLOW-UP / UNRUN')
             self.send('\x1b','YOUR ARGUMENT DRAFTS');self.send('\x1b','ARGUMENT GRAPH')
-            self.send('q');self.assert_restored(0)
+            self.send('\x1b');self.send('q','Unsent Chat');self.send('y');self.assert_restored(0)
             with PersonalProjectStore(work) as store:
                 app=project_workspace(store.load());entry=app.paper.proposal_history()[0]
                 self.assertEqual('CPU-B에서 무엇을 더 확인해야 하나요?',entry['discussion']['prompt'])
@@ -302,7 +335,7 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 self.assertEqual('',next(iter(app.review.candidate_inputs[app.context_key()].values()))['body']['conditions'])
                 self.assertFalse(app.paper.ai_available);backup=store.backup()
             restored=root/'restored';restored.mkdir(mode=0o700);PersonalProjectStore.restore_backup(backup,restored)
-            self.launch('project','open','--directory',str(restored));self.expect('AI OFF')
+            self.launch('project','open','--directory',str(restored));self.expect('AI OFF', timeout=30)
             self.send(';\x1b[F\x1b[A\n','AI RESPONSE HISTORY');self.send('\n','READ AI ADVICE')
             self.expect('CPU-B는 미측정입니다')
             self.send('\x1b','ARGUMENT GRAPH');self.send('q');self.assert_restored(0)
@@ -331,8 +364,9 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 store.write(CodexProfile.create(model=model).payload)
             self.launch('project','open','--directory',str(work),'--provider-directory',str(config),
                 environment={'PATH':str(root/'no-codex-installed')})
-            self.expect('AI Codex' if model=='gpt-6-sol' else 'AI preview'); self.expect('ARGUMENT GRAPH')
-            self.send('A','SELECT EXACT AI CONTEXT'); self.send(' \n',heading)
+            # Opening a private project in a fresh interpreter can outlast a key-event timeout.
+            self.expect('AI Codex' if model=='gpt-6-sol' else 'AI preview', timeout=30); self.expect('ARGUMENT GRAPH')
+            self.open_proposal_picker(connected=True); self.send(' \n',heading)
             self.resize(40,12); self.send('\x0c','Proposal controls paused')
             self.resize(80,24); self.send('\x0c',heading)
             self.send('\x1b[F\x0c','Enter send reviewed request' if model=='gpt-6-sol' else 'Enter check live gate'); self.send('\n',refusal)
@@ -344,7 +378,7 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 self.assertEqual('AI 없이 판단을 이어간다.',app.draft()['text'])
                 self.assertEqual([],app.paper.proposal_history())
                 self.assertNotIn(b'codex-profile',store.load().payload)
-            self.launch('project','open','--directory',str(work)); self.expect('AI OFF')
+            self.launch('project','open','--directory',str(work)); self.expect('AI OFF', timeout=30)
             self.send('q'); self.assert_restored(0)
             self.assertEqual(SOURCE,(paper/'paper.tex').read_bytes())
 
@@ -369,8 +403,8 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 store.write(ProviderProfile.create(api='openai-chat',endpoint=peer.endpoint,model='owned/test-model',
                     credential_env='KEY_NOT_PREPARED').payload)
             self.launch('project','open','--directory',str(work),'--provider-directory',str(config))
-            self.expect('AI preview'); self.expect('ARGUMENT GRAPH')
-            self.send('A','SELECT EXACT AI CONTEXT'); self.send(' \n','REVIEW EXACT API REQUEST')
+            self.expect('AI preview', timeout=30); self.expect('ARGUMENT GRAPH')
+            self.open_proposal_picker(connected=True); self.send(' \n','REVIEW EXACT API REQUEST')
             self.resize(40,12); self.send('\x0c','Proposal controls paused'); self.send('\n')
             self.assertEqual([],peer.requests)
             self.resize(80,24); self.send('\x0c','REVIEW EXACT API REQUEST')
@@ -384,7 +418,7 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 self.assertEqual('내가 판단하고 이유를 남긴다.',app.draft()['text'])
                 self.assertEqual([],app.paper.proposal_history())
                 self.assertFalse(hasattr(app,'provider_connection'))
-            self.launch('project','open','--directory',str(work)); self.expect('AI OFF')
+            self.launch('project','open','--directory',str(work)); self.expect('AI OFF', timeout=30)
             self.send('q'); self.assert_restored(0)
             self.assertEqual(SOURCE,(paper/'paper.tex').read_bytes())
             self.assertNotIn(b'Traceback',self.output)

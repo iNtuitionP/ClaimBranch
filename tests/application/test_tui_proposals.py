@@ -49,7 +49,7 @@ class PersonalProviderUITests(unittest.TestCase):
     stage = lambda self, item: ProposalUITests.stage(self, item)
 
     def preview(self, *, include_draft=False):
-        self.terminal.modal=None; self.terminal.key('A')
+        self.terminal.modal=None; self.ui.enter('ask')
         self.ui.checked={'thesis','obs-a'}
         if include_draft: self.terminal.key('d')
         self.terminal.key('enter'); self.read_end()
@@ -227,7 +227,7 @@ class PersonalProviderUITests(unittest.TestCase):
         self.assertEqual(SOURCE,(self.paper/'paper.tex').read_bytes())
 
     def test_repeated_enter_is_single_dispatch_and_read_gate_blocks_first(self):
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}; self.terminal.key('enter')
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}; self.terminal.key('enter')
         with patch.object(self.connection,'require_qualification'), patch('claimbranch.application.provider_transport.ProviderTransport.start') as start:
             self.terminal.key('enter')
         start.assert_not_called(); self.read_end()
@@ -237,7 +237,7 @@ class PersonalProviderUITests(unittest.TestCase):
         self.assertEqual(1,len(self.app.paper.proposal_history()))
 
     def test_purpose_picker_keeps_selected_context_and_no_complete_judgment(self):
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}; self.terminal.key('p')
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}; self.terminal.key('p')
         self.terminal.key('enter')
         self.assertEqual('plan-experiment',self.ui.worker._entry['request']['purpose'])
         self.assertEqual({'text':'','rationale':''},self.app.draft())
@@ -318,7 +318,7 @@ class CodexPreviewUITests(unittest.TestCase):
     read_end = lambda self: ProposalUITests.read_end(self)
 
     def preview(self):
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}
         self.terminal.key('d'); self.terminal.key('enter'); self.read_end()
 
     def test_codex_contextual_preview_and_gate_create_no_attempt_or_live_capability(self):
@@ -393,6 +393,216 @@ class CodexExactHTTPUITests(unittest.TestCase):
     frame=lambda self: ProposalUITests.frame(self)
     read_end=lambda self: ProposalUITests.read_end(self)
     stage=lambda self,item: ProposalUITests.stage(self,item)
+
+    def compose_graph_question(self):
+        t = self.terminal
+        t.key(';')
+        t.key('A')
+        t.key(('paste', 'Which result supports this claim?'))
+        t.key('escape')
+        self.app.select('run-a')
+        t.key(';')
+        t.key('A')
+        self.assertEqual('thesis', self.app.graph_chat.current.owner[-1])
+        t.key('keep')
+        self.assertEqual('proposal-context', t.modal)
+        t.key('enter')
+        self.assertEqual('proposal-outbound', t.modal)
+        self.read_end()
+        return self.app.graph_chat.current
+
+    def test_chat_review_binds_original_owner_and_exact_ordered_http(self):
+        from claimbranch.application.codex_egress import compile_codex_http
+        import hashlib
+        q = self.compose_graph_question()
+        raw_context = decode(self.ui.outbound.context.payload)
+        self.assertEqual(['thesis','run-a'], [r['id'] for r in raw_context['records']])
+        self.assertEqual([], decode(self.ui.outbound.discussion)['previous'])
+        self.assertEqual('run-a', self.app.selected_id)
+        self.assertEqual([], self.app.paper.proposal_history())
+        from claimbranch.core.paper_context import FIELDS
+        selection = self.ui.worker._preview[0]['selections']
+        self.assertEqual([list(FIELDS['claim']), list(FIELDS['experiment-record'])], [s['fields'] for s in selection])
+        preview = deepcopy(self.ui.http_outbound)
+        def intercept(prepared, *, current_profile, current_context, now, confirmed_digest, confirmed_http_digest):
+            raw = compile_codex_http(prepared, current_profile=current_profile, current_context=current_context, now=now)
+            self.assertEqual(confirmed_http_digest, hashlib.sha256(raw).hexdigest())
+            self.assertEqual((preview['body'], preview['body_bytes'], preview['body_sha256']),
+                             (json.loads(raw), len(raw), confirmed_http_digest))
+            return SimpleNamespace(poll=lambda:None, cancel=lambda:True, wait_closed=lambda _:True)
+        with patch.object(self.connection, 'require_codex_qualification'), patch(
+                'claimbranch.application.codex_relay.CodexRelayTransport.start', side_effect=intercept) as start:
+            self.terminal.key('enter')
+            self.terminal.key('enter')
+            start.assert_called_once()
+        self.assertEqual('Waiting for reply', self.app.graph_chat.current.reply_status)
+        self.assertEqual('', self.app.graph_chat.current.buffer.text)
+        self.assertFalse(self.app.graph_chat.has_drafts())
+        self.assertEqual(list(q.owner[1:]), self.app.paper.proposal_history()[0]['owner'])
+        self.assertEqual('run-a', self.app.selected_id)
+        self.ui.enter('disable')
+        self.assertEqual([], self.ui.pending)
+        self.assertIn('stopped', self.app.graph_chat.current.reply_status)
+        self.assertEqual('cancelled', self.app.paper.proposal_history()[0]['disposition'])
+        self.assertIsNone(self.app.paper.proposal_history()[0]['trace_digest'])
+
+    def test_chat_failure_stays_with_request_while_writing_for_another_judgment(self):
+        from claimbranch.application.codex_app_server import CodexResult
+        q = self.compose_graph_question()
+        prepared = self.ui.outbound
+        job = SimpleNamespace(poll=lambda: CodexResult(prepared.review.request_id, prepared.digest,
+            'client_failed', 42), cancel=lambda: False, wait_closed=lambda _: True)
+        with patch.object(self.connection, 'require_codex_qualification'), patch(
+                'claimbranch.application.codex_relay.CodexRelayTransport.start', return_value=job):
+            self.terminal.key('enter')
+        chat = self.app.graph_chat
+        original = chat.current
+        chat.cite(use_selected_owner=True)
+        self.assertNotEqual(original.owner, chat.current.owner)
+        self.terminal.key(('paste', 'Another question'))
+        self.terminal.key('left')
+        state = chat.current.selection(), chat.current.buffer.cursor, chat.focus, self.app.message
+        with patch.object(self.terminal, 'app', SimpleNamespace(message='Other project')) as other:
+            self.ui.poll()
+            self.assertEqual('Other project', other.message)
+        self.assertFalse(self.ui.pending_chats)
+        self.assertEqual(state, (chat.current.selection(), chat.current.buffer.cursor, chat.focus, self.app.message))
+        self.assertIsNone(self.terminal.modal)
+        self.assertIn('fail', original.reply_status.lower())
+        self.assertEqual('', chat.current.reply_status)
+        self.terminal.key('reuse-reason')
+        self.assertEqual([], self.ui.history)
+        self.ui.chat_replies(q.owner)
+        self.assertEqual([prepared.review.request_id], [e['request_id'] for e in self.ui.history])
+
+    def test_chat_retains_only_explicit_prior_reply_on_cancel(self):
+        from claimbranch.core.advisory import advice_from_text
+        from tests.application.test_provider_proposal_work import CodexProposalRetentionTests
+        helper = CodexProposalRetentionTests()
+        self.addCleanup(helper.doCleanups)
+        _, worker, prior, _ = helper.pending(self.app, prompt='Earlier question',
+            value=advice_from_text(b'Inspect the measurement conditions.'))
+        worker.complete(prior.review.request_id)
+        q = self.compose_graph_question()
+        self.terminal.key('escape')
+        self.terminal.key('keep')
+        self.terminal.key('h')
+        self.terminal.key(' ')
+        self.terminal.key('enter')
+        self.terminal.key('enter')
+        self.assertEqual(self.terminal.modal, 'proposal-outbound')
+        self.assertEqual([prior.review.request_id], [m['request_id'] for m in decode(self.ui.outbound.discussion)['previous']])
+        self.terminal.key('escape')
+        self.assertEqual({prior.review.request_id}, q.previous_requests)
+        self.assertEqual(1, len(self.app.paper.proposal_history()))
+
+    def test_chat_cancel_and_changed_confirmation_keep_question(self):
+        q = self.compose_graph_question()
+        self.terminal.key('escape')
+        self.assertIs(q, self.app.graph_chat.current)
+        for change in ('prompt','connection','pending','disabled'):
+            with self.subTest(change=change), patch.object(self.connection, 'begin') as send:
+                self.terminal.key('keep')
+                self.terminal.key('enter')
+                self.read_end()
+                if change == 'prompt':
+                    q.buffer.insert(' Edited.')
+                elif change == 'connection':
+                    from copy import copy
+                    self.app.provider_connection = copy(self.connection)
+                elif change == 'pending':
+                    self.ui.pending.append((self.ui.worker, 'another-attempt', 0))
+                else:
+                    self.connection.enabled = False
+                self.terminal.key('enter')
+                self.assertIsNone(self.terminal.modal)
+                self.assertIs(q, self.app.graph_chat.current)
+                self.assertEqual(['thesis','run-a'],list(q.citations))
+                send.assert_not_called()
+                self.app.provider_connection = self.connection
+                self.connection.enabled = True
+                self.ui.pending.clear()
+
+    def test_chat_view_change_after_exact_preview_spends_no_attempt(self):
+        q = self.compose_graph_question()
+        later_view = {**self.app.view, 'digest':'e'*64}
+        with patch.object(self.app.service, 'query', return_value=later_view), patch.object(self.connection, 'begin') as send:
+            self.terminal.key('enter')
+            send.assert_not_called()
+        self.assertIsNone(self.terminal.modal)
+        self.assertIs(self.app.graph_chat.current, q)
+        self.assertIn('paper changed', self.app.message)
+        self.assertEqual([], self.app.paper.proposal_history())
+
+    def test_chat_view_drift_and_missing_citation_need_new_review(self):
+        from dataclasses import replace
+        q = self.compose_graph_question()
+        self.terminal.key('escape')
+        for values in (q.citations['thesis'].values, canonical_bytes({'statement':'Earlier wording'})):
+            q.citations['thesis'] = replace(q.citations['thesis'], values=values, view_digest='0'*64)
+            self.terminal.key('keep')
+            self.assertEqual('proposal-chat-changes', self.terminal.modal)
+            details = ' '.join(self.ui.content('chat-changes'))
+            self.assertTrue('unchanged' in details if b'Earlier wording' not in values else 'Earlier wording' in details)
+            self.read_end()
+            self.terminal.key('enter')
+            self.assertEqual(self.app.view['digest'], q.citations['thesis'].view_digest)
+            self.terminal.key('escape')
+        q.citations['removed'] = replace(q.citations['thesis'], record_id='removed')
+        self.terminal.key('keep')
+        self.read_end()
+        self.terminal.key('enter')
+        self.assertIn('disappeared', self.ui.notice)
+        self.assertIn('removed', q.citations)
+        self.assertEqual([], self.app.paper.proposal_history())
+
+    def test_chat_relation_requires_explicit_endpoints_and_compiler_bounds(self):
+        from claimbranch.application.tui_model import TerminalWorkspace
+        from claimbranch.fixtures import replay_example
+        self.app = self.terminal.app = TerminalWorkspace(replay_example('manual',paper=True), ai_off=True)
+        self.app.provider_connection = self.connection
+        self.connection.workspace = self.app.paper
+        self.terminal.key(';')
+        self.terminal.key('A')
+        self.terminal.key(('paste','Which evidence qualifies the claim?'))
+        self.terminal.key('keep')
+        key = 'edge-pruning'
+        self.ui.index = next(i for i,row in enumerate(self.ui.rows) if row[0] == key)
+        self.terminal.key(' ')
+        self.terminal.key('enter')
+        self.assertIn('endpoints', self.ui.notice)
+        self.assertNotIn('obs-1', self.ui.checked)
+        self.terminal.key('b')
+        with patch('claimbranch.core.paper_context.BYTE_LIMIT', 20):
+            self.terminal.key('enter')
+        self.assertIn('budget', self.ui.notice)
+        self.assertEqual('proposal-context', self.terminal.modal)
+        self.terminal.key('enter')
+        self.assertEqual('proposal-outbound', self.terminal.modal)
+        records = {r['id']:r['fields'] for r in decode(self.ui.outbound.context.payload)['records']}
+        self.assertEqual({'thesis', 'obs-1', 'claim-pruning-detail', key}, set(records))
+        self.assertEqual('obs-1', records[key]['source_id'])
+        self.assertIn('status', records['obs-1'])
+        self.assertEqual([], self.app.paper.proposal_history())
+
+    def test_chat_missing_endpoint_preserves_selection_and_prevents_dispatch(self):
+        self.terminal.key(';')
+        self.terminal.key('A')
+        self.terminal.key(('paste', 'Check the link'))
+        source = deepcopy(self.app.view)
+        source['relations'].append({'scientific': True, 'record_id': 'edge-missing', 'type': 'supports',
+                                    'source_id': 'missing', 'target_id': 'thesis', 'rationale': 'Test fixture'})
+        with patch.object(self.app.service, 'query', return_value=source), patch.object(self.connection, 'begin') as send:
+            self.terminal.key('keep')
+            self.ui.index = next(i for i, row in enumerate(self.ui.rows) if row[0] == 'edge-missing')
+            self.terminal.key(' ')
+            self.terminal.key('b')
+            self.assertIn('unavailable', self.ui.notice)
+            self.terminal.key('enter')
+            self.assertIn('missing', self.ui.notice)
+            self.terminal.key('escape')
+            self.assertEqual(['thesis', 'edge-missing'], list(self.app.graph_chat.current.citations))
+            send.assert_not_called()
 
     def test_local_passage_offer_cancel_dismiss_edit_and_restart_without_request(self):
         from claimbranch.core.advisory import advice_from_text
@@ -631,7 +841,7 @@ class CodexExactHTTPUITests(unittest.TestCase):
             self.connection.close()
 
     def preview(self):
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}
         self.terminal.key('d'); self.terminal.key('enter'); self.read_end()
 
     def test_full_http_preview_refuses_missing_runtime_without_attempt(self):
@@ -710,7 +920,7 @@ class ProposalUITests(unittest.TestCase):
 
     def response(self,include_draft=False):
         self.terminal.modal=None
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}
         if include_draft: self.terminal.key('d')
         self.terminal.key('enter'); self.read_end(); self.terminal.key('enter')
         self.ui.worker.complete(self.ui.outbound.request_id)
@@ -727,7 +937,7 @@ class ProposalUITests(unittest.TestCase):
 
     def test_blank_judgment_request_exact_context_read_gate_and_cancel(self):
         source=self.app.paper.history.manifest()
-        self.terminal.key('A'); self.assertEqual('proposal-context',self.terminal.modal)
+        self.ui.enter('ask'); self.assertEqual('proposal-context',self.terminal.modal)
         self.ui.checked={'thesis','obs-a'}; self.terminal.key('d'); self.terminal.key('enter')
         self.terminal.key('enter')
         self.assertFalse(self.ui.worker._entry['dispatched'])
@@ -837,6 +1047,76 @@ class ProposalUITests(unittest.TestCase):
         self.assertIn('CPU-B remains unmeasured',rows)
         self.assertEqual({},ui.controllers)
 
+    def test_checkpoint_reuses_verified_input_and_saves_in_place_edit(self):
+        from claimbranch.application import paper_proposal_work
+        self.response()
+        recovery = self.app.recovery
+        active = ('note', ['first'])
+        recovery.save(self.app, active)
+        recovery.save(self.app, active)
+        with (patch.object(paper_proposal_work, 'fit_new_payloads', wraps=paper_proposal_work.fit_new_payloads) as fit,
+              patch.object(self.store, 'verify_unchanged', wraps=self.store.verify_unchanged) as verify,
+              patch.object(self.store, 'save', wraps=self.store.save) as save):
+            for _ in range(15):
+                recovery.save(self.app, active)
+            self.assertEqual(15, verify.call_count)
+            fit.assert_not_called()
+            save.assert_not_called()
+            active[1][0] = 'other'
+            recovery.save(self.app, active)
+            self.assertEqual(1, fit.call_count)
+            self.assertEqual(1, save.call_count)
+        reopened = project_workspace(self.store.load())
+        self.assertIn(['other'], reopened.unfinished.values())
+
+    def test_history_context_reused_only_for_open_reader_and_tracks_erasure(self):
+        from claimbranch.application import paper_proposal_work
+        self.response()
+        self.app.recovery.save(self.app)
+        self.terminal.app = project_workspace(self.store.load())
+        ui = self.ui
+        ui.enter('history')
+        self.terminal.key('enter')
+        request_id = ui.entry['request_id']
+        other_app = project_workspace(self.store.load())
+        with patch.object(paper_proposal_work, '_bundle', wraps=paper_proposal_work._bundle) as bundle:
+            before = self.frame()
+            for width in (132, 80, 100):
+                self.size[1] = width
+                self.terminal.key('down')
+                self.frame()
+            self.assertEqual(1, bundle.call_count)
+            self.assertIn('HISTORICAL AI RESPONSE', before)
+            self.terminal.app.paper.erase_proposal_payload(request_id)
+            rows = '\n'.join(ui.content('history-detail'))
+            self.assertIn('"payload_availability": "erased"', rows)
+            self.assertIn('"result": null', rows)
+            self.assertEqual(2, bundle.call_count)
+            self.terminal.key('escape')
+            self.assertIsNone(ui._history_context)
+            self.terminal.key('enter')
+            self.frame()
+            self.assertEqual(3, bundle.call_count)
+            self.terminal.app = other_app
+            self.assertIn('no longer available', '\n'.join(ui.content('history-detail')))
+            self.assertIsNone(ui._history_context)
+            self.assertEqual(3, bundle.call_count)
+
+    def test_opaque_proposal_paint_does_not_compose_the_workspace(self):
+        from unittest.mock import Mock
+        self.ui.enter('history')
+        screen = self.terminal.screen = Mock()
+        screen.getmaxyx.return_value = (24, 80)
+        self.terminal.styles = {}
+        self.terminal.curses.curs_set = Mock()
+        with (patch('claimbranch.application.tui.compose') as compose,
+              patch('claimbranch.application.tui.os.get_terminal_size', side_effect=OSError)):
+            self.terminal.paint()
+            screen.getmaxyx.return_value = (12, 42)
+            self.terminal.paint()
+        compose.assert_not_called()
+        self.assertEqual(2, screen.refresh.call_count)
+
     def test_history_new_review_requires_reading_and_retains_origin_after_save(self):
         self.response(); self.app.recovery.save(self.app)
         reopened=project_workspace(self.store.load())
@@ -881,14 +1161,14 @@ class ProposalUITests(unittest.TestCase):
         self.assertEqual('partial',self.app.paper._personal_explanations[0]['explanation']['state'])
 
     def test_cancelled_late_reply_is_history_and_failed_reply_leaves_waiting(self):
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}
         self.terminal.key('enter'); self.read_end(); self.terminal.key('enter')
         self.terminal.key('escape'); worker,request,_=self.ui.pending[0]
         self.ui.pending=[(worker,request,-1)]; self.assertTrue(self.ui.poll())
         self.assertIn('history (cancelled)',self.app.message)
         self.assertIsNone(self.terminal.modal)
         self.app.offline_assistance_result=lambda request:b'{bad'
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}
         self.terminal.key('enter'); self.read_end(); self.terminal.key('enter')
         worker,request,_=self.ui.pending[0]; self.ui.pending=[(worker,request,-1)]
         self.ui.poll(); self.assertEqual('proposal-history-detail',self.terminal.modal)
@@ -949,7 +1229,7 @@ class ProposalUITests(unittest.TestCase):
 
     def test_noncurrent_reply_returns_to_a_fresh_history_list(self):
         self.app.offline_assistance_result=lambda request:b'{bad'
-        self.terminal.key('A'); self.ui.checked={'thesis','obs-a'}
+        self.ui.enter('ask'); self.ui.checked={'thesis','obs-a'}
         self.terminal.key('enter'); self.read_end(); self.terminal.key('enter')
         worker,request,_=self.ui.pending[0]; self.ui.pending=[(worker,request,-1)]
         self.ui.poll(); self.terminal.key('escape')

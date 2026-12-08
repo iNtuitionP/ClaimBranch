@@ -8,7 +8,7 @@ from .paper_storage_codec import encode as canonical_bytes, decode
 from .paper_work_store import PaperWork
 from .project_work import initialize_project, preview_association, ProjectWorkStore
 from .tui_model import TerminalWorkspace, clean
-from .tui_work_recovery import JudgmentRecovery, WritingInputError, checkpoint_input, restore, snapshot_value
+from .tui_work_recovery import JudgmentRecovery, restore, snapshot_value
 
 
 def prepare_project(preview, *, project_id, title, thesis, question):
@@ -149,24 +149,15 @@ class ProjectRecovery(JudgmentRecovery):
         self.store, self.project, self.resources = store, project, None
         self.previous_input = None
 
-    def save(self, app, active=None):
-        self._check_writable()
-        value, current = checkpoint_input(app, active)
-        if current == self.previous_input:
+    def _prepare_checkpoint(self, work):
+        return self.project.with_work(work)
+
+    def _write_checkpoint(self, project):
+        if project.payload == self.project.payload:
             self._store_call(self.store.verify_unchanged)
-            return
-        try:
-            project = self.project.with_work(PaperWork.create(app.paper.history, workspace=value))
-        except ContractError as error:
-            raise WritingInputError(str(error)) from error
-        if project.payload != self.project.payload:
+        else:
             self._store_call(lambda: self.store.save(project))
             self.project = project
-        else:
-            self._store_call(self.store.verify_unchanged)
-        self.previous_input = current
-        from .paper_proposal_work import mark_saved
-        mark_saved(app.paper, value)
 
 
 def add_project_commands(demos):

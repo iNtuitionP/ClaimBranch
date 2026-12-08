@@ -2,7 +2,7 @@
 kind: validation-case
 status: active
 owners: maintainers
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-23
 canonical_for: saturation workflow acceptance criteria
 ---
 
@@ -2063,6 +2063,105 @@ or binding test cannot close the foreground-presence, key-custody, IPC, or
 durability gate. Execution order and test ownership belong to the active plan.
 
 ### 13.1 Optional AI follow-up acceptance proposal
+
+Local graph Chat check. With AI off, cite a claim with ;A, write a Korean
+question, return with Esc, switch to the experiment lens and cite the selected
+run twice. The original judgment has two citations. Tab resumes at the original
+caret after resizing from 160×42 to 80×24. With an owned connection, Ctrl+S
+reviews the original judgment even when the graph cursor is on the run. The
+reviewed HTTP body and digest must match the single intercepted dispatch. A
+changed question, connection, branch basis or pending attempt refuses dispatch.
+Hold the response while composing the next question. Release it and inspect
+the original judgment’s replies with Ctrl+R. The new question and caret survive;
+the answer identifies the two reviewed records and revision. A failure on a
+different judgment leaves this input alone. Preview an exact passage as an
+unrun plan, reopen the saved project and inspect its AI origin with AI off.
+Back on the offline path, remove the run using the keyboard
+and inspect the quit warning. No provider request or scientific write occurs.
+
+
+Open the workspace terminal from actions under Herdr. The right terminal offers installed native
+CLIs. Submit a synthetic question with a claim selected, move to a run in
+the experiment lens and submit another. Check the hook's record, branch and
+revision on both turns. Pin the run with A, browse another claim and submit:
+the same conversation cites the pinned run. Release it with A and submit again:
+the reference follows the claim. A on a disconnected graph opens no terminal.
+Reopening the terminal action reuses the live pane. Switching clients
+requires no graph change. Withhold private or sensitive selection and confirm
+that the previous record is never substituted. Observe native hook trust
+separately from synthetic transports and account usage.
+
+Click **Add node** from Actions with AI off, write a Korean claim, and keep
+it before choosing a parent. Open the draft graph and find the card under
+**Unlinked** without a fabricated relationship. Connect it to the thesis,
+keep the form and find the same ID with its `part-of` link. Use **Add branch**
+and **Connect** from other selected cards and check the prefilled endpoint.
+
+On a saved paper project, remove a recorded evidence-to-claim link after
+reviewing the exact edge, reason and any dependent claim status. Keep the
+observation available and remove the relationship only from the selected
+branch. Read the disconnection history. Reopen the project and compare
+the earlier replay, current scientific export and private backup.
+
+Remove a recorded claim in an alternative and verify the main argument
+still includes it. In a personal project, reopen a removed card's
+original title, reason, notes and unfinished form. Compare manuscript
+connections before/after and verify the manuscript bytes. Use Connect
+to review and record a new link to the same observation. Check the
+original disconnection remains in history and evidence identity is unchanged.
+Choose the Markdown template in a draft field and replace its content
+with your own Korean text before saving.
+
+For the linked-terminal proposal intake, submit a synthetic question from
+claim A and move to claim B before the CLI proposes an unrun experiment.
+The graph review shows A and its proposed `tests` link. Retry the same delivery
+and inspect one pending proposal. Try to override the claim in the payload,
+send a different plan for the same turn, or submit after the next question.
+Those attempts are refused. After the CLI exits, dismiss the pending plan
+from the graph. Verify that receiving, previewing and dismissing leave paper
+history unchanged. A closed graph has no pending queue.
+
+On a personal project, edit the plan in the existing experiment form.
+The comparison must be refreshed after editing or changing the cited
+claim record. Inject a failure before writing the replacement checkpoint,
+then a failure after replacement. The first retains the earlier checkpoint
+and the proposal in the review. After the second, reopen and find one plan
+with its `tests` link, the original claim and native proposal, and the human
+edit. Retry using the same identity. Check the plan's source in the TUI and
+restore the same draft from a private backup into a fresh directory.
+
+Ask for a new claim with no parent. Before the response, browse to a different
+card. Edit the Korean statement on the left, save the draft, reopen the
+project and inspect its original citation and the revised wording. Connect
+the same draft to the thesis. Separately keep a typed interpretation of a
+recorded observation and inspect its `interprets` link. Unavailable endpoints
+must be refused before showing a keepable proposal. Compare saved science
+before and after the drafts and replay the private backup.
+
+Cite a recorded observation and ask the native CLI to connect it to a claim.
+Browse a different card before the reply, edit the proposed rationale and
+record the connection with a separate review reason. Open its source after
+restarting. Remove the link and then a cited reasoning card through separate
+reviewed proposals. Refuse a proposal to delete the observation or connect
+two cards unrelated to the citation. Verify that the observation and
+manuscript remain unchanged and a private backup retains the review history.
+
+On the alternative, cite a claim and propose a statement edit. Browse main,
+edit the title in the proposal, review the previous and proposed fields and
+record it. Revise an incident scientific edge's type and rationale in place.
+Verify both record identities, unchanged main/evidence, and original and
+reviewed versions after reopen. Try to change an observation's measurement
+through this route and confirm refusal. Start a manual card edit, leave the
+app before recording, reopen the original card and review the restored fields
+before giving fresh confirmation.
+
+For the macOS external Claude terminal, open the named action after citing two
+records. Launching carries no draft. Preview, read to End and copy. Compare the
+clipboard bytes to the inspected question and selected projection. Change the
+question or its branch before copying and check that nothing is copied. Launch
+twice from the same source pane with another pane focused. Each synthetic
+interactive process must start in its own right split in the displayed working
+directory. Signing in and sending are user actions in the official client.
 
 **Contextual discussion amendment (2026-10-12).** Under
 [ADR 0022](../../architecture/decisions/0022-contextual-advice-and-explicit-edits.md),
