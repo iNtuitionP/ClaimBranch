@@ -572,14 +572,19 @@ class PaperWorkStore:
 
     def verify_unchanged(self):
         """Check a cached checkpoint without decrypting or rewriting it."""
+        self._read_verified_checkpoint()
+
+    def _read_verified_checkpoint(self):
         try:
             self._check_directory()
             if self._uncertain:
                 self._require_reopen('save outcome uncertain; close and reopen work')
             if not self._loaded:
                 raise ContractError('load work before checking its checkpoint')
-            if self._fingerprint(self._read()) != self._last:
+            raw = self._read()
+            if self._fingerprint(raw) != self._last:
                 self._require_reopen('work changed outside this session; close and reopen before saving')
+            return raw
         except OSError:
             raise ContractError('work could not be checked; original files retained') from None
 

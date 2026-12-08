@@ -204,11 +204,15 @@ class PersonalProjectStore(ProjectAssociationStore, PaperWorkStore):
 
     def backup(self):
         """Only the verified saved workspace, never newer live editor buffers."""
-        from .personal_archive import personal_backup
-        project=self.load()
-        raw=personal_backup(project)
+        from .personal_archive import _frame_personal_backup
+        if not self._loaded:
+            self.load()
+        checkpoint = self._read_verified_checkpoint()
+        if checkpoint is None:
+            raise ContractError('Save the personal project before backing it up.')
+        backup = _frame_personal_backup(checkpoint)
         self.verify_unchanged()
-        return raw
+        return backup
 
     def save(self, work, *, preview=None, source_review=None):
         super().save(work,preview=preview,source_review=source_review)

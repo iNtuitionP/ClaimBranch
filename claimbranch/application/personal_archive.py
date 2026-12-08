@@ -55,7 +55,11 @@ def split_personal_backup(raw):
 
 def personal_backup(project):
     checked=ProjectWork(project.payload)
-    checkpoint=_PersonalCodec().seal(checked.payload)
+    return _frame_personal_backup(_PersonalCodec().seal(checked.payload))
+
+
+def _frame_personal_backup(checkpoint):
+    """Frame canonical personal bytes already checked by their producer."""
     return (NATIVE_BACKUP_MAGIC if checkpoint.startswith(NATIVE_PERSONAL_MAGIC) else ITERATION_BACKUP_MAGIC if checkpoint.startswith(ITERATION_PERSONAL_MAGIC) else HISTORY_BACKUP_MAGIC if checkpoint.startswith(HISTORY_PERSONAL_MAGIC) else HISTORICAL_BACKUP_MAGIC if checkpoint.startswith(HISTORICAL_PERSONAL_MAGIC) else SOURCE_BACKUP_MAGIC if checkpoint.startswith(SOURCE_PERSONAL_MAGIC) else CONDITIONAL_BACKUP_MAGIC if checkpoint.startswith(CONDITIONAL_PERSONAL_MAGIC) else SHARED_BACKUP_MAGIC if checkpoint.startswith(SHARED_PERSONAL_MAGIC) else LABEL_BACKUP_MAGIC if checkpoint.startswith(LABEL_PERSONAL_MAGIC) else RETAINED_BACKUP_MAGIC if checkpoint.startswith(RETAINED_PERSONAL_MAGIC) else ORIGINAL_BACKUP_MAGIC if checkpoint.startswith(ORIGINAL_PERSONAL_MAGIC) else EDIT_BACKUP_MAGIC if checkpoint.startswith(EDIT_PERSONAL_MAGIC) else METADATA_BACKUP_MAGIC if checkpoint.startswith(METADATA_PERSONAL_MAGIC) else CRITIQUE_BACKUP_MAGIC if checkpoint.startswith(CRITIQUE_PERSONAL_MAGIC) else PROTOCOL_BACKUP_MAGIC if checkpoint.startswith(PROTOCOL_PERSONAL_MAGIC) else MEASUREMENT_BACKUP_MAGIC if checkpoint.startswith(MEASUREMENT_PERSONAL_MAGIC) else CO_REPORT_BACKUP_MAGIC if checkpoint.startswith(CO_REPORT_PERSONAL_MAGIC) else WORDING_BACKUP_MAGIC if checkpoint.startswith(WORDING_PERSONAL_MAGIC) else ANCHOR_BACKUP_MAGIC if checkpoint.startswith(ANCHOR_PERSONAL_MAGIC) else IMPORT_BACKUP_MAGIC if checkpoint.startswith(IMPORT_PERSONAL_MAGIC) else PAPER_BACKUP_MAGIC if checkpoint.startswith(PAPER_PERSONAL_MAGIC) else BACKUP_MAGIC)+hashlib.sha256(checkpoint).digest()+checkpoint
 
 

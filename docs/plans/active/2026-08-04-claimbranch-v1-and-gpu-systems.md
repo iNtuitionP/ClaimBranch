@@ -661,6 +661,17 @@ these boundaries before the other operation shapes are added.
   passed three times, and three focused PTY checks passed.
   [Hosted macOS run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/47984050688/job/147200013919).
 
+  A subsequent Ubuntu run reached 60.15 seconds on the 60-second backup
+  test. Personal backup now builds the archive from the exact checkpoint
+  the store already validated. The store checks the current bytes and
+  exclusive lock before framing, then checks again before returning it.
+  The regression compares archive bytes and refuses an external change
+  during framing. Opus 5.5 reviewed version compatibility and the disk
+  checks. The packaged cold test on the development Mac measured 28.20
+  seconds for registration, 29.40 for open, 29.73 for backup and 31.35
+  for restore, with one project digest across all four operations.
+  [Hosted Ubuntu failure](https://github.com/iNtuitionP/ClaimBranch/actions/runs/47990817200/job/147222370488).
+
 **Built-in terminal, 2026-12-04.** The owner requested a single ClaimBranch
 screen that can run without a terminal multiplexer. The optional pyte
 emulator renders a local native CLI PTY beside the graph. The workspace
