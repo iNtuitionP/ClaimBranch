@@ -644,6 +644,15 @@ these boundaries before the other operation shapes are added.
   open in 28.65 seconds, backup in 32.00 seconds and restore in 30.69 seconds
   against the existing 60-second limit per operation.
 
+  The PR's first Ubuntu run reached the 55-minute workflow limit with a
+  large-paper failure marker whose detail never printed. On retry, the
+  alpha suite, security regression and independent source artifact checks
+  returned successful results. The four cold operations finished in
+  50.87, 51.43, 57.20 and 53.91 seconds respectively. GitHub canceled the
+  job after the artifact JSON printed. The portable workflow now allows
+  65 minutes for the complete job, with the same commands and per-operation
+  limits. [Hosted run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/47968980675/attempts/2).
+
 **Built-in terminal, 2026-12-04.** The owner requested a single ClaimBranch
 screen that can run without a terminal multiplexer. The optional pyte
 emulator renders a local native CLI PTY beside the graph. The workspace
