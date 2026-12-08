@@ -4,9 +4,10 @@ Review authority and manuscript review answers remain explicitly excluded.
 This is synthetic unaccepted work, never a project backup or accepted writer.
 """
 from contextlib import ExitStack
+from copy import deepcopy
 import sys
 
-from claimbranch.core.canonical import ContractError, canonical_bytes, decode
+from claimbranch.core.canonical import ContractError
 from .paper_work_store import PaperWork, WorkReopenRequired
 from .paper_workspace_snapshot import paper_snapshot, restore_paper, validate_workspace
 
@@ -17,6 +18,8 @@ def enabled(app):
 
 def excluded_work(app):
     result = ['unfinished research editor text'] if getattr(app, 'uncheckpointed_editor', False) else []
+    chat = getattr(app, 'graph_chat', None)
+    if chat and chat.has_drafts(): result.append('local Chat questions and citations')
     if getattr(app, 'unsent_discussion_question', False): result.append('unsent AI discussion question (session only)')
     if app.branches.volatile_work(): result.append('branch/merge work')
     if any(mode == 'answer' for _, mode in app.manuscript.buffers):
@@ -31,7 +34,7 @@ def excluded_work(app):
 
 from .paper_storage_codec import encode as canonical_bytes, decode
 
-def snapshot_value(app, active=None, *, proposals=True):
+def _collect_snapshot(app, active=None, *, proposals=True):
     unfinished = dict(app.unfinished)
     if active and active[0] not in ('note', 'edit', 'candidate', 'intake', 'understanding', 'review', 'manuscript'):
         raise ContractError('This editor is outside the writing checkpoint.')
@@ -54,16 +57,29 @@ def snapshot_value(app, active=None, *, proposals=True):
     from .paper_wording_snapshot import wording_snapshot
     value['manuscript'] = wording_snapshot(app, active)
     if proposals:
-        from .paper_proposal_work import proposal_snapshot, proposal_workspace_schema
+        from .paper_proposal_work import NATIVE_WORKSPACE, proposal_snapshot, proposal_workspace_schema
         retained = proposal_snapshot(app.paper)
-        if any(retained.values()):
+        if getattr(app, 'card_edits', None):
+            value['card_edits'] = [draft for _, draft in sorted(app.card_edits.items())]
+            value['schema'] = NATIVE_WORKSPACE
+            value['proposals'] = retained
+        elif any(retained.values()):
             value['schema'] = proposal_workspace_schema(retained)
             value['proposals'] = retained
-            from .paper_proposal_work import fit_new_payloads
-            value = fit_new_payloads(app, value)
-    if app.paper.history.schema_version in (4, 5, 14, 18):
+    return value
+
+
+def _fit_snapshot(app, value):
+    if 'proposals' in value:
+        from .paper_proposal_work import fit_new_payloads
+        value = fit_new_payloads(app, value)
+    if value['schema'] != 'claimbranch.paper-workspace/v18' and app.paper.history.schema_version in (4, 5, 14, 18):
         value['schema'] = 'claimbranch.paper-workspace/v17' if app.paper.history.schema_version in (14,18) else 'claimbranch.paper-workspace/v15' if app.paper.history.has_manuscript_anchors else 'claimbranch.paper-workspace/v14' if app.paper.history.schema_version in (5, 14, 18) else 'claimbranch.paper-workspace/v13'
     return value
+
+
+def snapshot_value(app, active=None, *, proposals=True):
+    return _fit_snapshot(app, _collect_snapshot(app, active, proposals=proposals))
 
 
 def snapshot(app, active=None):
@@ -74,13 +90,14 @@ class WritingInputError(ContractError):
     """Writing validation failed before calling the checkpoint store."""
 
 
-def checkpoint_input(app, active=None):
-    try:
-        value = snapshot_value(app, active)
-        current = (app.paper.history.seed, app.paper.history.commands, canonical_bytes(value))
-        return value, current
-    except ContractError as error:
-        raise WritingInputError(str(error)) from error
+def _same_snapshot(left, right):
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(_same_snapshot(value, right[key]) for key, value in left.items())
+    if isinstance(left, (list, tuple)):
+        return len(left) == len(right) and all(_same_snapshot(a, b) for a, b in zip(left, right))
+    return left == right
 
 
 def save_failure_message(error):
@@ -99,7 +116,8 @@ def save_failure_message(error):
 
 def restore(app, work):
     from .tui_review import FROZEN_CRITIQUE, REVIEW_LIMIT
-    if app.review.sessions or app.notes or app.drafts or app.unfinished or app.review.volatile_work():
+    if (app.review.sessions or app.notes or app.drafts or app.unfinished
+            or getattr(app, 'card_edits', None) or app.review.volatile_work()):
         raise ContractError('Restore into a fresh terminal workspace; current writing is retained.')
     value = decode(work.payload)
     if ('workspace' not in value or not app.series or app.paper.history.seed != work.history.seed
@@ -117,8 +135,9 @@ def restore(app, work):
     from .paper_intake import PaperResultIntake
     candidate_inputs, intake = restore_authoring(paper, value['authoring']) if 'authoring' in value else ({}, PaperResultIntake(paper))
     if 'proposals' in value:
-        from .paper_proposal_work import restore_proposals
-        restore_proposals(paper, value['proposals'], unfinished=candidate_inputs)
+        from .paper_proposal_work import NATIVE_WORKSPACE, restore_proposals
+        restore_proposals(paper, value['proposals'], unfinished=candidate_inputs,
+                          native=value['schema'] == NATIVE_WORKSPACE)
     from .paper_explanation_snapshot import restore_explanations
     from .tui_understanding import TerminalUnderstanding
     understanding = TerminalUnderstanding(app)
@@ -147,6 +166,7 @@ def restore(app, work):
                                 'Manual text restored. Review session limit reached; writing is retained.'
                                 for key in buffers}
     app.notes, app.drafts, app.unfinished = notes, drafts, unfinished
+    app.card_edits = {(row['episode_id'], row['id']): row for row in value.get('card_edits', ())}
     app.open_context_key(value['selection'])
     app.message = 'Writing restored. U resumes review input; W explains; actions resume manuscript drafts. Prepare reviews again.'
 
@@ -162,8 +182,11 @@ class JudgmentRecovery:
         if work is not None:
             restore(app, work)
             self.previous = work.payload
-            self.previous_input = (app.paper.history.seed, app.paper.history.commands,
-                                   canonical_bytes(snapshot_value(app)))
+            value = _collect_snapshot(app)
+            fitted = _fit_snapshot(app, deepcopy(value))
+            canonical_bytes(fitted)
+            if _same_snapshot(value.get('proposals'), fitted.get('proposals')):
+                self.previous_input = (self._checkpoint_basis(app), deepcopy(value))
 
     @classmethod
     def open(cls, directory, app, *, create=False):
@@ -196,22 +219,46 @@ class JudgmentRecovery:
 
     def save(self, app, active=None):
         self._check_writable()
-        value, current_input = checkpoint_input(app, active)
-        if current_input == self.previous_input:
-            self._store_call(self.store.verify_unchanged)
-            return
+        previous, self.previous_input = self.previous_input, None
+        history = app.paper.history
+        basis = self._checkpoint_basis(app)
         try:
-            work = PaperWork.create(app.paper.history, workspace=value)
+            value = _collect_snapshot(app, active)
         except ContractError as error:
             raise WritingInputError(str(error)) from error
-        if work.payload != self.previous:
-            self._store_call(lambda: self.store.save(work))
-            self.previous = work.payload
-        else:
+        if previous is not None and basis == previous[0] and _same_snapshot(value, previous[1]):
             self._store_call(self.store.verify_unchanged)
-        self.previous_input = current_input
+            self.previous_input = previous
+            return
+        try:
+            captured = deepcopy(value)
+            value = _fit_snapshot(app, value)
+            canonical_bytes(value)
+            work = PaperWork.create(history, workspace=value)
+            checkpoint = self._prepare_checkpoint(work)
+        except ContractError as error:
+            raise WritingInputError(str(error)) from error
+        self._write_checkpoint(checkpoint)
         from .paper_proposal_work import mark_saved
         mark_saved(app.paper, value)
+        if (basis[-1] == app.paper._saved_proposal_payloads
+                and _same_snapshot(captured.get('proposals'), value.get('proposals'))):
+            self.previous_input = (self._checkpoint_basis(app), captured)
+
+    def _checkpoint_basis(self, app):
+        history = app.paper.history
+        association = getattr(getattr(self, 'project', None), 'payload', None)
+        return history.seed, history.commands, association, frozenset(app.paper._saved_proposal_payloads)
+
+    def _prepare_checkpoint(self, work):
+        return work
+
+    def _write_checkpoint(self, work):
+        if work.payload == self.previous:
+            self._store_call(self.store.verify_unchanged)
+        else:
+            self._store_call(lambda: self.store.save(work))
+            self.previous = work.payload
 
     def _check_writable(self):
         if getattr(self, '_reopen_error', None) is not None:
@@ -222,10 +269,12 @@ class JudgmentRecovery:
         try:
             return action()
         except WorkReopenRequired as error:
+            self.previous_input = None
             self._reopen_error = error
             raise
 
     def close(self):
+        self.previous_input = None
         if self.resources is not None:
             self.resources.close()
             self.resources = None

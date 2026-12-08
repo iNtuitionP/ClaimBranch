@@ -14,6 +14,13 @@ from .paper_service import PaperService
 DRAFT_LIMIT = 16
 
 
+def source_ids(view, *, allow_retired=False):
+    active = {node['id'] for node in view['nodes']}
+    if allow_retired:
+        active.update(row['records'][0]['id'] for row in view.get('argument_retirements', ()))
+    return active
+
+
 def _work_owner(owner):
     if (not isinstance(owner, (tuple, list)) or len(owner) != 3
             or any(not isinstance(value, str) or not value for value in owner)):
@@ -50,10 +57,10 @@ class PaperWorkspace:
     def service(self):
         return self._service
 
-    def draft(self, episode_id, ref, node_id):
+    def draft(self, episode_id, ref, node_id, *, allow_retired=False):
         with self._lock:
             view = self._service.query(ref, episode_id=episode_id)
-            if not any(node["id"] == node_id for node in view["nodes"]):
+            if node_id not in source_ids(view, allow_retired=allow_retired):
                 raise ContractError("draft context requires an existing paper node")
             key = (view["episode_id"], ref, node_id)
             if key not in self._drafts:
@@ -78,7 +85,8 @@ class PaperWorkspace:
     def volatile_links(self):
         return any(len(nodes) > 1 for nodes in self._work_links.values())
 
-    def link_work(self, owner, node_ids, *, activate_ids=None, expected_history=None, expected_revision=None):
+    def link_work(self, owner, node_ids, *, activate_ids=None, expected_history=None, expected_revision=None,
+                  allow_retired=False):
         """Link references, never copy text or infer a scientific relationship."""
         with self._lock:
             owner = _work_owner(owner)
@@ -98,13 +106,13 @@ class PaperWorkspace:
             if not active <= nodes:
                 raise ContractError('Activate only a node linked to this judgment.')
             view = self.service.query(owner[1], episode_id=owner[0])
-            if not nodes <= {node['id'] for node in view['nodes']}:
+            if not nodes <= source_ids(view, allow_retired=allow_retired):
                 raise ContractError('Links require existing source nodes in the same episode and branch.')
             old = set(self.work_nodes(owner))
             if old != nodes:
                 # A new linked work requires a bounded session, while selecting
                 # already-linked or separate manual work allocates nothing.
-                session = self.draft(*owner)
+                session = self.draft(*owner, allow_retired=allow_retired)
                 session.invalidate_change_reviews()
                 self._work_links[owner] = frozenset(nodes)
             choices = {key: value for key, value in self._work_choices.items()
@@ -114,13 +122,13 @@ class PaperWorkspace:
                 self.work_revision += 1
             self._work_choices = choices
 
-    def activate_work(self, owner, node_id):
+    def activate_work(self, owner, node_id, *, allow_retired=False):
         with self._lock:
             owner = _work_owner(owner)
             if node_id not in self.work_nodes(owner):
                 raise ContractError('Link this node explicitly before using the judgment here.')
             view = self.service.query(owner[1], episode_id=owner[0])
-            if owner[2] not in {node['id'] for node in view['nodes']}:
+            if owner[2] not in source_ids(view, allow_retired=allow_retired):
                 raise ContractError('Choose an existing source-node judgment.')
             # Returning to manual work must not allocate a scarce review session.
             key = (*owner[:2], node_id)
@@ -137,7 +145,7 @@ class PaperWorkspace:
             # Validate every context before changing any owned source/draft.
             for episode_id, ref, node_id in self._drafts:
                 view = service.query(ref, episode_id=episode_id)
-                if not set(self.work_nodes((episode_id, ref, node_id))) <= {node['id'] for node in view['nodes']}:
+                if not set(self.work_nodes((episode_id, ref, node_id))) <= source_ids(view, allow_retired=True):
                     raise ContractError("history refresh lost a draft's paper context")
             for session in self._drafts.values():
                 session.update_source(service)

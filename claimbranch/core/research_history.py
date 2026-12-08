@@ -90,6 +90,9 @@ def _branch_judgments(branch, state):
 
 
 def _branch_ai(branch, state):
+    from .graph_edits import NATIVE_CHANGE_TRAILS
+    if any(row.get('native_source') for name in NATIVE_CHANGE_TRAILS for row in branch.get(name, ())):
+        return True
     if any(record['origin'] in ('ai', 'mixed') for record in state.get('metadata_origins', {}).values()):
         return True
     return any(_judgment(value, _context(state, value["episode_id"])).ai_influenced
@@ -282,6 +285,7 @@ def _changes(branch, state):
 def _record_ids(state):
     ids = {state["seed"]["claim_id"], state["seed"]["anchor_id"]}
     ids.update(state.get("experiments", {}))
+    ids.update(state.get('removed_argument_ids', ()))
     ids.update(state.get("manuscript_anchors", {}))
     ids.update(state.get("companion_dependencies", {}))
     ids.update(state.get("co_reports", {}))
@@ -583,6 +587,22 @@ def _apply(state, cmd):
         if state['seed']['schema_version'] not in (14,18) or state.get('audit_encoding'):
             raise ContractError('Shared audit opt-in requires an unconverted original-ledger history')
         state['audit_encoding']=payload['encoding']
+    elif kind == 'connect-argument':
+        from .graph_edits import connect_argument
+        connect_argument(state, cmd)
+        state['argument_topology_edited'] = True
+    elif kind == 'apply-native-argument-change':
+        from .graph_edits import apply_native_topology
+        apply_native_topology(state, cmd)
+        state['argument_topology_edited'] = True
+        if payload['reviewed']['action'] in ('edit_node', 'edit_edge'):
+            state['argument_revision_edited'] = True
+    elif kind == 'disconnect-argument':
+        from .graph_edits import disconnect_argument
+        disconnect_argument(state, cmd)
+    elif kind == 'retire-argument-node':
+        from .graph_edits import retire_argument_node
+        retire_argument_node(state, cmd)
     elif kind == 'revise-graph':
         from .graph_edits import apply_edits
         apply_edits(state,cmd)
@@ -715,6 +735,8 @@ def _apply(state, cmd):
         validate_explanation(judgment, payload["disposition"], tuple(payload["answers"]),
                              inherited_ai=series and (_branch_ai(source, state) or _branch_uncertain(source)))
         target = state["branches"]["main"]
+        from .graph_edits import inherit_native_revisions
+        inherit_native_revisions(source, target, preview.selection.closure)
         target["changes"].update({key: deepcopy(source["changes"][key]) for key in preview.selection.closure})
         if imported_operation:
             target.setdefault('source_lineages', {}).update({key:deepcopy(source.get('source_lineages', {}).get(key, [])) for key in preview.selection.closure})
@@ -754,7 +776,7 @@ def _reduce_uncached(seed, commands):
     for position,raw in enumerate(commands):
         value = _read(raw, seed["schema_version"])
         command_version = value.get("schema_version")
-        if command_version != seed["schema_version"] and not (command_version in (6,7,8,9,10,11,12,13,15,16,17,19,20) and seed["schema_version"] in (4, 5, 14, 18)):
+        if command_version != seed["schema_version"] and not (command_version in (6,7,8,9,10,11,12,13,15,16,17,19,20,21) and seed["schema_version"] in (4, 5, 14, 18)):
             raise ContractError("command version does not belong to this history")
         cmd = _norm(value, command_schema(command_version), seed["schema_version"])
         if _bytes(cmd, seed["schema_version"]) != raw:
@@ -855,8 +877,19 @@ def _view(state, ref, episode_id=None, *, _same_globals=None):
                       unresolved_source_pointers=deepcopy(state["seed"]["initial_argument"]["unresolved_source_pointers"]))
     for name in ('wording_policies','companion_dependencies','anchor_contexts','co_reports','condition_vocabulary','protocols','experiment_associations','gate_amendments','gate_results','outcome_assessments','wording_acknowledgements','observation_replacements','critiques','critique_links','metadata_origins'):
         if state.get(name): result[name]=deepcopy(state[name])
-    if state.get('graph_revisions'):
-        result.update(graph_revisions=deepcopy(state['graph_revisions']),titles=deepcopy(branch.get('titles',{})),graph_review_required=branch.get('graph_review_required',False))
+    if branch.get('argument_disconnections'):
+        result['argument_disconnections'] = deepcopy(branch['argument_disconnections'])
+    if branch.get('argument_retirements'):
+        result['argument_retirements'] = deepcopy(branch['argument_retirements'])
+    if branch.get('argument_connections'):
+        result['argument_connections'] = deepcopy(branch['argument_connections'])
+    revisions = [*state.get('graph_revisions', ()), *branch.get('argument_revisions', ())]
+    if branch.get('argument_revisions'):
+        result['argument_revisions'] = deepcopy(branch['argument_revisions'])
+    if revisions:
+        result.update(graph_revisions=deepcopy(revisions), titles=deepcopy(branch.get('titles',{})))
+    if any(field in result for field in ('graph_revisions', 'argument_disconnections', 'argument_retirements', 'argument_connections')):
+        result['graph_review_required'] = branch.get('graph_review_required', False)
     if state.get('protocols'):
         from .protocols import plan_digest
         current_main=state['branches']['main']['changes']
@@ -867,6 +900,21 @@ def _view(state, ref, episode_id=None, *, _same_globals=None):
             result['protocol_experiment_digests']={p['experiment_id']:experiment_digest(state['experiments'][p['experiment_id']]) for p in completed}
     if state.get('manuscript_anchors'):
         result['manuscript_anchors'] = deepcopy(state['manuscript_anchors'])
+    if branch.get('argument_retirements'):
+        retired = {row['records'][0]['id'] for row in branch['argument_retirements']} - set(branch['changes'])
+        for anchor in result.get('manuscript_anchors', {}).values():
+            anchor['expresses'] = [key for key in anchor['expresses'] if key not in retired]
+        for context in result.get('anchor_contexts', {}).values():
+            for paragraph in context['paragraphs']:
+                paragraph['expresses'] = [key for key in paragraph['expresses'] if key not in retired]
+        if 'wording_policies' in result:
+            result['wording_policies'] = {key: row for key, row in result['wording_policies'].items() if key not in retired}
+        if 'companion_dependencies' in result:
+            result['companion_dependencies'] = {key: row for key, row in result['companion_dependencies'].items()
+                                                if not retired.intersection((row['target_id'], row['companion_id']))}
+        for name, field in (('critique_links', 'target_id'), ('wording_acknowledgements', 'claim_id')):
+            if name in result:
+                result[name] = {key: row for key, row in result[name].items() if row.get(field) not in retired}
     return result
 
 
@@ -986,8 +1034,16 @@ class ResearchHistory:
         return cls(seed, commands)
 
     @property
+    def has_argument_topology_edits(self):
+        if self.schema_version not in (4, 5, 14, 18):
+            return False
+        state = _reduce(self.seed, self.commands)
+        return bool(state.get('removed_argument_ids') or state.get('argument_topology_edited'))
+
+    @property
     def has_graph_edits(self):
-        return any(_read(raw,self.schema_version).get('schema_version')==13 for raw in self.commands)
+        return bool(_reduce(self.seed, self.commands).get('argument_revision_edited')) or any(
+            _read(raw, self.schema_version).get('schema_version') == 13 for raw in self.commands)
 
     @property
     def has_metadata_origins(self):
@@ -1030,7 +1086,7 @@ class ResearchHistory:
             changes=command["payload"].get("changes")
             if type(changes) is list and len(changes)>LIFECYCLE_LIMITS["changes"]:
                 raise ContractError("capacity changes: %s / %s" % (len(changes),LIFECYCLE_LIMITS["changes"]))
-        cmd = _norm(command, command_schema(command["schema_version"] if command.get("schema_version") in (6,7,8,9,10,11,12,13,15,16,17,19,20) and self.schema_version in (4, 5, 14, 18) else self.schema_version), self.schema_version)
+        cmd = _norm(command, command_schema(command["schema_version"] if command.get("schema_version") in (6,7,8,9,10,11,12,13,15,16,17,19,20,21) and self.schema_version in (4, 5, 14, 18) else self.schema_version), self.schema_version)
         raw = _bytes(cmd, self.schema_version)
         for previous in self.commands:
             if _read(previous, self.schema_version)["id"] == cmd["id"]:
@@ -1086,6 +1142,8 @@ class ResearchHistory:
                        "after": deepcopy(item), "disposition": "selected" if key in selected_ids else
                        "required" if key in required else "omitted"}
                       for key, item in sorted(source["changes"].items()) if target["changes"].get(key) != item]
+        from .graph_edits import inherit_native_revisions
+        inherit_native_revisions(source, target, preview.selection.closure)
         target["changes"].update({key: deepcopy(source["changes"][key]) for key in preview.selection.closure})
         if self.schema_version in (5, 14, 18):
             target.setdefault('source_lineages', {}).update({key:deepcopy(source.get('source_lineages', {}).get(key, [])) for key in preview.selection.closure})

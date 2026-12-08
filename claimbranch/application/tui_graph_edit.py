@@ -1,8 +1,9 @@
 """Direct selected-record editing with closed choices and detached comparison."""
 from copy import deepcopy
 from claimbranch.core.canonical import ContractError
+from claimbranch.core.graph_edits import NATIVE_REVISION_ACTIONS
 from claimbranch.core.graph_vocabulary import SCIENTIFIC_EDGE_TYPES,NODE_KINDS
-from .graph_edits import editable_record,prepare_edits,recheck_edits
+from .graph_edits import card_draft_record, editable_record, prepare_edits, recheck_edits
 from .tui_project_source import exact_path_buffer
 from .tui_model import wrap
 from .tui_sections import field_label, PROSE_FIELDS
@@ -21,6 +22,7 @@ class GraphEditUI:
     def __init__(self,terminal):
         self.terminal=terminal;self.sessions={};self.notice='';self.scroll=0;self.field=0;self.candidate=None
         self.inline=False
+        self.source_commands = None
 
     def open(self,record_id=None,*,proposal=None,proposal_source=None,body_first=False,inline=False):
         from .personal_project import PersonalProjectRecovery
@@ -30,19 +32,32 @@ class GraphEditUI:
         if app.ref!='main' or app.view['episode']['status']!='active':raise ContractError('Choose active main before recording a revision')
         app.recovery.save(app)
         target_key=(app.episode_id,record_id or app.selected_id)
-        if proposal is not None and target_key in self.sessions and self._session_has_edits(self.sessions[target_key]):
+        retained = getattr(app, 'card_edits', {}).get(target_key)
+        if proposal is not None and (retained or (target_key in self.sessions and self._session_has_edits(self.sessions[target_key]))):
             raise ContractError('This card has unrecorded edits. Press n to resume, record or undo them before reopening an AI suggestion. Your input is retained.')
         if proposal is not None:
             self.record=deepcopy(proposal);self.proposed=deepcopy(proposal);self.proposal_source=deepcopy(proposal_source);self.origin='ai';self._fields()
         elif target_key in self.sessions:
-            self.record,self.fields,self.origin,self.relinks,self.base_history,self.proposed,self.proposal_source=self.sessions[target_key]
+            (self.record, self.fields, self.origin, self.relinks, self.base_history, self.proposed,
+             self.proposal_source, self.source_commands) = self.sessions[target_key]
+        elif retained:
+            self.record = card_draft_record(app.paper.history, retained)
+            self.origin, self.proposed, self.proposal_source = 'human', None, None
+            self._fields()
+            values = {item['name']: item['text'] for item in retained['fields']}
+            for name, buffer in self.fields:
+                buffer.text = values[name]
+                buffer.cursor = len(buffer.text)
         else:
             self.record=editable_record(app.recovery.project,target_key[1]);self.origin='human';self.proposed=None;self.proposal_source=None;self._fields()
         self.key=target_key
         if self.key not in self.sessions or proposal is not None:
-            self.relinks=[];self.base_history=app.history_digest
+            self.source_commands = retained['source_commands'] if retained else len(app.paper.history.commands)
+            self.relinks=[];self.base_history=retained['history_digest'] if retained else app.history_digest
         self.field=next((i for i,(name,_) in enumerate(self.fields) if name in ('statement','question','objective','rationale')),0) if body_first else 0
         self.candidate=None;self.notice='Tab: section / Enter: edit body or choose / Ctrl+P: Markdown preview / Ctrl+S: compare / Esc: retain input'
+        if self.base_history != app.history_digest:
+            self.notice = 'The graph changed since these edits began. Ctrl+F updates unchanged fields; review your edits again.'
         self.terminal.modal='graph-edit-fields'
         self.inline=inline
         self.card_notice=''
@@ -90,16 +105,33 @@ class GraphEditUI:
         self.fields.extend((k,Buffer(v)) for k,v in body)
         self.fields.append(('reason',Buffer('')))
 
-    def retain(self):self.sessions[self.key]=(deepcopy(self.record),self.fields,self.origin,deepcopy(self.relinks),self.base_history,deepcopy(self.proposed),deepcopy(self.proposal_source))
+    def retain(self):
+        session = (deepcopy(self.record), self.fields, self.origin, deepcopy(self.relinks), self.base_history,
+                   deepcopy(self.proposed), deepcopy(self.proposal_source), self.source_commands)
+        self.sessions[self.key] = session
+        if self.source_commands is None or self.origin != 'human' or self.record['replaces'] or self.relinks:
+            return
+        app = self.terminal.app
+        if not hasattr(app, 'card_edits'):
+            app.card_edits = {}
+        if not self._session_has_edits(session):
+            app.card_edits.pop(self.key, None)
+            return
+        episode, key = self.key
+        app.card_edits[self.key] = dict(episode_id=episode, id=key, history_digest=self.base_history,
+            source_commands=self.source_commands, fields=[{'name': name, 'text': buf.text} for name, buf in self.fields])
 
     @staticmethod
     def _session_has_edits(session):
-        record,fields,origin,relinks,base,proposed,source=session
+        record, fields, _, relinks, *_ = session
         baseline=dict(flatten(record['body']),title=record['title'],reason='')
         return bool(record.get('replaces') or relinks or any(buf.text!=baseline[name] for name,buf in fields))
 
-    def has_unrecorded(self):
-        return any(self._session_has_edits(session) for session in self.sessions.values())
+    def has_unrecorded(self, *, volatile_only=False):
+        saved = getattr(self.terminal.app, 'card_edits', {})
+        return any(self._session_has_edits(session) and
+                   (not volatile_only or key not in saved or session[0]['replaces'] or session[2] != 'human' or session[3])
+                   for key, session in self.sessions.items())
 
     def choices(self):
         name=self.fields[self.field][0];app=self.terminal.app
@@ -204,15 +236,28 @@ class GraphEditUI:
                 if self.options:term.modal='graph-edit-relinks'
                 else:self.notice='No incident scientific edges; original structural links remain on the original identity'
             elif event=='ctrl-f':
-                self.base_history=app.history_digest;self.notice='Current history selected explicitly; Ctrl+S compares your retained fields against it.'
+                if self.origin == 'human' and not self.record['replaces']:
+                    from .tui import Buffer
+                    current = editable_record(app.recovery.project, self.key[1])
+                    original = dict(flatten(self.record['body']), title=self.record['title'], reason='')
+                    latest = dict(flatten(current['body']), title=current['title'], reason='')
+                    if original.keys() != latest.keys():
+                        raise ContractError('The editable fields changed. The original writing stays in this form.')
+                    self.fields = [(name, Buffer(latest[name]) if buffer.text == original[name] else buffer)
+                                   for name, buffer in self.fields]
+                    self.record = current
+                self.base_history=app.history_digest
+                self.source_commands = len(app.paper.history.commands)
+                self.notice='Current history selected explicitly; Ctrl+S compares your retained fields against it.'
             elif event=='ctrl-s':
                 if app.history_digest!=self.base_history:raise ContractError('Graph changed. Input retained; '+('Ctrl+O then ' if self.inline else '')+'Ctrl+F selects current history for a fresh comparison.')
+                self.retain()
                 app.recovery.save(app);record,reason=self.value()
                 if self.inline and not reason.strip():
                     self.field=next(i for i,(name,_) in enumerate(self.fields) if name=='reason')
                     self.card.follow=True;term.modal='graph-edit-text'
                     self.card_notice='Add a reason for this revision, then review changes.';return
-                self.candidate,self.review=prepare_edits(app.recovery.project,[record]+self.relinks,reason,'mixed' if self.proposed is not None and (record!=self.proposed or self.relinks) else self.origin,self.proposal_source)
+                self.candidate,self.review=prepare_edits(app.recovery.project,[record]+self.relinks,reason,'mixed' if self.proposed is not None and (record!=self.proposed or self.relinks) else self.origin,self.proposal_source,clear_card_draft=self.key)
                 self.originals={edit['id']:editable_record(app.recovery.project,edit['replaces'] or edit['id']) for edit in [record]+self.relinks}
                 self.audit=False;self.review_rows=None;self.notice='';self.card_notice=''
                 self.scroll=0;self.seen_end=False;term.modal='graph-edit-preview'
@@ -294,6 +339,7 @@ class GraphEditUI:
                 project_workspace(self.candidate)
                 app.recovery.store.save(self.candidate);app.recovery.project=self.candidate
                 key=self.record['id'];_install(app,self.candidate.work.history,app.episode_id,'main',key)
+                getattr(app, 'card_edits', {}).pop(self.key, None)
                 self.sessions.pop(self.key,None);self.candidate=None;term.modal=None
                 if self.inline:self.leave_card(recorded_id=key)
                 app.message='Graph revision recorded. Originals and origins retained; dependencies need fresh review.'
@@ -398,3 +444,323 @@ class GraphEditUI:
 def graph_edit_ui(terminal):
     if not hasattr(terminal,'_graph_edit_ui'):terminal._graph_edit_ui=GraphEditUI(terminal)
     return terminal._graph_edit_ui
+
+
+class DisconnectUI:
+    def __init__(self, terminal):
+        self.terminal = terminal
+        self.native_change = None
+        self.phase = 'choose'
+        self.index = self.offset = 0
+        self.notice = ''
+
+    @property
+    def revising(self):
+        return bool(self.native_change and self.native_change[1]['action'] in NATIVE_REVISION_ACTIONS)
+
+    def open(self, *, history=False, retire=False):
+        from .tui import Buffer
+        from .tui_retention import personal
+        app = self.terminal.app
+        self.phase = 'history' if history else 'reason' if retire else 'choose'
+        self.native_change = None
+        self.index, self.offset, self.notice, self.retire, self.attach = 0, 0, '', retire, False
+        self.selected = app.selected_id
+        self.owner = (app.episode_id, app.ref)
+        if history:
+            self.removals = app.view.get('argument_retirements' if retire else 'argument_disconnections', [])
+        else:
+            if not personal(app) or app.view['episode']['status'] != 'active' or app.paper.history.schema_version not in (4, 5, 14, 18):
+                raise ContractError('Choose an active branch in a saved paper profile.')
+            if retire:
+                node = app.nodes[self.selected]
+                if node['kind'] not in ('claim', 'interpretation', 'experiment-plan') or self.selected == app.view['thesis_id']:
+                    raise ContractError('Choose a claim, interpretation or unrun plan. Use Remove connection to detach shared evidence.')
+            else:
+                self.edges = [edge for edge in app.view['relations'] if edge['scientific']
+                              and self.selected in (edge['source_id'], edge['target_id'])]
+                if not self.edges:
+                    raise ContractError('This card has no independently recorded scientific connections.')
+            self.reason = Buffer('')
+        self.terminal.modal = 'disconnect-argument'
+
+    def open_connection(self, record, work_owner):
+        from .graph_edits import prepare_connection
+        terminal, app = self.terminal, self.terminal.app
+        app.recovery.save(app)
+        self.candidate, self.review = prepare_connection(app.recovery.project, episode=app.episode_id,
+            ref=app.ref, record=record, owner=work_owner)
+        self.owner, self.selected = (app.episode_id, app.ref), app.selected_id
+        self.consume = (work_owner, record['id'])
+        self.phase, self.offset, self.seen_end, self.notice = 'preview', 0, False, ''
+        self.retire, self.attach = False, True
+        self.native_change = None
+        terminal.modal = 'disconnect-argument'
+
+    def open_native(self, proposal, record):
+        from .tui import Buffer
+        from .tui_retention import personal
+        terminal, app = self.terminal, self.terminal.app
+        if not personal(app) or app.paper.history.schema_version not in (4, 5, 14, 18):
+            raise ContractError('Open a saved paper profile to review a recorded change.')
+        self.native_change = (proposal, deepcopy(record), terminal.native_plan_basis)
+        self.owner, self.selected = (app.episode_id, app.ref), app.selected_id
+        self.attach = record['action'] == 'create_edge'
+        self.retire = record['action'] == 'delete_node'
+        self.phase, self.offset, self.notice = 'reason', 0, ''
+        self.reason = Buffer('')
+        terminal.modal = 'disconnect-argument'
+
+    def key(self, event):
+        from .graph_edits import prepare_disconnect, prepare_retirement
+        from .tui import Buffer
+        terminal = self.terminal
+        app = terminal.app
+        height, width = terminal.screen.getmaxyx()
+        if event == 'escape':
+            if self.phase == 'confirm':
+                self.phase = 'preview'
+            elif self.phase == 'preview':
+                if self.native_change:
+                    self.phase = 'reason'
+                elif self.attach:
+                    terminal.modal = 'candidate-form'
+                else:
+                    self.phase = 'reason'
+            else:
+                terminal.modal = 'llm-review' if self.native_change else None
+            return
+        if width < 48 or height < 18:
+            return
+        try:
+            if self.phase == 'choose':
+                if event in ('up', 'down'):
+                    self.index = max(0, min(len(self.edges) - 1, self.index + (1 if event == 'down' else -1)))
+                elif event == 'enter':
+                    self.phase = 'reason'
+            elif self.phase == 'reason':
+                if event == 'keep':
+                    if not self.reason.text.strip():
+                        raise ContractError('Write your reason before comparing the change.')
+                    app.recovery.save(app)
+                    basis = dict(episode=self.owner[0], ref=self.owner[1], rationale=self.reason.text)
+                    if self.native_change:
+                        from .graph_edits import prepare_native_topology
+                        from claimbranch.core.canonical import digest
+                        proposal, record, opened = self.native_change
+                        revision, _ = proposal.current_target(app)
+                        if opened != (proposal.id, revision, digest(record)):
+                            terminal.modal = 'llm-review'
+                            terminal.native_plan_notice = 'The cited graph changed. Inspect the current proposal before reviewing again.'
+                            return
+                        self.candidate, self.review = prepare_native_topology(app.recovery.project, proposal,
+                            record, self.reason.text)
+                    elif self.retire:
+                        self.candidate, self.review = prepare_retirement(app.recovery.project, node_id=self.selected, **basis)
+                    else:
+                        self.candidate, self.review = prepare_disconnect(app.recovery.project,
+                            edge_id=self.edges[self.index]['record_id'], **basis)
+                    self.phase, self.offset, self.seen_end = 'preview', 0, False
+                else:
+                    self.reason.key(event, width - 8)
+            elif self.phase in ('preview', 'history'):
+                step = {'up': -1, 'down': 1, 'page-up': -8, 'page-down': 8}.get(event)
+                if step is not None:
+                    self.offset = max(0, self.offset + step)
+                elif event == 'end':
+                    self.offset = len(self.lines(width))
+                elif event == 'r' and self.phase == 'preview' and self.seen_end:
+                    self.phase = 'confirm'
+                    self.confirmation = Buffer('')
+                    self.confirmation_ready = False
+            elif not self.confirmation_ready:
+                return
+            elif event == 'enter':
+                if self.confirmation.text != 'record':
+                    raise ContractError('Type record exactly to save the reviewed change.')
+                if (app.episode_id, app.ref, app.selected_id) != (*self.owner, self.selected):
+                    raise ContractError('The selected branch or card changed. Open a fresh comparison.')
+                app.recovery.save(app)
+                recheck_edits(app.recovery.project, self.review)
+                app.recovery._write_checkpoint(self.candidate)
+                from .personal_research import _install
+                if self.attach and not self.native_change:
+                    from .graph_edits import consume_connection_draft
+                    consume_connection_draft(app, *self.consume)
+                destination = (*self.owner, self.selected)
+                if self.native_change:
+                    proposal = self.native_change[0]
+                    destination = proposal.owner
+                    terminal.native_plans.pop(proposal.id, None)
+                    terminal.native_plan_edits.pop(proposal.id, None)
+                _install(app, self.candidate.work.history, *destination)
+                app.message = ('Revision recorded. The previous version remains in Source & history.' if self.revising else
+                    'Connection recorded on this branch.' if self.attach else
+                    'Node removed from this branch. Its earlier record and writing are in Removed nodes.'
+                    if self.retire else 'Connection removed. Both records remain available.')
+                terminal.modal = None
+            else:
+                self.confirmation.key(event, width - 8)
+        except (ContractError, OSError) as error:
+            self.notice = str(error)
+
+    def label(self, edge):
+        app = self.terminal.app
+        def title(key):
+            if self.phase == 'preview':
+                node = next((node for node in self.review['before']['nodes'] if node['id'] == key), None)
+                content = node['content'] if node else {}
+                text = content.get('title') or content.get('statement') or content.get('objective') or content.get('question')
+            else:
+                text = app.title(key) if key in app.nodes else None
+            return f'{text} (@{key})' if text else '@' + key
+        return f"{title(edge['source_id'])}  → {edge['type']} →  {title(edge['target_id'])}"
+
+    def lines(self, width):
+        from .tui_model import wrap
+        if self.revising:
+            row = self.review['record']
+            before, after = row['previous'][0], row['edits'][0]
+            entries = [f"Revise @{after['id']} on {row['ref']}. The record keeps its identity."]
+            old = dict(flatten(before['body']), title=before['title'])
+            new = dict(flatten(after['body']), title=after['title'])
+            if after['kind'] == 'scientific-edge':
+                entries.extend('Connection ' + label + ' · ' + self.label({**version['body'], 'type': version['body']['edge_type']})
+                               for label, version in (('before', before), ('after', after)))
+            for name, value in new.items():
+                if old.get(name) != value:
+                    label = field_label(after['kind'], name)
+                    entries.extend((f'{label} before · {old.get(name) or "None"}', f'{label} after · {value or "None"}'))
+            anchors = self.review['affected_anchors']
+            if anchors:
+                entries.append('Manuscript references to review · ' + ', '.join('@' + key for key in anchors))
+            entries.extend(self.native_lines(row))
+            return [line for entry in entries for line in wrap(entry, width - 6)]
+        if self.attach:
+            edge = self.review['added']
+            entries = [f"Add this scientific connection to {self.review['before']['ref']}.", self.label(edge),
+                       'Reason · ' + edge['rationale'], 'The source and target keep their identities.']
+            if self.native_change:
+                entries.extend(self.native_lines(self.review['record']))
+            return [line for entry in entries for line in wrap(entry, width - 6)]
+        rows = self.removals if self.phase == 'history' else [self.review['record']]
+        text = [] if rows else ['No removals on this branch.']
+        for row in rows:
+            original, *dependent = row['records']
+            body = original['body']
+            if self.retire:
+                title = row['title'] or body.get('statement') or body.get('objective') or original['id']
+                text += [f"{title} · @{original['id']}"]
+                for label, key in (('Original statement', 'statement'), ('Objective', 'objective'), ('Scope', 'scope'),
+                                   ('Conditions', 'conditions')):
+                    if body.get(key) and body[key] != title:
+                        text.append(label + ' · ' + body[key])
+                text += [f"Removed connection · @{item['body']['source_id']} → {item['body']['edge_type']} → @{item['body']['target_id']}"
+                         for item in dependent if item['kind'] == 'scientific-edge']
+                if self.phase == 'history':
+                    text.extend(self.archived_writing(row, original['id']))
+            else:
+                text += [self.label({**body, 'type': body['edge_type']}),
+                         f"Original connection · {original['id']} · {body['rationale']}"]
+            text.append(f"Reason for removal · {row['rationale']}")
+            if row.get('native_source'):
+                text.extend(self.native_lines(row))
+            text += [f"Remove status judgment · @{record['body']['claim_id']} · {record['body']['status']} → proposed"
+                     for record in dependent if record['kind'] == 'claim-status']
+            text.append('')
+        if self.phase == 'preview':
+            ref = self.review['before']['ref']
+            if self.retire:
+                after = {edge['key'] for edge in self.review['after']['relations']}
+                text[:0] = [f'Remove this card from {ref}. Its earlier record and writing stay in history.',
+                            *('Remove link · ' + self.label(edge) for edge in self.review['before']['relations']
+                              if edge['key'] not in after)]
+            else:
+                text.insert(0, f'Remove this link from {ref}. Both endpoint cards remain.')
+        return [line for entry in text for line in wrap(entry, width - 6)]
+
+    @staticmethod
+    def native_lines(row):
+        native = row['native_source']
+        source = native['source']
+        citation = source['citation']
+        return [f"AI proposal · {source['client']} · quoted @{citation['id']}",
+                f"Original citation · {citation['ref']} · {citation['revision']}",
+                f"Researcher's review reason · {native['review_reason']}"]
+
+    def archived_writing(self, row, record_id):
+        app = self.terminal.app
+        owner = (row['episode_id'], row['ref'], record_id)
+        lines = []
+        note = app.notes.get(owner)
+        if note:
+            lines.append('Personal note · ' + note)
+        for label, sources in (('Judgment', app.drafts), ('Unfinished judgment', app.review.buffers)):
+            draft = sources.get(owner, {})
+            lines.extend(label + ' · ' + draft[key] for key in ('text', 'rationale') if draft.get(key))
+        for mode in ('edit', 'note'):
+            lines.extend('Unfinished writing · ' + text for text in app.unfinished.get((*owner, mode), ()) if text)
+        work = app.review.candidate_works.get(owner)
+        if work:
+            forms = {**work.records, **app.review.candidate_inputs.get(owner, {})}
+            for draft in forms.values():
+                lines.append('Argument draft · @' + draft['id'])
+                lines.extend(f"{name.replace('_', ' ')} · {text}" for name, text in flatten(draft['body']) if text)
+        return lines
+
+    def draw(self, frame):
+        from .tui import Frame
+        w, h = frame.width, frame.height
+        out = Frame(w, h)
+        title = ('REVIEW RECORD REVISION' if self.revising else 'CONNECT RECORDS' if self.attach else
+                 ('REMOVED NODES' if self.phase == 'history' else 'REMOVE NODE') if self.retire else
+                 ('REMOVED CONNECTIONS' if self.phase == 'history' else 'REMOVE CONNECTION'))
+        out.put(1, 2, title, 'brand', w - 4)
+        if w < 48 or h < 18:
+            out.put(3, 2, 'Enlarge to 48 × 18. Esc returns.', 'top_warning', w - 4)
+            return out
+        if self.phase == 'choose':
+            start = max(0, self.index - (h - 8))
+            for line, edge in enumerate(self.edges[start:start + h - 7]):
+                picked = self.index == line + start
+                out.put(3 + line, 2, ('› ' if picked else '  ') + self.label(edge), 'selected' if picked else 'body', w - 4)
+            footer = '↑↓ choose · Enter continue · Esc cancel'
+        elif self.phase in ('reason', 'confirm'):
+            confirm = self.phase == 'confirm'
+            if confirm and not self.confirmation_ready:
+                if hasattr(self.terminal, 'pending'):
+                    self.terminal.pending.clear()
+                if hasattr(self.terminal, 'curses'):
+                    self.terminal.curses.flushinp()
+                self.confirmation_ready = True
+            buffer = self.confirmation if confirm else self.reason
+            label = ('Type record to save this revision.' if confirm and self.revising else
+                     'Type record to save this connection.' if confirm and self.attach else
+                     'Type record to save this removal.' if confirm else
+                     'Why record this AI-proposed change?' if self.native_change else
+                     'Why remove this card from the argument?' if self.retire else 'Why stop using this connection?')
+            out.put(3, 2, label, 'heading', w - 4)
+            lines, row, column = buffer.position(w - 8)
+            start = max(0, row - (h - 9))
+            for line, (text, _, _) in enumerate(lines[start:start + h - 8]):
+                out.put(5 + line, 3, text, 'body', w - 6)
+            out.cursor = 5 + row - start, 3 + column
+            footer = 'Enter record · Esc comparison' if confirm else 'Ctrl+S compare · Esc cancel'
+        else:
+            lines = self.lines(w)
+            visible = h - 8
+            self.offset = min(self.offset, max(0, len(lines) - visible))
+            for row, line in enumerate(lines[self.offset:self.offset + visible], 3):
+                out.put(row, 2, line, 'body', w - 4)
+            self.seen_end = self.offset + visible >= len(lines)
+            footer = ('↑↓ read · Esc return' if self.phase == 'history' else
+                      'PgUp/PgDn read · r confirm · Esc edit ' + ('connection' if self.attach else 'reason'))
+        out.put(h - 3, 2, self.notice, 'top_warning', w - 4)
+        out.put(h - 2, 2, footer, 'top_accent', w - 4)
+        return out
+
+
+def disconnect_ui(terminal):
+    if not hasattr(terminal, '_disconnect_ui'):
+        terminal._disconnect_ui = DisconnectUI(terminal)
+    return terminal._disconnect_ui

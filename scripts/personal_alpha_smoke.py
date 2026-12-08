@@ -92,7 +92,7 @@ def run_personal_smoke(*, profile="episode"):
         if list(work.iterdir()): raise ValueError('Dry run wrote personal work')
         with Terminal() as t:
             t.launch(*init); t.expect('Type create'); t.send('create\r','ARGUMENT GRAPH')
-            t.send(';'+ '\x1b[B'*5+'\n','DRAFT A RESULT')
+            t.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
             fields=['잡음에서 지연은 24 ms였다.','run-47; ten repeats','ssh://lab/run47.csv','fixed hardware',
                 'latency','elapsed input to output','24','ms','clean inputs: 20 ms','other devices unmeasured',
                 '이 환경에서는 잡음이 지연을 늘렸다.','입력 이외의 조건을 고정했다.']
@@ -101,7 +101,7 @@ def run_personal_smoke(*, profile="episode"):
                 t.send('\x1b[200~'+value+'\x1b[201~\x13','Still unconfirmed')
             t.send('c','PERSONAL RECORD PREVIEW'); t.send('\x1b[F\x0c','Enter record')
             t.send('\n','Personal research recorded and saved')
-            t.send(';'+'\x1b[H'+'\x1b[B'*2+'\n','WRITE A CLAIM')
+            t.send(';'+'\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
             t.send('\n','CLAIM LEVEL'); t.send('\n','WRITE A CLAIM')
             t.send('\x1b[B\n','PARENT'); t.send('\n','WRITE A CLAIM')
             for i,value in ((2,'잡음 입력에서 지연이 늘어난다.'),(3,'Measured hardware only.')):
@@ -121,7 +121,7 @@ def run_personal_smoke(*, profile="episode"):
             t.send('\x1b','ARGUMENT GRAPH'); t.send(';\x1b[F\x1b[A\x1b[A\n','PERSONAL RECORD PREVIEW')
             t.send('G','PERSONAL COMPARISON'); t.send('\t\x0c','BEFORE'); t.send('\x1b','PERSONAL RECORD PREVIEW')
             t.send('\x1b[F\x0c','Enter record'); t.send('\n','Personal research recorded and saved')
-            t.send(';'+ '\x1b[B'*5+'\n','DRAFT A RESULT')
+            t.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
             for i,value in ((0,'보정 후 지연은 23 ms였다.'),(6,'23'),(11,'Timer offset was 1 ms.')):
                 t.send('\x1b[H'+'\x1b[B'*i+'\n','Ctrl+S keep')
                 t.send('\x1b[200~'+value+'\x1b[201~\x13','Still unconfirmed')

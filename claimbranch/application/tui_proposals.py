@@ -21,22 +21,80 @@ class ProposalsUI:
         self.controllers = {}
         self.readers = {}
         self.pending = []
+        self.pending_chats = {}
         self.index = self.scroll = 0
         self.notice = ''
         self.seen_end = self.painted = False
+        self.chat_question = None
+        self.reply_owner = None
         self.prompt_buffers = {}
         self.dismissed_advice = set()
         self.edit_mode = False
+        self._history_reader = None
+        self._history_context = None
 
     @property
     def app(self):
         return self.terminal.app
 
     def open(self, kind):
+        self._history_context = None
+        self._history_reader = self.app.paper if kind == 'history-detail' else None
+        if kind == 'advice':
+            self.cited_records = self.original_citations(self.entry)
         self.terminal.modal = 'proposal-'+kind
         self.scroll = 0
         self.seen_end = self.painted = False
         self.notice = ''
+
+    def original_citations(self, entry):
+        from .paper_proposal_work import _bundle
+        try:
+            records = decode(_bundle(self.app.paper.history, entry).payload)['records']
+        except (ContractError, OSError):
+            request = entry['request']
+            ids = [s['record_id'] for s in request['selections']] + request['scientific_edge_ids']
+            return ['Original excerpt unavailable.', *('@' + key for key in ids)]
+        lines = []
+        for record in records:
+            fields = record['fields']
+            title = next((fields[k] for k in ('statement', 'question', 'objective', 'rationale')
+                          if isinstance(fields.get(k), str) and fields[k].strip()), record['kind'])
+            lines.append(f"@{record['id']} · {' '.join(title.split())[:160]}")
+        return lines
+
+    def historical_context(self, entry):
+        """Cache the verified presentation only for the open historical reader."""
+        from .paper_proposal_work import _bundle
+        paper = self.app.paper
+        history = paper.history
+        key = (history.seed, history.commands, entry['request_id'], entry['request_digest'],
+               entry['context_digest'], entry['payload_availability'])
+        if self._history_context is not None and self._history_context[0] == key:
+            return self._history_context[1]
+        self._history_context = None
+        try:
+            text = json.dumps(decode(_bundle(history, entry).payload), ensure_ascii=False, indent=2)
+        except (ContractError, OSError):
+            return 'Original context unavailable.'
+        self._history_context = (key, text)
+        return text
+
+    def current_history_entry(self):
+        paper = self.app.paper
+        if self._history_reader is not paper:
+            self._history_context = None
+            self._history_reader = None
+            return None
+        entry = next((row for row in paper._proposal_entries
+                      if row['request_id'] == self.entry['request_id']), None)
+        if entry is None:
+            self._history_context = None
+            return None
+        if entry['payload_availability'] == self.entry['payload_availability']:
+            # Preserve the display metadata and any still-owned session reply.
+            return self.entry
+        return entry
 
     def local_actions_available(self):
         return self.entry['payload_availability']=='available' and self.entry['request_id'] not in self.dismissed_advice
@@ -55,7 +113,115 @@ class ProposalsUI:
                 entry['notice'] = 'Session only; this answer is not in the saved checkpoint.'
         return rows
 
+    def chat_replies(self, owner):
+        if owner[0] != self.app.view['project_id']:
+            raise ContractError('Return to the original project to read its replies.')
+        self.chat_question = self.worker = None
+        self.reply_owner = owner
+        self.owner = owner[1:] if self.app.series else owner[2:]
+        self.history = [entry for entry in reversed(self.response_history())
+                        if 'discussion' in entry and entry['request']['project_id'] == owner[0]
+                        and tuple(entry['owner']) == owner[1:]]
+        self.index = 0
+        self.open('chat-replies')
+
+    def discussion_connection(self):
+        from .provider_profile import CodexProfile
+        connection = getattr(self.app, 'provider_connection', None)
+        if connection is None or not connection.enabled:
+            raise ContractError('AI OFF. Open with a personal Codex connection to review a request. Your question stays here.')
+        profile = connection.current_profile()
+        if type(profile) is not CodexProfile or connection.codex_worker_type(profile) is not CodexProposalWork:
+            raise ContractError('Discussion requires the selected Mac Codex gpt-6-sol connection; manual work remains available.')
+        return connection
+
+    def origin_view(self, question):
+        app = self.app
+        project, episode, ref, node = question.owner
+        if (app.graph_chat.current is not question or app.graph_chat.branch != (project, episode, ref)
+                or app.paper.work_owner(episode, ref, node) != question.owner[1:]):
+            raise ContractError('The original judgment changed. Return to its Chat before preparing a request.')
+        view = app.service.query(ref, episode_id=episode)
+        if view['project_id'] != project or not any(n['id'] == node for n in view['nodes']):
+            raise ContractError('The originating judgment is unavailable. Your question is retained.')
+        return view
+
+    def review_chat(self, question):
+        from claimbranch.core.advisory import discussion_input
+        from .tui_chat import review_catalog
+        connection = self.discussion_connection()
+        discussion_input({'prompt': question.buffer.text, 'previous': []})
+        view = self.origin_view(question)
+        self.connection = connection
+        self.reply_owner = None
+        self.chat_question = question
+        self.owner = question.owner[1:] if self.app.series else question.owner[2:]
+        self.discussion_mode, self.edit_mode, self.include_draft = True, False, False
+        self.source, self.catalog = view, review_catalog(view)
+        self.prompt_buffer, self.previous_requests = question.buffer, question.previous_requests
+        self.purpose = 'critique-interpretation'
+        self.worker = None
+        ordered = dict.fromkeys((*question.citations, *self.catalog))
+        self.rows = [(key, self.catalog[key].kind, decode(self.catalog[key].values))
+                     for key in ordered if key in self.catalog]
+        self.checked = question.citations.keys()
+        self.index = 0
+        self.original_selection = question.selection()
+        self.open('chat-changes' if any(self.catalog.get(key) != old for key, old in question.citations.items())
+                  else 'context')
+
+    def review_owner(self):
+        if self.chat_question is None:
+            if self.owner != self.app.work_key() or not available(self.app):
+                raise ContractError('Selected judgment or assistance changed; reopen the request. Writing retained.')
+        else:
+            if self.connection is not self.discussion_connection():
+                raise ContractError('Personal connection changed; review a new exact request.')
+            if self.origin_view(self.chat_question)['digest'] != self.source['digest']:
+                raise ContractError('The paper changed. Return to Chat and review the current citations.')
+
+    def require_free_attempt(self):
+        if any(worker.owner == self.app.full_context(self.owner) for worker, _, _ in self.pending):
+            raise ContractError('A request for this judgment is pending. Continue writing and open its items after arrival, or disable AI to cancel.')
+        previous = self.controllers.get(self.owner)
+        if (previous is not None and previous._current is not None
+                and previous._entry is not None and previous._entry['disposition']=='proposed'
+                and 'discussion' not in previous._entry
+                and not ('edit' in previous._entry and previous._entry['result'] is not None
+                         and not previous._entry['result']['items'])):
+            raise ContractError('This judgment already has AI items. Reopen them from actions and explicitly decline (x), or disable AI, before preparing another request. Writing and staged origins retained.')
+
+    def chat_context_key(self, event):
+        question = self.chat_question
+        if event == 'q':
+            self.terminal.modal = None
+            self.chat_question = None
+        elif event in ('d', 'p'):
+            self.notice = 'Chat uses the cited science and question. Other writing is excluded.'
+        elif event in (' ', 'b') and self.rows:
+            citation = self.catalog[self.rows[self.index][0]]
+            if event == ' ':
+                if citation.record_id in question.citations:
+                    question.remove(citation.record_id)
+                else:
+                    question.include([citation])
+            else:
+                if citation.kind != 'scientific-relation':
+                    raise ContractError('Choose a scientific relation to add its two endpoints.')
+                if citation.record_id not in question.citations:
+                    raise ContractError('Press Space to cite this relation first.')
+                fields = decode(citation.values)
+                endpoints = [self.catalog.get(fields[name]) for name in ('source_id', 'target_id')]
+                if any(node is None for node in endpoints):
+                    raise ContractError('A relation endpoint is unavailable in this view.')
+                question.include(endpoints)
+            self.checked = question.citations.keys()
+        else:
+            return False
+        return True
+
     def enter(self, action):
+        self.chat_question = self.reply_owner = None
         self.owner = self.app.work_key()
         if action in ('disable', 'enable'):
             connection = getattr(self.app, 'provider_connection', None)
@@ -83,16 +249,13 @@ class ProposalsUI:
             self.discussion_mode = action in ('discuss','edit')
             self.edit_mode = action == 'edit'
             if self.discussion_mode:
-                from .provider_profile import CodexProfile
-                if (self.connection is None or type(self.connection.current_profile()) is not CodexProfile
-                        or self.connection.codex_worker_type(self.connection.current_profile()) is not CodexProposalWork):
-                    raise ContractError('Discussion requires the selected Mac Codex gpt-6-sol connection; manual work remains available.')
+                self.connection = self.discussion_connection()
                 from .tui import Buffer
                 self.prompt_buffer = self.prompt_buffers.setdefault((self.owner,'edit') if self.edit_mode else self.owner, Buffer())
                 self.previous_requests = set()
             self.source = self.app.service.query(self.app.ref, episode_id=self.app.episode_id)
             self.rows = [(n['id'], n['kind'], n['content']) for n in self.source['nodes'] if n['kind'] in FIELDS]
-            self.rows += [(e['record_id'], 'scientific-relation', {k: e[k] for k in FIELDS['scientific-relation']})
+            self.rows += [(e['record_id'], 'scientific-relation', {k: e['type' if k == 'edge_type' else k] for k in FIELDS['scientific-relation']})
                           for e in self.source['relations'] if e['scientific']]
             self.checked = {self.app.selected_id} & {r[0] for r in self.rows}
             self.include_draft = False
@@ -124,6 +287,10 @@ class ProposalsUI:
         try:
             self.key(event)
         except (ContractError, ValueError, OSError) as error:
+            if (self.chat_question is not None and self.terminal.modal == 'proposal-outbound'
+                    and event == 'enter' and self.painted and self.seen_end):
+                self.worker.cancel()
+                self.terminal.modal = self.chat_question = None
             self.notice = self.app.message = str(error)
 
     def poll(self):
@@ -131,31 +298,52 @@ class ProposalsUI:
         for worker, request_id, deadline in list(self.pending):
             if time.monotonic() < deadline:
                 continue
+            attempt = (worker, request_id)
+            question = self.pending_chats.get(attempt)
             try:
                 worker.complete(request_id)
                 entry = next((e for e in worker.historical() if e['request_id']==request_id), None)
                 if entry is None:
                     raise ContractError('Response history view unavailable')
-                if entry['trace_digest'] is None:
+                failure = getattr(worker, '_live_failure', None)
+                if entry['trace_digest'] is None and not (failure and failure['request_id'] == request_id):
                     continue  # A wire job is asynchronous; keep polling its owned attempt.
             except (ContractError, ValueError, OSError):
+                self.pending_chats.pop(attempt, None)
                 if (worker, request_id, deadline) in self.pending:
                     self.pending.remove((worker, request_id, deadline))
                 # Completion commits its trace before projecting the item view.
                 # A projection failure cannot revoke that completed proposal.
                 retained = next((e for e in worker.workspace._proposal_entries if e['request_id']==request_id), None)
                 if retained is not None and retained['trace_digest'] is not None:
-                    self.retained_notice(worker)
+                    if question:
+                        question.reply_status = 'See reply history'
+                    else:
+                        self.retained_notice(worker)
                     changed = True
                     continue
                 try: worker.cancel()
                 except OSError: pass  # Revocation is independent of a failed child kill.
+                if question:
+                    question.reply_status = 'Response unavailable'
+                    changed = True
+                    continue
                 self.notice = self.app.message = ('Response trace unavailable; manual writing retained. '
                     'Inspect AI response history. This attempt is spent; no response or outcome is fabricated.')
                 changed = True
                 continue
             self.pending.remove((worker, request_id, deadline))
+            self.pending_chats.pop(attempt, None)
             changed = True
+            if question:
+                failure = getattr(worker, '_live_failure', None)
+                if failure and failure['request_id'] == request_id:
+                    question.reply_status = 'Request failed · ' + failure['category']
+                elif entry['result'] is not None:
+                    question.reply_status = 'Reply ready'
+                else:
+                    question.reply_status = 'Reply ' + entry['disposition']
+                continue
             try:
                 current = entry['disposition']=='proposed' and worker._current==request_id
                 label = 'Codex' if type(worker) is CodexProposalWork else 'API' if isinstance(worker, ProviderProposalWork) else 'Offline typed'
@@ -182,6 +370,8 @@ class ProposalsUI:
 
     def shutdown(self):
         """Cancel/reap before the terminal's final checkpoint; preserve all writing."""
+        self._history_context = None
+        self._history_reader = None
         workers = set(self.controllers.values()) | set(self.readers.values()) | {row[0] for row in self.pending}
         for worker in workers:
             try: worker.cancel()
@@ -202,6 +392,15 @@ class ProposalsUI:
         if connection is not None: connection.cleanup_pending=bool(transports)
         self.pending = [(worker, request_id, -1) for worker, request_id, _ in self.pending]
         self.poll()
+        # A reaped transport can close without a final result. Keep the spent
+        # attempt in history and release only its session-local waiting state.
+        if not transports:
+            for row in list(self.pending):
+                worker, request_id, _ = row
+                question = self.pending_chats.pop((worker, request_id), None)
+                if question:
+                    question.reply_status = 'Request stopped · no final response'
+                    self.pending.remove(row)
 
     def key(self, event):
         mode = self.terminal.modal.removeprefix('proposal-')
@@ -213,6 +412,8 @@ class ProposalsUI:
             elif mode == 'graph': self.open('compare')
             elif mode == 'retained-basis':
                 self.worker.cancel(); self.open('history-detail')
+            elif mode in ('advice', 'history-detail') and self.reply_owner:
+                self.chat_replies(self.reply_owner)
             elif mode == 'history-detail':
                 self.history = self.response_history()
                 self.index = min(self.index,max(0,len(self.history)-1))
@@ -221,9 +422,24 @@ class ProposalsUI:
                 if mode in ('outbound', 'wait') or isinstance(getattr(self,'worker',None), RetainedProposalReview):
                     self.worker.cancel()
                 self.terminal.modal = None
+                self.chat_question = None
             return
         height, width = self.terminal.screen.getmaxyx()
         if width < 48 or height < 18:
+            return
+        if mode == 'chat-changes' and event == 'enter':
+            self.require_read()
+            self.review_owner()
+            question = self.chat_question
+            if question.selection() != self.original_selection:
+                raise ContractError('The question or citations changed. Return to Chat and review again.')
+            if any(key not in self.catalog for key in question.citations):
+                raise ContractError('A cited record disappeared. Return to Chat and remove it before reviewing.')
+            question.include([self.catalog[key] for key in question.citations])
+            self.checked = question.citations.keys()
+            self.open('context')
+            return
+        if mode == 'context' and self.chat_question is not None and self.chat_context_key(event):
             return
         if mode == 'prompt':
             if event == 'keep':
@@ -233,6 +449,16 @@ class ProposalsUI:
             else:
                 self.prompt_buffer.key(event, width-8)
             return
+        if mode == 'advice' and event == 'j':
+            episode, ref, node = self.entry['owner']
+            if self.app.paper.work_owner(episode, ref, node) != (episode, ref, node):
+                raise ContractError('The original judgment is no longer active on its node.')
+            self.app.open_context_key((episode, ref, node) if self.app.series else (ref, node))
+            chat = getattr(self.app, 'graph_chat', None)
+            if chat:
+                chat.focus = None
+            self.notice = 'At the original judgment. Choose a passage to draft.'
+            return
         if mode == 'advice' and event == 'x':
             self.dismissed_advice.add(self.entry['request_id'])
             self.notice = 'Local action offers dismissed for this reply in this session.'
@@ -240,7 +466,7 @@ class ProposalsUI:
         if mode == 'advice' and event in ('1','2','3') and self.local_actions_available():
             from .paper_advisory import AdviceEdits
             if tuple(self.entry['owner']) != self.app.full_context(self.app.work_key()):
-                raise ContractError('Return to the answer owner before preparing an edit')
+                raise ContractError('Press j to return to the original judgment before preparing an edit')
             self.advice_editor=AdviceEdits(self.app.paper,tuple(self.entry['owner']),self.entry['request_id'])
             self.passage_kind={'1':'claim','2':'experiment-plan','3':'scientific-edge'}[event]
             self.passages=[]; offset=0
@@ -295,6 +521,15 @@ class ProposalsUI:
                 self.previous_requests.symmetric_difference_update({key})
             elif event == 'enter': self.open('context')
             return
+        if mode == 'advice' and event == 'f' and self.reply_owner:
+            chat = self.app.graph_chat
+            if not chat.current or chat.current.owner != self.reply_owner:
+                raise ContractError('Return to the original Chat to continue writing.')
+            chat.current.pane_open = True
+            chat.focus = 'question'
+            self.terminal.modal = None
+            self.app.message = 'Continue your question. Select any earlier reply explicitly during review.'
+            return
         if mode in ('advice','clarification') and event == 'f':
             if tuple(self.entry['owner']) != self.app.full_context(self.app.work_key()):
                 raise ContractError('Return to this reply\'s original judgment before starting a follow-up.')
@@ -307,11 +542,11 @@ class ProposalsUI:
             self.terminal.modal = None
             self.app.message = 'Request still pending. Continue writing; ; opens its items after arrival. Esc in the wait panel cancels.'
             return
-        if mode not in ('context','items','history','graph') and event in ('up','down','page-up','page-down','home','end'):
+        if mode not in ('context','items','history','chat-replies','graph') and event in ('up','down','page-up','page-down','home','end'):
             self.scroll = (0 if event == 'home' else 10**6 if event == 'end' else
                 max(0,self.scroll+{'up':-1,'down':1,'page-up':-8,'page-down':8}[event]))
             return
-        if mode in ('context', 'items', 'history'):
+        if mode in ('context', 'items', 'history', 'chat-replies'):
             values = self.rows if mode == 'context' else self.items if mode == 'items' else self.history
             if event in ('up', 'down', 'home', 'end', 'page-up', 'page-down'):
                 self.index = (0 if event == 'home' else max(0, len(values)-1) if event == 'end' else
@@ -330,24 +565,29 @@ class ProposalsUI:
                     self.purpose = purposes[(purposes.index(self.purpose)+1)%len(purposes)]
                 elif event == 'r' and values: self.open('context-detail')
                 elif event == 'enter':
-                    if self.owner != self.app.work_key() or not available(self.app):
-                        raise ContractError('Selected judgment or assistance changed; reopen the request. Writing retained.')
-                    if any(worker.owner == self.app.full_context(self.owner) for worker, _, _ in self.pending):
-                        raise ContractError('A request for this judgment is pending. Continue writing and open its items after arrival, or disable AI to cancel.')
-                    previous = self.controllers.get(self.owner)
-                    if (previous is not None and previous._current is not None
-                            and previous._entry is not None and previous._entry['disposition']=='proposed'
-                            and 'discussion' not in previous._entry
-                            and not ('edit' in previous._entry and previous._entry['result'] is not None
-                                and not previous._entry['result']['items'])):
-                        raise ContractError('This judgment already has AI items. Reopen them from actions and explicitly decline (x), or disable AI, before preparing another request. Writing and staged origins retained.')
+                    self.review_owner()
+                    self.require_free_attempt()
+                    records = ([(c.record_id,c.kind,decode(c.values)) for c in self.chat_question.citations.values()]
+                               if self.chat_question is not None else
+                               [(key,kind,FIELDS[kind]) for key,kind,_ in self.rows if key in self.checked])
                     request = {'schema_version':1, 'project_id':self.source['project_id'],
-                        'episode_id':self.source['episode_id'], 'ref':self.app.ref, 'view_digest':self.source['digest'],
+                        'episode_id':self.source['episode_id'], 'ref':self.source['ref'], 'view_digest':self.source['digest'],
                         'purpose':self.purpose,
-                        'selections':[{'record_id':key, 'fields':list(FIELDS[kind])}
-                            for key,kind,_ in self.rows if key in self.checked and kind != 'scientific-relation'],
-                        'scientific_edge_ids':[key for key,kind,_ in self.rows if key in self.checked and kind == 'scientific-relation']}
-                    self.app.review.candidates()
+                        'selections':[{'record_id':key, 'fields':[name for name in FIELDS[kind] if name in fields]}
+                            for key,kind,fields in records if kind != 'scientific-relation'],
+                        'scientific_edge_ids':[key for key,kind,_ in records if kind == 'scientific-relation']}
+                    if self.chat_question is None:
+                        self.app.review.candidates()
+                    else:
+                        if any(self.catalog.get(c.record_id) != c for c in self.chat_question.citations.values()):
+                            raise ContractError('Citations changed. Return to Chat and compare their current values.')
+                        for key in request['scientific_edge_ids']:
+                            edge = decode(self.catalog[key].values)
+                            missing = [edge[k] for k in ('source_id','target_id') if edge[k] not in self.checked]
+                            if missing:
+                                names = ', '.join(self.catalog[node].title if node in self.catalog else node for node in missing)
+                                raise ContractError(f'{key} requires {names}. Select the relation and press b to add both endpoints.')
+                        self.original_selection = self.chat_question.selection()
                     if self.connection is not None:
                         from .provider_profile import CodexProfile
                         profile = self.connection.current_profile()
@@ -390,11 +630,23 @@ class ProposalsUI:
                     candidates_ui(self.terminal).enter('list')
             elif event == 'enter' and values:
                 self.entry = values[self.index]
+                if mode == 'chat-replies':
+                    key = self.entry['request_id']
+                    if any(request_id == key for _, request_id, _ in self.pending):
+                        self.notice = 'Waiting for this reply. Esc returns to writing.'
+                        return
+                    self.chat_replies(self.reply_owner)
+                    self.entry = next((entry for entry in self.history if entry['request_id'] == key), None)
+                    if self.entry is None:
+                        raise ContractError('Reply no longer available in this discussion.')
                 self.open('advice' if 'discussion' in self.entry and self.entry['result'] is not None else
                     'clarification' if 'edit' in self.entry and self.entry['result'] is not None and not self.entry['result']['items'] else 'history-detail')
             return
         if mode == 'history-detail' and event == 'r':
-            if 'discussion' in self.entry:
+            entry = self.current_history_entry()
+            if entry is None or entry['payload_availability'] != 'available':
+                raise ContractError('This historical response is no longer available for local review.')
+            if 'discussion' in entry:
                 raise ContractError('This saved reply is advice; it contains no graph items to stage.')
             self.require_read()
             if self.owner != self.app.work_key():
@@ -410,8 +662,12 @@ class ProposalsUI:
             self.enter('current')
         elif mode == 'outbound' and event == 'enter':
             self.require_read()
-            if self.owner != self.app.work_key() or not available(self.app):
-                raise ContractError('Context changed. Reopen the exact request; writing is retained.')
+            self.review_owner()
+            if self.chat_question is not None:
+                self.require_free_attempt()
+                if self.chat_question.selection() != self.original_selection:
+                    raise ContractError('Question or citations changed. Return to Chat and review a new request.')
+            from_chat = self.chat_question is not None
             if isinstance(self.worker, ProviderProposalWork):
                 if self.connection is not getattr(self.app,'provider_connection',None):
                     raise ContractError('Personal connection changed; review a new exact request.')
@@ -422,14 +678,23 @@ class ProposalsUI:
                 request_id, delay = self.outbound.review.request_id, 0
                 if type(self.worker) is CodexProposalWork and self.outbound.discussion is not None:
                     from .tui import Buffer
-                    self.prompt_buffers[(self.owner,'edit') if self.outbound.edit else self.owner] = Buffer()
+                    if self.chat_question is None:
+                        self.prompt_buffers[(self.owner,'edit') if self.outbound.edit else self.owner] = Buffer()
+                    else:
+                        chat = self.app.graph_chat
+                        self.pending_chats[(self.worker, request_id)] = chat.submitted(self.chat_question, request_id)
+                        self.chat_question = None
             else:
                 self.worker.begin(self.outbound)
                 request_id, delay = self.outbound.request_id, .7
             self.controllers[self.owner] = self.worker
             self.readers[request_id] = self.worker
             self.pending.append((self.worker, request_id, time.monotonic()+delay))
-            self.open('wait')
+            if from_chat:
+                self.terminal.modal = None
+                self.app.message = 'Question sent · Tab to Chat, Ctrl+R for replies.'
+            else:
+                self.open('wait')
         elif mode == 'compare':
             if event == 'c' and isinstance(self.worker, RetainedProposalReview):
                 self.comparison = self.worker.compare(sorted(self.chosen)); self.open('compare')
@@ -500,12 +765,15 @@ class ProposalsUI:
                 'Enter prepares this one unaccepted form. Complete fields, then g inspects the draft graph.',
                 'Esc returns to the answer without creating a draft.']
         if mode == 'advice':
+            request = self.entry['request']
             return ['AI ADVICE / not evidence or a recorded judgment',
                 *(['SESSION ONLY / this answer is not in the saved checkpoint; keep this session open to read it.']
                     if self.entry['payload_availability']=='not-retained' else []),
                 'Original work: '+' / '.join(self.entry['owner']),
                 'YOUR QUESTION',self.entry['discussion']['prompt'],
                 'ANSWER',self.entry['result']['text'],
+                'Cited records', *self.cited_records,
+                'Graph revision · ' + request['ref'] + ' · ' + request['view_digest'],
                 'No graph changes. Read, question or reject this advice.',
                 *(['APPLICATION ACTIONS / choose a passage first: 1 claim · 2 unrun plan · 3 connection · x dismiss']
                     if self.local_actions_available() else []),
@@ -522,6 +790,11 @@ class ProposalsUI:
                 'Reading has no time limit. A selected-item comparison lasts 120 seconds; c compares again.',
                 'No request is sent, no old consent restored, and no scientific judgment is recorded.']
         if mode == 'outbound':
+            if self.chat_question is not None:
+                owner_id = self.chat_question.owner[-1]
+                owner_title = self.catalog[owner_id].title if owner_id in self.catalog else owner_id
+                common = ['Chat question for ' + owner_title, 'Judgment: ' + ' / '.join(self.chat_question.owner[1:]),
+                          decode(self.outbound.discussion)['prompt']]
             if exact_codex:
                 return common + ['COMPLETE HTTP REQUEST / unsent',rendered(self.http_outbound),
                     'Application input digest: '+self.outbound.digest,
@@ -538,7 +811,26 @@ class ProposalsUI:
                     *(['Actual provider not qualified. Enter checks the live gate; no request can be sent in this build.'] if wire else []),
                     'Retained minimal trace and available response in this private checkpoint; no live request restores.',
                     'At most three dispatched attempts per judgment. No retry or automatic incorporation.'])]
-        if mode == 'context-detail': return [self.rows[self.index][1].upper(), rendered(self.rows[self.index][2])]
+        if mode == 'chat-changes':
+            lines = ['The paper view changed. Inspect the citation differences before updating this question.']
+            for key, old in self.chat_question.citations.items():
+                current = self.catalog.get(key)
+                if current is None:
+                    lines.append(f'{key} · {old.title} · unavailable. Esc returns to Chat to remove it.')
+                elif (current.kind, current.values) != (old.kind, old.values):
+                    lines.extend([key + ' · ' + old.title, 'Earlier ' + old.kind, rendered(decode(old.values)),
+                                  'Current ' + current.kind, rendered(decode(current.values))])
+                else:
+                    lines.append(key + ' · ' + current.title + ' · cited scientific fields unchanged')
+            return lines
+        if mode == 'context-detail':
+            key, kind, fields = self.rows[self.index]
+            lines = [kind.upper(), key]
+            if self.chat_question is not None and kind == 'scientific-relation':
+                for role in ('source_id', 'target_id'):
+                    node = self.catalog.get(fields[role])
+                    lines.append(role + ' · ' + (node.title if node else 'Unavailable') + ' · ' + fields[role])
+            return [*lines, rendered(fields)]
         if mode == 'item': return common + ['ADVISORY CRITIQUE / not a fact',self.entry['result']['critique'] or 'None',
             *(['EXTERNAL AI SOURCE / imported claims, not a verified application request',rendered(self.entry['external'])] if 'external' in self.entry else []),
             'RESPONSE ORIGIN',rendered({k:self.entry[k] for k in ('request_id','request_digest','context_digest','destination','response_digest','trace_digest')}),
@@ -562,19 +854,21 @@ class ProposalsUI:
                 'Enter stages only this batch. Edit it through Open argument drafts before personal recording.',
                 'Staging does not change your judgment/reason, confirm evidence, write a manuscript or require explanation.']
         if mode == 'history-detail':
-            from .paper_proposal_work import _bundle
+            entry = self.current_history_entry()
+            if entry is None:
+                return ['Historical response is no longer available in this project.']
             failure=next((getattr(worker,'_live_failure',None) for worker in self.controllers.values()
                 if getattr(worker,'_live_failure',None) is not None
-                and worker._live_failure['request_id']==self.entry['request_id']),None)
+                and worker._live_failure['request_id']==entry['request_id']),None)
             return ['HISTORICAL RESPONSE / reading only until a new local review; no restored consent',
                 'Read the original context, then r opens a new local review of retained items.',
                 *(['CURRENT SESSION DIAGNOSTIC / not saved with research',rendered(failure),
                    'Attempt spent; manual writing retained.'] if failure is not None else []),
                 *(['No terminal response trace recovered. This dispatched attempt remains spent; no live request restores.']
-                  if self.entry['trace_digest'] is None else []),
-                ('LOCAL IMPORT CONTEXT / not proof of originally transmitted input; EXTERNAL UNVERIFIED SOURCE' if 'external' in self.entry else
+                  if entry['trace_digest'] is None else []),
+                ('LOCAL IMPORT CONTEXT / not proof of originally transmitted input; EXTERNAL UNVERIFIED SOURCE' if 'external' in entry else
                  'ORIGINAL SELECTED INPUT / reconstructed from its original recorded prefix'),
-                rendered(decode(_bundle(app.paper.history,self.entry).payload)),rendered(self.entry)]
+                self.historical_context(entry), rendered(entry)]
         if mode == 'origins':
             rows = ['SAVED AI ORIGIN / remains after human edits; no protected authority']
             shown_sources = set()
@@ -704,9 +998,9 @@ class ProposalsUI:
             frame.put(height-2,2,'Up/Down choose · Space include · Enter or Esc context','top_accent',width-4)
             frame.put(height-1,2,self.notice,'top_warning',width-4)
             return frame
-        titles = {'context':'SELECT EXACT AI CONTEXT', 'items':'SELECT AI ITEMS / NOT RECORDED',
+        titles = {'chat-changes':'REVIEW CHANGED CITATIONS', 'context':'SELECT EXACT AI CONTEXT', 'items':'SELECT AI ITEMS / NOT RECORDED',
             'outbound':'REVIEW EXACT OFFLINE INPUT', 'compare':'COMPARE SELECTED AI ITEMS',
-            'item':'READ AI ITEM', 'history':'AI RESPONSE HISTORY', 'history-detail':'HISTORICAL AI RESPONSE',
+            'item':'READ AI ITEM', 'chat-replies':'REPLIES TO THIS JUDGMENT', 'history':'AI RESPONSE HISTORY', 'history-detail':'HISTORICAL AI RESPONSE',
             'origins':'AI ITEM ORIGINS', 'wait':'OFFLINE EXAMPLE PENDING', 'context-detail':'RECORDED CONTEXT',
             'retained-basis':'REVIEW ORIGINAL AND CURRENT CONTEXT', 'advice':'READ AI ADVICE', 'passage-preview':'COMPARE AI PASSAGE AND DRAFT', 'clarification':'READ AI CLARIFICATION'}
         if isinstance(getattr(self,'worker',None), ProviderProposalWork):
@@ -716,10 +1010,11 @@ class ProposalsUI:
         if type(getattr(self,'worker',None)) is CodexProposalWork:
             titles.update(outbound='REVIEW COMPLETE CODEX HTTP REQUEST / UNSENT',wait='CODEX REQUEST PENDING')
         frame.put(0,2,titles[mode],'brand',width-4)
-        if mode in ('context','items','history'):
+        if mode in ('context','items','history','chat-replies'):
             values = self.rows if mode == 'context' else self.items if mode == 'items' else self.history
             intro = ('Task '+self.purpose+'. Only checked recorded science enters. Draft '+('ON' if self.include_draft else 'OFF') if mode == 'context' else
                 self.entry['result']['critique'] or 'No advisory critique.' if mode == 'items' else
+                'Questions for ' + self.reply_owner[-1] if mode == 'chat-replies' else
                 'Read a saved response, then explicitly review its current context to select items.')
             if mode=='context' and self.discussion_mode:
                 session=self.app.paper.draft(*self.app.full_context(self.owner))
@@ -735,6 +1030,11 @@ class ProposalsUI:
                 elif mode=='items':
                     key,kind,body=value['id'],value['kind'],value['body']; chosen=key in self.chosen
                     text=body.get('statement') or body.get('objective') or rendered_relation(body)
+                elif mode == 'chat-replies':
+                    key = value['destination']['model']
+                    kind = 'Reply' if value['result'] is not None else value['disposition']
+                    chosen = False
+                    text = value['discussion']['prompt']
                 else:
                     key,kind=value['request_id'],value['disposition']; chosen=False
                     text=('EXTERNAL IMPORT / ' if 'external' in value else '')+value['destination']['model']+' / payload '+value['payload_availability']
@@ -746,6 +1046,10 @@ class ProposalsUI:
                      '↑↓ choose · Enter read historical response · Esc graph')
             if mode=='context' and self.discussion_mode:
                 hints='Space select · r read · d draft · q question · h history · Enter preview'
+            if mode == 'context' and self.chat_question is not None:
+                hints = ('Space cite · r endpoints · b add both · h include earlier reply · Enter preview'
+                         if values and values[self.index][1] == 'scientific-relation'
+                         else 'Space cite · r fields · h include earlier reply · Enter preview · Esc Chat')
             frame.put(height-3,2,'Esc returns to the same work; ; opens draft editors and origins.','top_muted',width-4)
         else:
             lines = [line for text in self.content(mode) for line in [*wrap(text,width-6),'']]
@@ -754,7 +1058,7 @@ class ProposalsUI:
             if not self.painted and hasattr(self.terminal.curses,'flushinp'): self.terminal.curses.flushinp()
             self.painted=True; self.seen_end |= self.scroll+count>=len(lines)
             frame.put(height-3,2,f'{self.scroll+1}–{min(len(lines),self.scroll+count)}/{len(lines)} · no science recorded','top_muted',width-4)
-            hints = (('Enter send reviewed request · End read · Esc cancel' if type(getattr(self,'worker',None)) is CodexProposalWork else
+            hints = ('Enter update citations · End read · Esc Chat' if mode=='chat-changes' else ('Enter send reviewed request · End read · Esc cancel' if type(getattr(self,'worker',None)) is CodexProposalWork else
                 'Enter check live gate · End read · Esc cancel' if isinstance(getattr(self,'worker',None),ProviderProposalWork) else
                        'Enter request example · End read · Esc cancel') if mode=='outbound' else
                 'Enter stage batch · G graphs · End read · Esc keep mine' if mode=='compare' else
@@ -762,7 +1066,7 @@ class ProposalsUI:
                 'r new local review · End read · Esc return' if mode=='history-detail' else
                 'Enter select items · End read · Esc cancel review' if mode=='retained-basis' else
                 'f revised instruction · o original input · Esc graph' if mode=='clarification' else
-                ('f follow-up · o input · 1/2/3 local edits · x dismiss · Esc graph' if self.local_actions_available()
+                ('1 claim · 2 plan · 3 connection · j original judgment · o input · Esc back' if self.local_actions_available()
                     else 'f follow-up · o original input · PgUp/PgDn read · Esc graph') if mode=='advice' else
                 'Enter prepare editable draft · End read · Esc cancel' if mode=='passage-preview' else
                 'PgUp/PgDn · Home/End read · Esc return')

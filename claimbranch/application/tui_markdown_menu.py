@@ -24,17 +24,32 @@ BLOCKS = (
     Block('Italic', 'italic 기울임', '**', 1),
 )
 
+TEMPLATES = {
+    'claim': ('Statement', 'Scope', 'What would change my mind?'),
+    'interpretation': ('Reading', 'Basis', 'Alternative explanation'),
+    'experiment-plan': ('Question', 'Conditions', 'Measurement', 'What would disconfirm it?'),
+    'experiment-record': ('Question', 'Procedure', 'Limitations'),
+    'observation': ('What was measured', 'Source', 'Uncertainty'),
+    'scientific-edge': ('Connection', 'Reason', 'Limits'),
+    'manuscript-anchor': ('Passage', 'Claims to check', 'Open wording'),
+    'critique-question': ('Question', 'Why it matters', 'Next check'),
+}
+
 
 class MarkdownMenu:
-    def __init__(self, buffer):
+    def __init__(self, buffer, *, kind=None):
         self.buffer = buffer
         self.start = buffer.cursor
+        headings = TEMPLATES.get(kind)
+        template = ''.join(f'## {heading}\n\n' for heading in headings) if headings else ''
+        self.blocks = (*BLOCKS, Block('Note template', 'template outline headings', template,
+                                     len(headings[0]) + 4)) if headings else BLOCKS
         buffer.insert('/')
         self.index = 0
 
     def options(self):
         query = self.buffer.text[self.start + 1:self.buffer.cursor].casefold()
-        return [item for item in BLOCKS if query in item.search.casefold()]
+        return [item for item in self.blocks if query in item.search.casefold()]
 
     def key(self, event):
         """Return True while open; closing never interprets the key elsewhere."""

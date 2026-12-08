@@ -268,7 +268,7 @@ print('restored')
                                         verify_unchanged=lambda: None)
                 app.recovery = JudgmentRecovery(store, app)
                 app.keep_note('Last checkpoint'); app.recovery.save(app)
-                previous, previous_input = app.recovery.previous, app.recovery.previous_input
+                previous = app.recovery.previous
                 if changed: app.keep_note('New writing')
                 terminal = Terminal.__new__(Terminal)
                 terminal.app, terminal.modal, terminal.buffers = app, None, []
@@ -282,7 +282,7 @@ print('restored')
                     self.assertFalse(terminal.checkpoint())
                     retry.assert_not_called()
                 self.assertEqual(previous, app.recovery.previous)
-                self.assertEqual(previous_input, app.recovery.previous_input)
+                self.assertIsNone(app.recovery.previous_input)
                 self.assertEqual('Still editable', app.note())
                 self.assertIn('copy newer writing', app.recovery_error)
                 self.assertIn('reopen', app.recovery_error)

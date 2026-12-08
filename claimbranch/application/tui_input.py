@@ -1,4 +1,4 @@
-"""Mouse negotiation and bounded wheel reports, separate from keyboard arrows."""
+"""Mouse negotiation and bounded pointer reports, separate from keyboard input."""
 from dataclasses import dataclass
 import re
 import sys
@@ -12,14 +12,26 @@ class Wheel:
     dy: int = 0
 
 
-def sgr_wheel(suffix):
-    match = re.fullmatch(r'\[<(\d{1,3});(\d{1,5});(\d{1,5})M', suffix)
+@dataclass(frozen=True)
+class PrimaryButton:
+    x: int
+    y: int
+    pressed: bool
+
+
+def sgr_mouse(suffix):
+    match = re.fullmatch(r'\[<(\d{1,3});(\d{1,5});(\d{1,5})([Mm])', suffix)
     if not match:
         return None
-    button, x, y = map(int, match.groups())
-    if button not in (64, 65, 66, 67) or not x or not y:
+    button, x, y = map(int, match.group(1, 2, 3))
+    if not x or not y:
         return None
-    return Wheel(x - 1, y - 1, (0, 0, -1, 1)[button - 64], (-1, 1, 0, 0)[button - 64])
+    pressed = match[4] == 'M'
+    if button == 0:
+        return PrimaryButton(x - 1, y - 1, pressed)
+    if pressed and button in (64, 65, 66, 67):
+        return Wheel(x - 1, y - 1, (0, 0, -1, 1)[button - 64], (-1, 1, 0, 0)[button - 64])
+    return None
 
 
 class Mouse:
@@ -33,6 +45,9 @@ class Mouse:
                 self.owner = 'sgr'
             elif prefix == b'\x1b[<' and hasattr(curses, 'BUTTON5_PRESSED'):
                 self.owner = 'curses'
+                # Preserve independent press/release coordinates and avoid
+                # ncurses waiting to combine events before returning input.
+                curses.mouseinterval(0)
         except (AttributeError, curses.error):
             pass
 
@@ -56,4 +71,10 @@ class Mouse:
             return Wheel(x, y, dy=-1)
         if state & c.BUTTON5_PRESSED:
             return Wheel(x, y, dy=1)
+        if state & (c.BUTTON_ALT | c.BUTTON_CTRL | c.BUTTON_SHIFT):
+            return None
+        if state == c.BUTTON1_PRESSED:
+            return PrimaryButton(x, y, True)
+        if state == c.BUTTON1_RELEASED:
+            return PrimaryButton(x, y, False)
         return None

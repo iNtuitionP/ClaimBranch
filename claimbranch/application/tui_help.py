@@ -30,6 +30,8 @@ def bindings(app):
         ('d', 'Read card'),
         ('h', 'Source & history'),
         ('r', 'Read connection type and rationale'),
+        (';t', 'Open or return to LLM terminal'),
+        *([('A', 'Pin / release the citation in an open terminal')] if graph else []),
         ('e', 'Write judgment and reason'),
         ('Ctrl+N', 'Write a personal note'),
         (';', 'All actions'),

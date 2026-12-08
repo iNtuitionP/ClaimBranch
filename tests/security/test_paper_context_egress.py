@@ -19,6 +19,27 @@ class PaperContextEgressTests(unittest.TestCase):
         self.assertEqual(b'{"episode_id":"e","project_id":"p","purpose":"critique-interpretation","records":[{"fields":{"statement":"Example"},"id":"c","kind":"claim","sensitivity":"redacted"}],"redactions":[{"field":"status","record_id":"c"}],"schema_version":1}',
                          compile_context((record,), selection).payload)
 
+    def test_saved_chat_citations_reconstruct_only_reviewed_fields_at_the_original_revision(self):
+        from claimbranch.application.paper_assistance_example import history
+        from claimbranch.application.paper_service import PaperService
+        from claimbranch.application.paper_proposal_work import _bundle
+        paper = history()
+        service = PaperService(paper)
+        view = service.query('main', episode_id='episode-a')
+        request = dict(schema_version=1, project_id=view['project_id'], episode_id='episode-a',
+            ref='main', purpose='critique-interpretation', view_digest=view['digest'], scientific_edge_ids=[],
+            selections=[{'record_id': 'thesis', 'fields': ['statement']},
+                        {'record_id': 'run-a', 'fields': ['question']}])
+        entry = dict(source={'commands': len(paper.commands), 'digest': view['digest']},
+                     owner=['episode-a', 'main', 'thesis'], request=request, draft_fields=None)
+        original = service.compile_context(request)
+        recovered = _bundle(paper, entry)
+        self.assertEqual(original.payload, recovered.payload)
+        payload = decode(recovered.payload)
+        self.assertEqual({'ref': 'main', 'view_digest': view['digest']}, payload['binding'])
+        self.assertEqual([('thesis', ['statement']), ('run-a', ['question'])],
+                         [(r['id'], list(r['fields'])) for r in payload['records']])
+
     def test_versions_binding_and_nested_shapes_cannot_be_coerced(self):
         for version in (True, 0, 3, "2"):
             with self.subTest(version=version), self.assertRaises(ContractError):

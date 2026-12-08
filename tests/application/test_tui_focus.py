@@ -16,6 +16,439 @@ class FocusCardTests(unittest.TestCase):
         self.app = TerminalWorkspace(self.history)
         self.app.collapsed.clear()
 
+    def test_chat_keeps_one_owner_per_question_and_parks_branch_drafts(self):
+        from claimbranch.application.tui_chat import graph_chat
+        from unittest.mock import patch
+        for history in (self.history, replay_example('recorded', series=True)):
+            app = TerminalWorkspace(history, ai_off=True)
+            chat = graph_chat(app)
+            first = app.selected_id
+            with patch.object(app.service, 'compile_context', side_effect=AssertionError('outbound context')):
+                chat.cite()
+                draft = chat.current
+                chat.key(('paste', 'A가 맞나?'))
+                chat.key('left')
+                chat.key('escape')
+                app.select('run-accuracy')
+                chat.cite()
+                chat.cite()
+                self.assertIs(draft, chat.current)
+                self.assertEqual([first, 'run-accuracy'], list(draft.citations))
+                self.assertEqual(len('A가 맞나?') - 1, draft.buffer.cursor)
+                chat.cite(use_selected_owner=True)
+                self.assertIsNot(chat.current, draft)
+                chat.key('escape')
+                app.select(first)
+                chat.cite(use_selected_owner=True)
+                self.assertIs(chat.current, draft)
+                chat.key('escape')
+                original_ref = app.ref
+                app.switch_context(app.episode_id, 'alternative')
+                self.assertIsNone(chat.current)
+                chat.cite()
+                self.assertIsNot(chat.current, draft)
+                app.switch_context(app.episode_id, original_ref)
+                self.assertIs(chat.current, draft)
+
+    def test_chat_yields_graph_panes_and_ignores_missing_subjects(self):
+        from unittest.mock import patch
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_actions import actions_ui
+        with patch.object(Terminal, 'setup_styles'):
+            terminal = Terminal(SimpleNamespace(getmaxyx=lambda: (42, 160)), self.app, None)
+        terminal.key('o')
+        terminal.key('A')
+        self.assertFalse(hasattr(self.app, 'graph_chat'))
+        terminal.key('o')
+        terminal.key(';')
+        terminal.key('A')
+        chat = self.app.graph_chat
+        terminal.key('escape')
+        self.assertEqual(['outline', 'chat'], [p[0] for p in panes(self.app, 160, 42)])
+        menu = actions_ui(terminal)
+        menu.open()
+        menu.index = next(i for i, item in enumerate(menu.items()) if item.key == 'chat-pane')
+        terminal.key('enter')
+        terminal.key('tab')
+        self.assertEqual('links', self.app.focus)
+        self.app.focus = 'outline'
+        terminal.key(';')
+        terminal.key('A')
+        terminal.key('tab')
+        terminal.key('delete')
+        terminal.key('escape')
+        self.assertIsNone(chat.current)
+        self.assertFalse(chat.has_drafts())
+        self.app.selected_id = 'missing-selection'
+        chat.cite()
+        self.assertFalse(chat.has_drafts())
+        self.assertIn('unavailable', self.app.message)
+
+    def test_claude_action_previews_only_selected_science_before_copy(self):
+        import json
+        from unittest.mock import patch
+        from claimbranch.application.tui import Frame
+        from claimbranch.application.tui_actions import actions_ui
+        from claimbranch.application.tui_claude_terminal import claude_terminal
+        size = (24, 80)
+        with patch.object(Terminal, 'setup_styles'):
+            terminal = Terminal(SimpleNamespace(getmaxyx=lambda: size), self.app, None)
+        original_id = self.app.selected_id
+        terminal.key(';')
+        terminal.key('A')
+        terminal.key(('paste', '근거가  충분한가?'))
+        terminal.key('escape')
+        self.app.select('run-accuracy')
+        terminal.key(';')
+        terminal.key('A')
+        terminal.key('escape')
+        terminal.key(';')
+        menu = actions_ui(terminal)
+        with patch('sys.platform', 'darwin'):
+            menu.index = next(i for i, item in enumerate(menu.items()) if item.key == 'claude-terminal')
+            terminal.key('enter')
+        ui = claude_terminal(terminal)
+        q = self.app.graph_chat.current
+        q.previous_requests.add('private-earlier-answer')
+        with patch('subprocess.run') as runner:
+            terminal.key('p')
+            view = terminal.draw_modal(Frame(80, 24)).plain()
+            self.assertIn('근거가  충분한가?', view)
+            payload = json.loads(ui.preview)
+            self.assertEqual([original_id, 'run-accuracy'], [r['id'] for r in payload['graph_context']['records']])
+            self.assertNotIn('private-earlier-answer', ui.preview)
+            terminal.key('c')
+            runner.assert_not_called()
+            terminal.key('end')
+            terminal.draw_modal(Frame(80, 24))
+            text = ui.preview
+            terminal.key('c')
+            self.assertEqual(text.encode(), runner.call_args.kwargs['input'])
+            self.assertEqual(['/usr/bin/pbcopy'], runner.call_args.args[0])
+            self.assertIsNone(ui.preview)
+            terminal.key('p')
+            terminal.draw_modal(Frame(80, 24))
+            terminal.key('end')
+            terminal.draw_modal(Frame(80, 24))
+            q.buffer.text = 'A different question'
+            terminal.key('c')
+            self.assertEqual(1, runner.call_count)
+            self.assertIsNone(ui.preview)
+            with patch('claimbranch.application.tui_claude_terminal.launch', return_value='opened') as launch:
+                terminal.key('enter')
+                launch.assert_called_once_with(ui.folder, ui.claude)
+        self.assertIsNone(terminal.modal)
+        self.assertEqual('A different question', q.buffer.text)
+        self.assertEqual(self.original, self.history.manifest())
+
+    def test_claude_excerpt_can_refresh_revision_and_refuses_private_paths(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from claimbranch.application.tui_chat import graph_chat
+        from claimbranch.application.tui_claude_terminal import excerpt
+        from claimbranch.core.canonical import ContractError
+        with patch.object(Terminal, 'setup_styles'):
+            terminal = Terminal(SimpleNamespace(getmaxyx=lambda: (24, 80)), self.app, None)
+        with self.assertRaisesRegex(ContractError, 'Cite'):
+            excerpt(terminal)
+        chat = graph_chat(self.app)
+        chat.cite()
+        question = chat.current
+        key = self.app.selected_id
+        question.citations[key] = replace(question.citations[key], view_digest='0'*64)
+        with self.assertRaisesRegex(ContractError, 'revision'):
+            excerpt(terminal)
+        chat.cite()
+        self.assertIn(key, excerpt(terminal))
+        question.buffer.text = 'Check /Users/example/private'
+        with self.assertRaisesRegex(ContractError, 'absolute'):
+            excerpt(terminal)
+
+    def test_official_terminal_targets_only_the_new_pane_or_mac_window(self):
+        import os
+        import tempfile
+        import shlex
+        from pathlib import Path
+        from unittest.mock import patch
+        from claimbranch.application import tui_claude_terminal as cli
+        from claimbranch.core.canonical import ContractError
+        with tempfile.TemporaryDirectory() as directory, patch('sys.platform', 'darwin'), patch.object(
+                cli.shutil, 'which', side_effect=lambda name: '/usr/local/bin/' + name), patch(
+                'subprocess.run') as runner, patch.dict(os.environ, HOME=directory, HERDR_PANE_ID='wE:p1'):
+            cache = Path(directory)/'Library'/'Caches'
+            cache.mkdir(parents=True, mode=0o700)
+            runner.return_value.stdout = b'{"result":{"pane":{"pane_id":"wE:pA"}}}'
+            cli.launch(cache/'first', '/usr/local/bin/claude')
+            self.assertEqual(0o700, (cache/'first').stat().st_mode & 0o777)
+            with self.assertRaisesRegex(ContractError, 'fresh'):
+                cli.launch(cache/'first', '/usr/local/bin/claude')
+            self.assertIn('wE:p1', runner.call_args_list[0].args[0])
+            command = runner.call_args.args[0]
+            self.assertEqual(['pane', 'run', 'wE:pA'], command[1:4])
+            self.assertTrue(command[4].endswith(' /usr/local/bin/claude'))
+            runner.reset_mock()
+            runner.return_value.stdout = b'{"result":{"pane":{"pane_id":"wE:p1"}}}'
+            with self.assertRaises(ContractError):
+                cli.launch(cache/'second', '/usr/local/bin/claude')
+            self.assertEqual(1, runner.call_count)
+            runner.reset_mock()
+            del os.environ['HERDR_PANE_ID']
+            cli.launch(cache/'third', '/usr/local/bin/claude')
+            args = runner.call_args.args[0]
+            self.assertEqual(['/usr/bin/osascript', '-'], args[:2])
+            self.assertEqual(['/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh',
+                              str(cache/'third'), '/usr/local/bin/claude'], shlex.split(args[2]))
+
+            cache.chmod(0o777)
+            with self.assertRaisesRegex(ContractError, 'writable'):
+                cli.launch(cache/'shared', '/usr/local/bin/claude')
+            self.assertFalse((cache/'shared').exists())
+
+    def test_open_terminal_once_and_cite_selection_or_pin_in_the_same_conversation(self):
+        import json
+        import select
+        import shlex
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from claimbranch.application import llm_terminal_client as client
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        with patch.object(Terminal, 'setup_styles'):
+            terminal = Terminal(SimpleNamespace(getmaxyx=lambda: (24, 80)), self.app, None)
+        with patch.object(LiveTerminal, 'launch', autospec=True) as launch:
+            terminal.key('A')
+            launch.assert_not_called()
+            for _ in range(2):
+                terminal.key(';')
+                terminal.key('t')
+            self.assertEqual(1, launch.call_count)
+        live = terminal.live_terminal
+        self.addCleanup(live.close)
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for name, (_, event, location) in client.CLIENTS.items():
+                client.configure(folder, str(live.endpoint), name)
+                config = json.loads((folder/location).read_text())
+                command = shlex.split(config['hooks'][event][0]['hooks'][0]['command'])
+                for selection, pin_key, expected in (
+                        ('obs-1', False, 'obs-1'), ('obs-1', True, 'obs-1'),
+                        ('run-accuracy', False, 'obs-1'), ('run-accuracy', True, 'run-accuracy')):
+                    self.app.select(selection)
+                    if pin_key:
+                        terminal.key('A')
+                    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as tool:
+                        self.assertTrue(select.select([live.sock], [], [], 4)[0])
+                        live.poll()
+                        result = json.loads(tool.communicate(timeout=4)[0])['hookSpecificOutput']
+                    self.assertEqual(event, result['hookEventName'])
+                    record = json.loads(result['additionalContext'].split('\n', 1)[1])
+                    self.assertEqual(expected, record['id'])
+                    self.assertIn('@' + expected, result['additionalContext'].splitlines()[0])
+                    self.assertEqual(self.app.view['digest'], record['revision'])
+                    self.assertNotIn('source_ref', record['fields'])
+        self.assertEqual(self.original, self.history.manifest())
+
+    def test_returning_to_session_tolerates_a_changed_herdr_layout(self):
+        from unittest.mock import patch
+        from claimbranch.application import tui_llm_terminal as cli
+        terminal = SimpleNamespace(app=self.app)
+        live = cli.LiveTerminal(terminal)
+        self.addCleanup(live.close)
+        terminal.live_terminal = live
+        live.pane = 'w1:p2'
+        with patch.dict(cli.os.environ, {'HERDR_PANE_ID': 'w1:p1'}), patch.object(cli.subprocess, 'run') as host:
+            for response in (b'{"result":{"neighbor":null}}', b'{}'):
+                host.return_value.stdout = response
+                cli.open_terminal(terminal)
+                self.assertIs(live, terminal.live_terminal)
+            self.assertIn('Could not locate', self.app.message)
+            self.assertEqual(['neighbor', 'neighbor'], [call.args[0][2] for call in host.call_args_list])
+
+    def test_submit_hook_refuses_a_stale_or_sensitive_card_without_reusing_previous(self):
+        import json
+        import socket
+        from unittest.mock import patch
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        with patch.object(Terminal, 'setup_styles'):
+            terminal = Terminal(SimpleNamespace(getmaxyx=lambda: (24, 80)), self.app, None)
+        live = LiveTerminal(terminal)
+        self.addCleanup(live.close)
+
+        def fetch():
+            with socket.socket(socket.AF_UNIX) as peer:
+                peer.connect(str(live.endpoint))
+                peer.sendall(b'H')
+                self.assertTrue(live.poll())
+                return json.loads(peer.recv(20000))
+
+        self.assertEqual(self.app.selected_id, fetch()['id'])
+        self.assertTrue(live.hook_seen)
+        with socket.socket(socket.AF_UNIX) as picker:
+            picker.connect(str(live.endpoint))
+            picker.sendall(b'P')
+            self.assertTrue(live.poll())
+            self.assertTrue(live.hook_seen)  # The picker preview does not reset the active hook.
+        with patch.object(self.app.service, 'query', side_effect=OSError('record unavailable')):
+            self.assertIsNone(fetch())
+            self.assertIsNone(live.citation())
+        self.assertEqual(self.app.selected_id, fetch()['id'])
+        live.toggle_pin()
+        self.app.select('run-accuracy')
+        with patch.dict(self.app.view, {'ref': 'another-branch'}):
+            self.assertIsNone(fetch())
+        live.toggle_pin()
+        with patch.object(self.app.service, 'query', return_value={**self.app.view, 'digest': 'stale'}):
+            self.assertIsNone(fetch())
+        self.app.select('obs-1')
+        self.app.nodes['obs-1']['content']['statement'] = '/Users/researcher/private'
+        self.assertIsNone(live.citation())
+        self.assertIn('sensitive', live.notice)
+        with patch.object(self.app.service, 'query', return_value=self.app.view):
+            self.assertIsNone(fetch())
+
+    def test_pending_socket_peer_does_not_block_a_ready_citation(self):
+        import json
+        import socket
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        terminal = SimpleNamespace(app=self.app)
+        with socket.socket(socket.AF_UNIX) as waiting, socket.socket(socket.AF_UNIX) as ready:
+            live = LiveTerminal(terminal)
+            self.addCleanup(live.close)
+            waiting.settimeout(2)
+            ready.settimeout(2)
+            waiting.connect(str(live.endpoint))
+            self.assertFalse(live.poll())
+            ready.connect(str(live.endpoint))
+            ready.sendall(b'H')
+            self.assertTrue(live.poll())
+            self.assertEqual(self.app.selected_id, json.loads(ready.recv(20_000))['id'])
+            waiting.sendall(b'P')
+            self.assertTrue(live.poll())
+            self.assertEqual(self.app.selected_id, json.loads(waiting.recv(20_000))['id'])
+
+    def test_native_turn_keeps_its_citation_until_the_client_submits_again(self):
+        import json
+        import socket
+        from claimbranch.application.tui import Frame
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        from claimbranch.core.canonical import ContractError, canonical_bytes, decode
+        from claimbranch.core.paper_changes import AmendmentLineage
+        terminal = Terminal.__new__(Terminal)
+        terminal.app = self.app
+        live = LiveTerminal(terminal)
+        self.addCleanup(live.close)
+
+        def send(request):
+            with socket.socket(socket.AF_UNIX) as peer:
+                peer.settimeout(2)
+                peer.connect(str(live.endpoint))
+                payload = b'J' + json.dumps(request).encode()
+                peer.sendall(payload)
+                self.assertFalse(live.poll())
+                peer.sendall(b'\n')
+                self.assertTrue(live.poll())
+                return json.loads(peer.recv(20_000))
+
+        self.app.select('claim-pruning')
+        first = send({'action': 'begin', 'key': live.picker_key, 'client': 'Claude Code'})['key']
+        self.assertIsNone(live.turn)
+        self.assertEqual(b'null\n', live.read_message(b'H'))
+        citation = send({'action': 'cite', 'key': first})
+        self.assertEqual('claim-pruning', citation['id'])
+        first_turn = live.turn
+        terminal.modal = 'llm-review'
+        terminal.native_plan_id = None
+        terminal.save_scroll = 0
+        manifest = self.app.paper.history.manifest()
+        plan = {'objective': '블라인드 비교', 'conditions': 'Hold sample and rubric fixed',
+                'metric': {'name': 'Preference', 'unit': 'fraction', 'definition': 'Blind vote',
+                           'comparison': 'Rubric model versus baseline'}}
+        request = {'action': 'propose-plan', 'key': first, 'schema': 'claimbranch.native-plan/v1',
+                   'turn_id': citation['edit_turn'], 'plan': plan}
+        self.app.select('claim-comparison')
+        self.assertEqual('claim-pruning', json.loads(first_turn.excerpt)['id'])
+        self.assertIs(first_turn, live.turn)
+        self.assertIsNone(send({**request, 'schema': 'claimbranch.native-plan/v2'}))
+        self.assertEqual('refused', send({**request, 'plan': {**plan, 'claim_id': 'claim-comparison'}})['status'])
+        self.assertEqual('refused', send({**request, 'plan': {**plan, 'objective': 'bad\x1b[2J'}})['status'])
+        receipt = send(request)
+        self.assertEqual(('queued', 'claim-pruning'), (receipt['status'], receipt['claim_id']))
+        self.assertEqual(receipt, send(request))
+        proposal = live.terminal.native_plans[receipt['proposal_id']]
+        self.assertEqual('Claude Code', proposal.client)
+        self.assertEqual('planned', proposal.amendment['body']['status'])
+        self.assertEqual('블라인드 비교', proposal.amendment['body']['objective'])
+        origin = proposal.lineage()
+        edited = proposal.amendment
+        edited['body']['conditions'] = 'Include a human-only baseline'
+        restored = AmendmentLineage.restore(origin.revise(edited).payload)
+        self.assertTrue(restored.ai_influenced)
+        self.assertEqual(edited, restored.amendment)
+        origin_record = decode(restored.payload)
+        retained = origin_record['revisions'][0]['native_origin']
+        self.assertEqual(citation['revision'], retained['citation']['revision'])
+        self.assertEqual('claim-pruning', retained['citation']['id'])
+        self.assertEqual(plan['conditions'], origin_record['revisions'][0]['amendment']['body']['conditions'])
+        with self.assertRaisesRegex(ContractError, 'managed typed adoption'):
+            restored.revise(edited, proposal_origin={})
+        retained['citation']['revision'] = '0' * 64
+        with self.assertRaisesRegex(ContractError, 'original claim citation changed'):
+            AmendmentLineage.restore(canonical_bytes(origin_record))
+        self.assertEqual('refused', send({**request, 'plan': {**plan, 'objective': 'Other experiment'}})['status'])
+        self.app.switch_ref()
+        branch_review = terminal.draw_modal(Frame(100, 32)).plain()
+        self.assertEqual('alternative', self.app.ref)
+        self.assertIn('@claim-pruning', branch_review)
+        self.assertEqual('main', proposal.owner[1])
+        self.app.switch_ref()
+        self.app.select('claim-comparison')
+        rendered = terminal.draw_modal(Frame(100, 32)).plain()
+        self.assertIn('Proposed link · tests', rendered)
+        self.assertIn('@claim-pruning', rendered)
+        self.assertIn('블라인드 비교', rendered)
+        self.assertNotIn('@claim-comparison', rendered)
+        terminal.modal_key('d')
+        self.assertEqual('previously-delivered', send(request)['status'])
+        self.assertEqual({}, live.terminal.native_plans)
+        self.assertEqual(manifest, self.app.paper.history.manifest())
+        self.assertIsNone(send({'action': 'cite', 'key': '한글'}))
+        self.assertIsNone(send({'action': 'begin', 'key': None, 'client': 'Codex'}))
+        self.assertEqual('claim-comparison', send({'action': 'cite', 'key': first})['id'])
+        self.assertNotEqual(first_turn.identity, live.turn.identity)
+        self.assertEqual('refused', send(request)['status'])
+        second = send({'action': 'begin', 'key': live.picker_key, 'client': 'Codex'})['key']
+        self.assertIsNone(live.turn)
+        self.assertIsNone(send({'action': 'cite', 'key': first}))
+        self.assertIsNone(send(request))
+        self.assertEqual('claim-comparison', send({'action': 'cite', 'key': second})['id'])
+        send({'action': 'end', 'key': live.picker_key})
+        self.assertIsNone(send({'action': 'cite', 'key': second}))
+        self.assertIsNone(live.turn)
+
+    def test_cursor_excerpt_withholds_private_text_and_retains_imported_influence(self):
+        from copy import deepcopy
+        from claimbranch.application.tui_llm_terminal import selected_record
+        from claimbranch.core.canonical import ContractError
+        self.app.select('obs-1')
+        node = deepcopy(self.app.nodes['obs-1'])
+        node['content'].update(imported_source={'contributor': 'mixed', 'private_source': 'secret ledger'},
+                               note='private note', artifact_refs=['private artifact'])
+        self.app.view['nodes'] = [node if item['id'] == 'obs-1' else item for item in self.app.view['nodes']]
+        record = selected_record(self.app)
+        self.assertIn('AI-assisted', ' '.join(record['provenance']))
+        self.assertNotIn('secret ledger', str(record))
+        self.assertNotIn('private note', str(record))
+        self.assertNotIn('private artifact', str(record))
+        node['content']['statement'] = 'at /Users/researcher/private.csv'
+        with self.assertRaises(ContractError):
+            selected_record(self.app)
+        node['kind'] = 'critique-question'
+        reference = selected_record(self.app)
+        self.assertEqual('critique-question', reference['kind'])
+        self.assertEqual({}, reference['fields'])
+        self.assertNotIn('private.csv', str(reference))
+
     def scene(self, selected, width=220, height=52):
         self.app.select(selected)
         compose(self.app, width, height)
@@ -74,6 +507,18 @@ class FocusCardTests(unittest.TestCase):
                         text = compose(self.app, width, height).plain()
                         self.assertTrue(all(cell_width(line) <= width for line in text.splitlines()))
         self.assertEqual(self.original, self.history.manifest())
+
+    def test_label_index_refreshes_on_same_size_projection_change(self):
+        app = self.app
+        edge = next(edge for edge in app.view['relations'] if edge['scientific']
+                    and app.nodes[edge['source_id']]['kind'] == 'observation'
+                    and app.nodes[edge['target_id']]['kind'] == 'claim')
+        node = edge['source_id']
+        number, _ = app.evidence_label(node).split(' · ')
+        edge['scientific'] = False
+        app._build_outline()
+        count = len({link.target_id for link in app.claim_uses(node)})
+        self.assertEqual(f"{number} · {count} claim{'s' if count != 1 else ''}", app.evidence_label(node))
 
     def test_navigation_targets_folds_and_wheel_are_independent_of_enlargement(self):
         first = self.scene('obs-1')

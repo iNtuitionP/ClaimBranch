@@ -129,6 +129,7 @@ class AmendmentLineageTests(unittest.TestCase):
     def test_generated_contracts_match_the_owned_schemas(self):
         root = Path(__file__).resolve().parents[2] / 'schemas'
         for name, schema in (('paper-amendment-lineage-v1.json', lineage_schema()),
+                             ('paper-amendment-lineage-v4.json', lineage_schema(4)),
                              ('paper-review-assessment-v1.json', assessment_schema()),
                              ('paper-review-decision-v1.json', decision_schema())):
             self.assertEqual(schema, json.loads((root / name).read_text()))

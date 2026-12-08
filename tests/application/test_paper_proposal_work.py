@@ -249,6 +249,15 @@ class SelectiveProposalWorkTests(unittest.TestCase):
         self.assertEqual('not-retained', attempt['payload_availability'])
         self.assertIsNone(attempt['result']); self.assertEqual(13, len(worker.work.records))
         self.assertIsNotNone(worker.historical()[0]['result'])
+        from unittest.mock import Mock
+        from claimbranch.application.tui_work_recovery import JudgmentRecovery
+        store = Mock()
+        store.load.return_value = None
+        recovery = app.recovery = JudgmentRecovery(store, app)
+        recovery.save(app)
+        self.assertEqual(saved.payload, store.save.call_args.args[0].payload)
+        self.assertIsNone(recovery.previous_input)
+        self.assertEqual('not-retained', app.paper.proposal_history()[0]['payload_availability'])
         from claimbranch.application.paper_proposal_work import mark_saved
         app = fixture(); worker = ready(app, value=value)
         mark_saved(app.paper, decode(snapshot(app).payload)['workspace'])
@@ -640,6 +649,7 @@ class ExternalProposalImportTests(unittest.TestCase):
         from types import SimpleNamespace
         from claimbranch.application.tui_proposals import ProposalsUI
         ui=ProposalsUI(SimpleNamespace(app=returned));ui.owner=returned.work_key();ui.entry=entry
+        ui.open('history-detail')
         self.assertIn('EXTERNAL UNVERIFIED SOURCE',' '.join(ui.content('history-detail')))
         self.assertIn('EXTERNAL UNVERIFIED AI SOURCE',' '.join(ui.content('origins')))
         self.assertIn(source['request_body_digest'],' '.join(ui.content('origins')))

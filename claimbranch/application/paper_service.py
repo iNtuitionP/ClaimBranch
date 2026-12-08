@@ -161,6 +161,13 @@ def _graph(seed, view, *, _borrow_payloads=False):
     # Changed dependency meaning invalidates prior review even if a dependent
     # claim keeps its historical supported label. This is reach, never truth.
     review_subjects={key for revision in view.get('graph_revisions',[]) for key in revision.get('review_subject_ids',[])}
+    review_subjects.update(row['records'][0]['body']['target_id'] for row in view.get('argument_disconnections', ()))
+    review_subjects.update(row['records'][0]['body']['target_id'] for row in view.get('argument_connections', ()))
+    for retirement in view.get('argument_retirements', ()):
+        for record in retirement['records'][1:]:
+            target = record['body'].get('target_id') or record['body'].get('claim_id')
+            if target:
+                review_subjects.add(target)
     outgoing={}
     for edge in relations:
         source,target=edge['source_id'],edge['target_id']
@@ -279,6 +286,23 @@ def _review_impact(graphs, domain, *, registered):
 def _imported_query_bytes(history,ref,at_operation,episode_id):
     service=PaperService(history)
     return service._bytes(service._query(ref,at_operation=at_operation,episode_id=episode_id))
+
+
+def projected_node_fields(node, episode_id, names):
+    """Read scientific fields in the same shape for local citations and request compilation."""
+    content = node['content']
+    fields = {}
+    for name in names:
+        source_key = 'source_ref' if name == 'source' else name
+        if name not in ('scope', 'episode_id') and source_key not in content:
+            raise ContractError(f"Recorded field unavailable for {node['id']}: {name}")
+        if name == 'source':
+            fields[name] = {'reference': content['source_ref'], 'availability': 'unverified'}
+        elif name == 'episode_id':
+            fields[name] = content.get(name, episode_id)
+        else:
+            fields[name] = content.get(name) if name == 'scope' else content[name]
+    return fields
 
 
 class PaperService:
@@ -458,6 +482,14 @@ class PaperService:
             value['unresolved_source_pointers'] = deepcopy(view['unresolved_source_pointers'])
         if series:
             value.update(episode=view["episode"], judgments=view["judgments"])
+        if view.get('argument_disconnections'):
+            value['argument_disconnections'] = view['argument_disconnections']
+        if view.get('argument_retirements'):
+            value['argument_retirements'] = view['argument_retirements']
+        if view.get('argument_connections'):
+            value['argument_connections'] = view['argument_connections']
+        if view.get('argument_revisions'):
+            value['argument_revisions'] = view['argument_revisions']
         # Bind the entire revision, including an added experiment that did not
         # advance a reasoning head. A matching UI layout is not freshness proof.
         value["history_digest"] = hashlib.sha256(history.manifest()).hexdigest()
@@ -653,17 +685,10 @@ class PaperService:
             node = nodes.get(item["record_id"])
             if not node or node["kind"] not in FIELDS:
                 raise ContractError("unknown or unavailable paper context source")
-            kind, content = node["kind"], node["content"]
+            kind = node["kind"]
             if self._history.schema_version >= 3 and kind == "interpretation" and "episode_id" not in item["fields"]:
                 raise ContractError("a cumulative interpretation must explicitly disclose its source episode")
-            fields = {}
-            for name in FIELDS[kind]:
-                if name == "source":
-                    fields[name] = {"reference": content["source_ref"], "availability": "unverified"}
-                elif name == "episode_id":
-                    fields[name] = content.get("episode_id", view["episode_id"])
-                else:
-                    fields[name] = content.get(name) if name == "scope" else content[name]
+            fields = projected_node_fields(node, view['episode_id'], FIELDS[kind])
             records.append(ContextRecord.create(view["project_id"], node["id"], kind, "private", fields, schema_version=2))
             selected.append((node["id"], tuple(item["fields"])))
         for key in request["scientific_edge_ids"]:

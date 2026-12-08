@@ -14,6 +14,592 @@ class GraphEditTests(unittest.TestCase):
     setUp=prior.ManuscriptAnchorTests.setUp
     register=prior.ManuscriptAnchorTests.register
 
+    def test_reviewed_native_revisions_keep_node_and_edge_identity_on_the_cited_branch(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from claimbranch.application.canonical_share import SELECTION_SCHEMA, prepare_share, verify_share
+        from claimbranch.application.native_graph_proposals import topology_history
+        from claimbranch.application.paper_work_store import PaperWork
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Frame, Terminal
+        from claimbranch.application.tui_candidates_ui import candidates_ui
+        from claimbranch.application.tui_graph_edit import disconnect_ui
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        from claimbranch.core.graph_edits import inherit_native_revisions, native_revision
+        from claimbranch.core.research_history import _reduce
+
+        original = self.project.work.history
+        history = original.append(dict(schema_version=original.schema_version, id='revision-alt',
+            project_id=self.project.project_id, episode_id=original.episodes()[-1]['id'],
+            created_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            operation_type='create-imported-reasoning-branch', expected_heads=dict(original.heads),
+            evidence_watermark=original.watermark, payload={}))
+        edge = next(item for item in history.view('alternative')['changes'] if item['kind'] == 'scientific-edge')
+        _, derived = native_revision(history.view('alternative'), 'C',
+            dict(action='edit_node', node_id='C', patch={'statement': 'A new statement without an explicit title.'}))
+        self.assertEqual(derived['body']['statement'], derived['title'])
+        with PersonalProjectStore.create(self.work, project_id=self.project.project_id) as store:
+            store.save(self.project, preview=self.preview)
+            project = self.project.with_work(PaperWork.create(history))
+            store.save(project)
+            app = project_workspace(project)
+            app.recovery = PersonalProjectRecovery(store, app, project)
+            terminal = Terminal.__new__(Terminal)
+            terminal.app, terminal.screen = app, SimpleNamespace(getmaxyx=lambda: (36, 118))
+            terminal.native_plan_id, terminal.save_scroll, terminal.native_plan_edits = None, 0, {}
+            live = LiveTerminal(terminal)
+            self.addCleanup(live.close)
+            key = live.client_request(dict(action='begin', key=live.picker_key, client='Codex'))['key']
+            frame = Frame(118, 36)
+
+            def propose(node_id, change):
+                app.select(node_id)
+                citation = live.client_request(dict(action='cite', key=key))
+                request = dict(action='propose-topology', key=key, schema='claimbranch.native-topology/v1',
+                               turn_id=citation['edit_turn'], change=change)
+                return live.client_request(request)
+
+            def show_review(receipt):
+                self.assertEqual('queued', receipt['status'], receipt)
+                terminal.native_plan_id = receipt['proposal_id']
+                terminal.modal = 'llm-review'
+                return terminal.draw_modal(frame).plain()
+
+            def record(*expected):
+                terminal.draw_modal(frame)
+                terminal.modal_key('r')
+                self.assertEqual('disconnect-argument', terminal.modal)
+                ui = disconnect_ui(terminal)
+                ui.key(('paste', 'Keep the original observation and explain the narrower claim.'))
+                ui.key('keep')
+                self.assertEqual('preview', ui.phase, ui.notice)
+                rendered = ui.draw(frame).plain()
+                for fragment in expected:
+                    self.assertIn(fragment, rendered)
+                ui.key('end')
+                ui.draw(frame)
+                ui.key('r')
+                ui.draw(frame)
+                ui.key(('paste', 'record'))
+                ui.key('enter')
+                self.assertIsNone(terminal.modal, ui.notice)
+                return store.load()
+
+            app.switch_ref()
+            self.assertEqual('alternative', app.ref)
+            self.assertEqual('refused', propose('O', dict(action='edit_node', node_id='O',
+                                                        patch={'statement': 'Rewrite shared evidence.'}))['status'])
+            self.assertEqual('refused', propose('C', dict(action='edit_node', node_id='T',
+                                                        patch={'title': 'Unrelated title'}))['status'])
+            change = dict(action='edit_node', node_id='C', patch={'statement': 'Proposal narrows the claim.'})
+            receipt = propose('C', change)
+            app.switch_ref()
+            self.assertIn('Proposed node edit', show_review(receipt))
+            terminal.modal_key('e')
+            editor = candidates_ui(terminal)
+            editor.index = editor.fields.index('parent_ids')
+            editor.key('enter')
+            self.assertIn('parent claims selected', editor.draw(frame).plain())
+            editor.key('enter')
+            editor.index = editor.fields.index('title')
+            editor.key('enter')
+            editor.key(('paste', ' · 연구자 수정'))
+            editor.key('keep')
+            editor.key('keep')
+            self.assertEqual(history, store.load().work.history)
+            first = record('on alternative', 'Proposal narrows the claim.', '연구자 수정')
+            self.assertEqual('alternative', app.ref)
+            updated = first.work.history.view('alternative')
+            revision = updated['argument_revisions'][0]
+            self.assertEqual(change, revision['native_source']['source']['request'])
+            self.assertEqual('C', revision['previous'][0]['id'])
+            self.assertIn('연구자 수정', updated['titles']['C'])
+            self.assertEqual(history.view('main'), first.work.history.view('main'))
+
+            change = dict(action='edit_edge', edge_id=edge['id'], patch={'edge_type': 'qualifies'})
+            receipt = propose('O', change)
+            self.assertIn('Proposed connection edit', show_review(receipt))
+            terminal.modal_key('e')
+            editor.record['body']['rationale'] = '대상 표본에서 관찰한 결과로만 해석합니다.'
+            editor.key('keep')
+            second = record('Connection before', 'Connection after', 'qualifies')
+            branch = second.work.history.view('alternative')
+            updated_edge = next(row for row in branch['changes'] if row['id'] == edge['id'])
+            self.assertEqual('qualifies', updated_edge['body']['edge_type'])
+            self.assertIn('대상 표본', updated_edge['body']['rationale'])
+            self.assertEqual(edge['body'], branch['argument_revisions'][-1]['previous'][0]['body'])
+            self.assertEqual(history.view('main'), second.work.history.view('main'))
+            self.assertEqual(history.view('main')['evidence'], branch['evidence'])
+            self.assertEqual(second.payload, split_personal_backup(store.backup()).payload)
+            branches = _reduce(second.work.history.seed, second.work.history.commands)['branches']
+            target = deepcopy(branches['main'])
+            inherit_native_revisions(branches['alternative'], target, [edge['id']])
+            self.assertEqual([edge['id']], [row['edits'][0]['id'] for row in target['argument_revisions']])
+            self.assertNotIn('C', target.get('titles', {}))
+
+            app.switch_ref()
+            receipt = propose('O', dict(action='edit_node', node_id='O', patch={'title': 'Measured result'}))
+            show_review(receipt)
+            third = record('on main', 'Measured result')
+            self.assertEqual(original.view('main')['evidence'], third.work.history.view('main')['evidence'])
+            reopened = project_workspace(third)
+            self.assertEqual('Measured result', reopened.title('O'))
+            retained = topology_history(reopened.view)
+            self.assertIn(('Proposed node edit', '@O'), retained)
+            selection = dict(schema=SELECTION_SCHEMA, record_ids=['O'], reason_ids=[])
+            shared = prepare_share(third, selection)
+            self.assertTrue(verify_share(third, shared))
+            self.assertNotIn(b'Codex', shared)
+            exported = next(row for row in decode(shared, purpose='project')['records'] if row['kind'] == 'observation')
+            self.assertTrue({'ai', 'human'} <= set(exported['content']['origins']))
+        self.assertEqual(self.manuscript, (self.paper / 'paper.tex').read_bytes())
+
+    def test_native_node_drafts_keep_exact_original_links_and_can_attach_after_restart(self):
+        from types import SimpleNamespace
+        from claimbranch.application.paper_work_store import PaperWork
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Frame, Terminal
+        from claimbranch.application.tui_candidates_ui import candidates_ui
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        from claimbranch.core.canonical import digest
+
+        with PersonalProjectStore.create(self.work, project_id=self.project.project_id) as store:
+            store.save(self.project, preview=self.preview)
+            app = project_workspace(self.project)
+            app.recovery = PersonalProjectRecovery(store, app, self.project)
+            terminal = Terminal.__new__(Terminal)
+            terminal.app, terminal.screen = app, SimpleNamespace(getmaxyx=lambda: (38, 112))
+            terminal.native_plan_id, terminal.save_scroll, terminal.native_plan_edits = None, 0, {}
+            live = LiveTerminal(terminal)
+            self.addCleanup(live.close)
+            key = live.client_request(dict(action='begin', key=live.picker_key, client='Claude Code'))['key']
+
+            def request(cited, node):
+                terminal.app.select(cited)
+                citation = live.client_request(dict(action='cite', key=key))
+                terminal.app.select('T')
+                return dict(action='propose-node', key=key, schema='claimbranch.native-node/v1',
+                            turn_id=citation['edit_turn'], node=node)
+
+            def review():
+                terminal.modal = 'llm-review'
+                return terminal.draw_modal(Frame(112, 38)).plain()
+
+            before = self.project.work.history
+            unknown = request('C', dict(kind='claim', body=dict(statement='Unresolved claim', scope='One sample',
+                                                                role='subclaim', parent_ids=['absent'])))
+            self.assertEqual('refused', live.client_request(unknown)['status'])
+            claim = request('C', dict(kind='claim', body=dict(statement='원본 주장 후보', scope='', role='', parent_ids=[])))
+            receipt = live.client_request(claim)
+            self.assertEqual('queued', receipt['status'], receipt)
+            self.assertEqual((receipt['proposal_id'], 'C'), (receipt['node_id'], receipt['cited_id']))
+            self.assertEqual(receipt, live.client_request(claim))
+            different = deepcopy(claim)
+            different['node']['body']['statement'] = 'A second draft from the same turn.'
+            self.assertEqual('refused', live.client_request(different)['status'])
+            self.assertIn('Unlinked draft', review())
+            terminal.modal_key('e')
+            editor = candidates_ui(terminal)
+            editor.index = editor.fields.index('parent_ids')
+            editor.key('enter')
+            self.assertIn('T', {value for value, _ in editor.choices})
+            editor.key('escape')
+            editor.record['body'].update(statement='연구자가 편집한 주장', scope='현재 표본 한정')
+            editor.key('keep')
+            self.assertEqual(before, store.load().work.history)
+            self.assertIn('연구자가 편집한 주장', review())
+            terminal.modal_key('s')
+            self.assertEqual('candidate-list', terminal.modal, getattr(terminal, 'native_plan_notice', ''))
+            self.assertEqual('previously-delivered', live.client_request(claim)['status'])
+            claim_id = receipt['proposal_id']
+            editor.key('g')
+            self.assertTrue(editor.graph.selected_row().unlinked)
+
+            interpretation = request('O', dict(kind='interpretation', body=dict(statement='Different explanations fit this reading.',
+                                                                                 observation_ids=['O'])))
+            receipt = live.client_request(interpretation)
+            self.assertEqual('queued', receipt['status'], receipt)
+            comparison = review()
+            self.assertIn('Proposed link · interprets', comparison)
+            label = app.nodes['O']['content']['statement']
+            self.assertIn(label, comparison)
+            terminal.modal_key('s')
+            self.assertEqual('candidate-list', terminal.modal, getattr(terminal, 'native_plan_notice', ''))
+            interpretation_id = receipt['proposal_id']
+            saved = store.load()
+            self.assertEqual(before, saved.work.history)
+            self.assertEqual(saved.payload, split_personal_backup(store.backup()).payload)
+            snapshot = decode(saved.work.payload, purpose='project')['workspace']
+            origin = next(lineage for row in snapshot['proposals']['origins'] for lineage in row['lineages']
+                          if lineage['revisions'][0]['amendment']['id'] == interpretation_id)
+            revision = origin['revisions'][0]
+            revision['amendment']['body']['observation_ids'] = ['unavailable']
+            revision['native_origin']['initial_amendment_digest'] = digest(revision['amendment'])
+            candidate = next(record for work in snapshot['authoring']['candidates'] for record in work['records']
+                             if record['id'] == interpretation_id)
+            candidate['body']['observation_ids'] = ['unavailable']
+            with self.assertRaisesRegex(ContractError, 'Choose recorded observation cards'):
+                PaperWork.create(saved.work.history, workspace=snapshot)
+
+            reopened = project_workspace(saved)
+            reopened.recovery = PersonalProjectRecovery(store, reopened, saved)
+            terminal.app = reopened
+            episode = reopened.episode_id
+            claim_work = reopened.paper.candidates(episode, 'main', 'C')
+            reading_work = reopened.paper.candidates(episode, 'main', 'O')
+            self.assertNotIn(claim_id, claim_work.selected)
+            self.assertNotIn(interpretation_id, reading_work.selected)
+            self.assertTrue(claim_work.origins[claim_id].ai_influenced)
+            self.assertEqual('연구자가 편집한 주장', claim_work.records[claim_id]['body']['statement'])
+            self.assertTrue(any(row['type'] == 'interprets' and row['source_id'] == interpretation_id and row['target_id'] == 'O'
+                                for row in reading_work.project()['graph']['relations']))
+            editor.owner_key = (episode, 'main', 'C')
+            editor.open('list')
+            editor.key('h')
+            source = terminal.draw_modal(Frame(112, 38)).plain()
+            self.assertIn('원본 주장 후보', source)
+            self.assertIn('연구자가 편집한 주장', source)
+            editor.open('list')
+            editor.key('g')
+            editor.key('c')
+            editor.index = next(i for i, choice in enumerate(editor.choices) if choice[0] == 'T')
+            editor.key('enter')
+            editor.key('keep')
+            reopened.recovery.save(reopened)
+            persisted = project_workspace(store.load()).paper.candidates(episode, 'main', 'C')
+            self.assertEqual(['T'], persisted.records[claim_id]['body']['parent_ids'])
+            self.assertNotIn(claim_id, persisted.selected)
+            self.assertTrue(persisted.origins[claim_id].ai_influenced)
+            self.assertTrue(any(row['type'] == 'part-of' and row['source_id'] == claim_id
+                                for row in persisted.project()['graph']['relations']))
+
+            competing = request('O', dict(kind='interpretation', body=dict(statement='A second linked interpretation.',
+                                                                           observation_ids=['O'])))
+            self.assertEqual('queued', live.client_request(competing)['status'])
+            review()
+            terminal.modal_key('s')
+            self.assertEqual('llm-review', terminal.modal)
+            self.assertIn('already has an interpretation draft', terminal.native_plan_notice)
+            terminal.modal_key('d')
+            unlinked = request('O', dict(kind='interpretation', body=dict(statement='An interpretation with no links yet.',
+                                                                          observation_ids=[])))
+            # Reopen has its own graph and work handles. This receipt still belongs to the same live linked session.
+            receipt = live.client_request(unlinked)
+            self.assertEqual('queued', receipt['status'], receipt)
+            review()
+            terminal.modal_key('s')
+            self.assertEqual('candidate-list', terminal.modal, getattr(terminal, 'native_plan_notice', ''))
+            editor.key('g')
+            self.assertTrue(editor.graph.selected_row().unlinked)
+
+    def test_native_topology_reviews_keep_the_citation_original_and_human_changes(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from claimbranch.application.canonical_share import SELECTION_SCHEMA, prepare_share
+        from claimbranch.application.native_graph_proposals import topology_history
+        from claimbranch.application.paper_work_store import PaperWork
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Frame, Terminal
+        from claimbranch.application.tui_candidates_ui import candidates_ui
+        from claimbranch.application.tui_graph_edit import disconnect_ui
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        from claimbranch.core.canonical import digest
+
+        history = self.project.work.history
+        initial = history.append(dict(schema_version=history.schema_version, id='native-review-branch',
+            project_id=self.project.project_id, episode_id=history.episodes()[-1]['id'],
+            created_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            operation_type='create-imported-reasoning-branch', expected_heads=dict(history.heads),
+            evidence_watermark=history.watermark, payload={}))
+        with PersonalProjectStore.create(self.work, project_id=self.project.project_id) as store:
+            store.save(self.project, preview=self.preview)
+            project = self.project.with_work(PaperWork.create(initial))
+            store.save(project)
+            app = project_workspace(project)
+            app.recovery = PersonalProjectRecovery(store, app, project)
+            terminal = Terminal.__new__(Terminal)
+            terminal.app = app
+            terminal.screen = SimpleNamespace(getmaxyx=lambda: (34, 110))
+            terminal.native_plan_id, terminal.save_scroll = None, 0
+            terminal.native_plan_edits = {}
+            live = LiveTerminal(terminal)
+            self.addCleanup(live.close)
+            key = live.client_request(dict(action='begin', key=live.picker_key, client='Codex'))['key']
+            frame = Frame(110, 34)
+
+            def propose(node, change):
+                app.select(node)
+                citation = live.client_request(dict(action='cite', key=key))
+                request = dict(action='propose-topology', key=key, schema='claimbranch.native-topology/v1',
+                               turn_id=citation['edit_turn'], change=change)
+                app.select('T')
+                receipt = live.client_request(request)
+                return citation, request, receipt
+
+            def record(reason, *, fail_once=False):
+                terminal.modal = 'llm-review'
+                terminal.draw_modal(frame)
+                terminal.modal_key('r')
+                self.assertEqual('disconnect-argument', terminal.modal)
+                ui = disconnect_ui(terminal)
+                ui.key(('paste', reason))
+                ui.key('keep')
+                self.assertEqual('preview', ui.phase, ui.notice)
+                ui.key('end')
+                ui.draw(frame)
+                ui.key('r')
+                ui.draw(frame)
+                ui.key(('paste', 'record'))
+                if fail_once:
+                    prior = store.load().work.history
+                    save = store.save
+
+                    def fail_new_history(work):
+                        if work.work.history != prior:
+                            raise OSError('Simulated interruption before replacement')
+                        return save(work)
+
+                    with patch.object(store, 'save', side_effect=fail_new_history):
+                        ui.key('enter')
+                    self.assertEqual(prior, store.load().work.history)
+                    self.assertIn(terminal.native_plan_id, terminal.native_plans)
+                    self.assertIn('interruption', ui.notice)
+                ui.key('enter')
+                self.assertIsNone(terminal.modal, ui.notice)
+                return store.load()
+
+            initial = store.load().work.history
+            _, _, refused = propose('O', dict(action='create_edge', body=dict(source_id='C', target_id='T',
+                edge_type='qualifies', rationale='Unrelated proposal.')))
+            self.assertEqual('refused', refused['status'])
+            change = dict(action='create_edge', body=dict(source_id='O', target_id='T', edge_type='qualifies',
+                                                          rationale='This applies only to the original sample.'))
+            citation, request, receipt = propose('O', change)
+            self.assertEqual('queued', receipt['status'], receipt)
+            self.assertEqual(receipt, live.client_request(request))
+            self.assertEqual(initial, store.load().work.history)
+            edge = receipt['proposal_id']
+            terminal.modal = 'llm-review'
+            terminal.draw_modal(frame)
+            terminal.modal_key('e')
+            editor = candidates_ui(terminal)
+            editor.record['body']['rationale'] = '원본 표본의 측정 조건에서만 해석합니다.'
+            editor.key('keep')
+            updated = record('표본 밖으로 일반화하기에는 근거가 부족합니다.', fail_once=True)
+            history = updated.work.history
+            self.assertEqual('previously-delivered', live.client_request(request)['status'])
+            source = history.view('main')['argument_connections'][-1]['native_source']
+            self.assertEqual({k: v for k, v in citation.items() if k != 'edit_turn'}, source['source']['citation'])
+            self.assertEqual(change, source['source']['request'])
+            self.assertEqual('원본 표본의 측정 조건에서만 해석합니다.', source['reviewed']['body']['rationale'])
+            self.assertIn(('AI source', f'Codex · {edge}'), topology_history(project_workspace(updated).view))
+            shared = prepare_share(updated, dict(schema=SELECTION_SCHEMA, record_ids=[edge, 'O', 'T'], reason_ids=[]))
+            exported = next(row for row in decode(shared, purpose='project')['records'] if row['kind'] == 'scientific-edge')
+            self.assertEqual(['ai', 'human'], exported['content']['origins'])
+            self.assertNotIn(b'Codex', shared)
+
+            command = decode(history.commands[-1], purpose='history')
+            dangling = deepcopy(command)
+            dangling['payload']['reviewed']['body']['target_id'] = 'unknown-card'
+            with self.assertRaisesRegex(ContractError, 'unknown or invalid endpoint'):
+                initial.append(dangling)
+            forged = deepcopy(command)
+            altered = forged['payload']['source']
+            altered['citation']['fields']['statement'] = 'A different result.'
+            altered['citation_digest'] = digest(altered['citation'])
+            with self.assertRaisesRegex(ContractError, 'quoted card differs'):
+                PaperWork.create(initial.append(forged))
+
+            _, _, receipt = propose('O', dict(action='delete_edge', edge_id=edge,
+                                               rationale='Drop the redundant qualification.'))
+            self.assertEqual('queued', receipt['status'], receipt)
+            removed = record('Use the narrower claim to cite this measurement instead.')
+            self.assertEqual(edge, removed.work.history.view('main')['argument_disconnections'][-1]['records'][0]['id'])
+            removed_history = removed.work.history
+            retry = decode(removed_history.commands[-1], purpose='history')
+            retry.update(id='replayed-native-removal', expected_heads=dict(removed_history.heads))
+            with self.assertRaisesRegex(ContractError, 'already recorded'):
+                removed_history.append(retry)
+            _, _, refused = propose('O', dict(action='delete_node', node_id='O', rationale='Remove the observation.'))
+            self.assertEqual('refused', refused['status'])
+            app.switch_ref()
+            _, _, receipt = propose('C', dict(action='delete_node', node_id='C', rationale='Drop the narrower claim.'))
+            self.assertEqual('queued', receipt['status'], receipt)
+            app.switch_ref()
+            retired = record('This interpretation lacks a comparison at the same setting.')
+            self.assertEqual('alternative', app.ref)
+            self.assertEqual('C', retired.work.history.view('alternative')['argument_retirements'][-1]['records'][0]['id'])
+            self.assertEqual(removed.work.history.view('main'), retired.work.history.view('main'))
+            self.assertEqual(initial.view('main')['evidence'], retired.work.history.view('main')['evidence'])
+            self.assertEqual(retired.payload, split_personal_backup(store.backup()).payload)
+        self.assertEqual(self.manuscript, (self.paper / 'paper.tex').read_bytes())
+
+    def test_disconnect_review_preserves_the_shared_result_and_original_export(self):
+        from types import SimpleNamespace
+        from claimbranch.application.canonical_share import SELECTION_SCHEMA, prepare_share, verify_share
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Frame, Terminal
+        from claimbranch.application.tui_graph_edit import disconnect_ui
+        from claimbranch.application.paper_service import PaperService
+
+        with PersonalProjectStore.create(self.work, project_id=self.project.project_id) as store:
+            store.save(self.project, preview=self.preview)
+            app = project_workspace(self.project)
+            app.recovery = PersonalProjectRecovery(store, app, self.project)
+            app.select('O')
+            terminal = Terminal.__new__(Terminal)
+            terminal.app = app
+            terminal.screen = SimpleNamespace(getmaxyx=lambda: (34, 110))
+            ui = disconnect_ui(terminal)
+            ui.open()
+            edge = ui.edges[0]['record_id']
+            scope = dict(schema=SELECTION_SCHEMA, record_ids=[edge], reason_ids=[])
+            original_share = prepare_share(self.project, scope)
+            original_graph = self.project.work.history.view('main')
+            ui.key('enter')
+            ui.key(('paste', 'Leave the measured result available for a different claim.'))
+            ui.key('keep')
+            self.assertEqual('preview', ui.phase)
+            self.assertEqual(original_graph, store.load().work.history.view('main'))
+            preview = ui.draw(Frame(110, 34)).plain()
+            self.assertIn('Both endpoint cards remain', preview)
+            ui.key('r')
+            ui.draw(Frame(110, 34))
+            ui.key(('paste', 'record'))
+            ui.key('enter')
+            updated = store.load()
+            self.assertIsNone(terminal.modal)
+            self.assertEqual(original_graph['evidence'], updated.work.history.view('main')['evidence'])
+            self.assertNotIn(edge, {record['id'] for record in updated.work.history.view('main')['changes']})
+            self.assertEqual(original_graph, updated.work.history.view('main',
+                at_operation=decode(self.project.work.history.commands[-1], purpose='history')['id']))
+            query = PaperService(updated.work.history).query('main')
+            self.assertIn('O', {record['id'] for record in query['nodes']})
+            reopened = project_workspace(updated)
+            reopened.select('O')
+            self.assertTrue(reopened.selected_row().unlinked)
+            self.assertEqual(edge, query['argument_disconnections'][0]['records'][0]['id'])
+            self.assertEqual(updated.payload, split_personal_backup(store.backup()).payload)
+            with self.assertRaisesRegex(ContractError, 'Unavailable selected scientific record'):
+                prepare_share(updated, scope)
+            self.assertTrue(verify_share(self.project, original_share))
+            self.assertTrue(verify_share(updated, prepare_share(updated, {**scope, 'record_ids': ['O']})))
+            from claimbranch.application.tui_candidates_ui import candidates_ui
+            app.select('O')
+            editor = candidates_ui(terminal)
+            editor.enter('connect')
+            editor.record['body'].update(target_id='T', edge_type='qualifies',
+                                         rationale='Use the same result in the thesis at a narrower scope.')
+            editor.key('r')
+            self.assertEqual('disconnect-argument', terminal.modal, editor.notice)
+            ui.draw(Frame(110, 34))
+            ui.key('escape')
+            self.assertEqual('candidate-form', terminal.modal)
+            self.assertEqual(updated.work.history, store.load().work.history)
+            editor.key('r')
+            ui.draw(Frame(110, 34))
+            ui.key('r')
+            ui.draw(Frame(110, 34))
+            ui.key(('paste', 'record'))
+            ui.key('enter')
+            reconnected = project_workspace(store.load())
+            self.assertIsNone(terminal.modal, ui.notice)
+            self.assertEqual(updated.work.history.view('main')['evidence'], reconnected.paper.history.view('main')['evidence'])
+            self.assertTrue(any(row['source_id'] == 'O' and row['target_id'] == 'T' and row['type'] == 'qualifies'
+                                for row in reconnected.view['relations']))
+            self.assertEqual(edge, reconnected.view['argument_disconnections'][0]['records'][0]['id'])
+        self.assertEqual(self.manuscript, (self.paper / 'paper.tex').read_bytes())
+
+    def test_disconnect_is_scoped_to_the_selected_reasoning_branch(self):
+        from claimbranch.application.graph_edits import prepare_disconnect, prepare_retirement
+        from claimbranch.application.paper_work_store import PaperWork
+        from datetime import datetime, timezone
+        history = self.project.work.history
+        active = history.episodes()[-1]['id']
+        branched = history.append(dict(schema_version=history.schema_version, id='disconnect-test-fork',
+            project_id=self.project.project_id, episode_id=active,
+            created_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            operation_type='create-imported-reasoning-branch', expected_heads=dict(history.heads),
+            evidence_watermark=history.watermark, payload={}))
+        before = self.project.with_work(PaperWork.create(branched))
+        edge = next(row['id'] for row in branched.view('main')['changes'] if row['kind'] == 'scientific-edge')
+        detached, review = prepare_disconnect(before, episode=active, ref='alternative', edge_id=edge,
+                                                 rationale='Compare the interpretation with this link removed.')
+        self.assertEqual('alternative', review['record']['ref'])
+        self.assertEqual(branched.view('main'), detached.work.history.view('main'))
+        self.assertNotIn(edge, {row['id'] for row in detached.work.history.view('alternative')['changes']})
+        retired, change = prepare_retirement(detached, episode=active, ref='alternative', node_id='C',
+                                            rationale='Keep the claim only on main.')
+        self.assertEqual('C', change['record']['records'][0]['id'])
+        self.assertEqual(branched.view('main'), retired.work.history.view('main'))
+        self.assertNotIn('C', {row['id'] for row in retired.work.history.view('alternative')['claims']})
+        self.assertEqual(branched.view('main')['evidence'], retired.work.history.view('alternative')['evidence'])
+
+    def test_remove_recorded_card_keeps_its_writing_evidence_and_historical_view(self):
+        from types import SimpleNamespace
+        from claimbranch.application.canonical_share import SELECTION_SCHEMA, prepare_share
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Frame, Terminal
+        from claimbranch.application.tui_graph_edit import disconnect_ui
+        from claimbranch.application.paper_service import PaperService
+
+        project, _ = self.register('abstract', expresses=('C',))
+        history = project.work.history
+        before_graph = PaperService(history).query('main')
+        scope = dict(schema=SELECTION_SCHEMA, record_ids=['C'], reason_ids=[])
+        self.assertTrue(prepare_share(project, scope))
+        with PersonalProjectStore.create(self.work, project_id=project.project_id) as store:
+            store.save(project, preview=self.preview)
+            app = project_workspace(project)
+            app.recovery = PersonalProjectRecovery(store, app, project)
+            app.select('C')
+            owner = app.context_key()
+            app.keep_note('판단을 시작할 때의 메모')
+            app.keep_draft('다른 가설도 가능하다.', '표본을 다시 대조한다.')
+            app.review.candidates().put({'id': 'parked-plan', 'kind': 'experiment-plan',
+                'body': {'claim_id': 'C', 'objective': '나중에 검토할 실험', 'status': 'planned',
+                         'conditions': '', 'metric': {'name': '', 'definition': '', 'comparison': '', 'unit': ''}}})
+            terminal = Terminal.__new__(Terminal)
+            terminal.app = app
+            terminal.screen = SimpleNamespace(getmaxyx=lambda: (34, 110))
+            ui = disconnect_ui(terminal)
+            ui.open(retire=True)
+            ui.key(('paste', 'Drop the claim from the current revision.'))
+            ui.key('keep')
+            self.assertEqual('preview', ui.phase, ui.notice)
+            self.assertIn('Remove link', ui.draw(Frame(110, 34)).plain())
+            self.assertEqual(before_graph, PaperService(store.load().work.history).query('main'))
+            ui.key('end')
+            ui.draw(Frame(110, 34))
+            ui.key('r')
+            ui.draw(Frame(110, 34))
+            ui.key(('paste', 'record'))
+            ui.key('enter')
+            self.assertIsNone(terminal.modal, ui.notice)
+            updated = store.load()
+            self.assertEqual(history.commands, updated.work.history.commands[:-1])
+            reopened = project_workspace(updated)
+            self.assertNotIn('C', reopened.nodes)
+            self.assertIn('O', reopened.nodes)
+            self.assertEqual('판단을 시작할 때의 메모', reopened.notes[owner])
+            self.assertEqual('다른 가설도 가능하다.', reopened.drafts[owner]['text'])
+            self.assertIn('parked-plan', reopened.review.candidate_works[owner].records)
+            with self.assertRaisesRegex(ContractError, 'owning card is unavailable'):
+                reopened.review.candidate_works[owner].project()
+            self.assertEqual(history.view('main')['evidence'], updated.work.history.view('main')['evidence'])
+            self.assertEqual([], updated.work.history.view('main')['manuscript_anchors']['abstract']['expresses'])
+            self.assertTrue(prepare_share(updated, {**scope, 'record_ids': ['abstract', 'O']}))
+            with self.assertRaisesRegex(ContractError, 'Unavailable selected scientific record'):
+                prepare_share(updated, scope)
+            terminal.app = reopened
+            ui.open(retire=True, history=True)
+            archive = '\n'.join(ui.lines(110))
+            self.assertIn('판단을 시작할 때의 메모', archive)
+            self.assertIn('나중에 검토할 실험', archive)
+            self.assertEqual(updated.payload, split_personal_backup(store.backup()).payload)
+        self.assertEqual(self.manuscript, (self.paper / 'paper.tex').read_bytes())
+
     def edit(self,key='C',project=None,**body):
         p=project or self.project;r=editable_record(p,key);r['title']='Rubric improvement does not establish writing quality';r['body'].update(body)
         return prepare_edits(p,[r],'Retain the scientific limitation.')

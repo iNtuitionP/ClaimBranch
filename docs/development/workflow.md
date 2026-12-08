@@ -2,7 +2,7 @@
 kind: development
 status: active
 owners: maintainers
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-23
 canonical_for: repository-local validation commands and documentation enforcement
 ---
 
@@ -730,7 +730,179 @@ EOF at the creation prompt cancels before writing. Interrupted/failed setup may
 retain incomplete disposable children: preserve them and retry in a fresh private
 folder with working Git. The command does not delete or overwrite those children.
 
-Use `;` → **Ask AI about this context**, or `A`. Space selects recorded nodes and
+Open **;** and click **Add node**, **Add branch** or **Connect**. You can
+also use the arrow keys and Enter. **Add node** offers a claim, interpretation,
+unrun experiment or result draft. Write a claim or unrun experiment and
+keep it before choosing its connection. In the draft list, **g** opens the
+graph and **c Connect** on the disconnected card chooses its claim.
+Keep the form to reuse that card's identity. **Add branch** fills the parent
+from the selected claim. **Connect** starts an edge from an eligible card
+and asks for the other endpoint, direction and relationship.
+
+On a saved paper project, choose **; → Remove connection**, pick the
+recorded link, and write the reason. **Ctrl+S** prepares the comparison.
+After reading it, press **r** and type **record** to apply it to this branch.
+Use **; → Removed connections** to read previous links and reasons. The two
+endpoint cards and their shared evidence are still available. The draft
+list or the graph's **Unlinked** group helps you find records to connect.
+
+To reconnect recorded cards, use **Connect** and fill the other endpoint,
+type and reason. Press **r** in the form to compare the new link, then
+record it from the review. The node IDs stay the same.
+
+Use **; → Remove node** to review removal of a claim, interpretation or
+unrun plan. The comparison lists its affected links. The action may ask
+you to reassign a dependent claim or plan first. **; → Removed nodes**
+shows the original card, the reason and writing saved with its owner.
+
+Open **/ Format** on an empty line in a note or draft prose field.
+Choose **Note template** to insert editable Markdown headings for the card's
+kind. You can also begin with an empty field or choose a single format.
+
+Open **; → Open or return to LLM terminal** (press **;** and then **t**) once
+for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
+inside the ClaimBranch screen. At 112 columns or wider the graph and CLI are
+side by side. Click either visible panel to give it keyboard focus when mouse
+input is enabled. Click a visible graph card to select it and focus the
+graph in the same action. This also works in the graph without a CLI.
+Clicking an empty part of the graph or the CLI panel preserves selection.
+**F6** or `Ctrl+\` also moves focus and switches
+views in a narrower terminal. To set up the optional emulator in an isolated environment, create
+a Python 3.13 virtual environment and run its Python with
+`-m pip install "pyte==0.8.2"`. Use that Python to run ClaimBranch.
+Without the emulator the launcher uses an available Herdr or tmux split, or
+Terminal.app on macOS.
+
+Choose Claude Code, Codex or Gemini CLI from the installed commands. The
+selected CLI uses its regular login, API credentials, model and tools. The
+embedded process inherits the launch environment. If Claude Code asks whether
+you trust the session folder, review its hook prompt and select **Yes, I trust
+this folder** to continue. On Claude Code 2.1.333, Enter on the default **No,
+exit** returns to the picker. The picker reports how the CLI exited and lets
+you try again. Type `q` at the picker to close it.
+
+The built-in panel shows **Next citation** and the card title above the CLI.
+Use **; → Inspect next LLM citation** to read the allowed excerpt and
+its revision. The preview shows whether the citation is pinned.
+The highlighted panel title and the keyboard footer show where typing goes.
+The CLI prompt hook fetches the currently selected graph card as you submit a
+question. For example, ask about a claim, move the graph cursor to a run, then
+ask about the method in the same terminal. The second turn carries the run’s
+`@id`, scientific excerpt and revision. With an external CLI, the graph footer
+previews the reference.
+To keep discussing a particular node while browsing, press **A** on it. Press
+**A** again anywhere in the graph outline to resume following selection. A stale
+pin supplies no citation. This linkage applies to CLIs started in the linked
+terminal. Codex may ask about folder trust first, then offer **Review hooks**.
+Inspect the session's ClaimBranch `UserPromptSubmit` hook before trusting it.
+In a running Codex session, open the same review with `/hooks`. The graph
+shows **LLM hook pending** until it receives a
+submit-hook request. A disabled hook leaves the conversation without automatic
+citations. Selected scientific text, ID, revision and source signals can enter
+the CLI's history and its provider's context. Manuscript anchors and critique nodes share their ID and kind only. An unavailable citation is indicated in the hook response.
+[Cursor citation boundary](../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md)
+
+For the linked-terminal authoring slice, select a claim and ask Claude Code or
+Codex explicitly to propose an unrun experiment. The session's
+`graph-authoring` skill delivers a typed plan to the graph. Return focus to the
+graph and open **; → Review LLM proposals** to inspect the original claim,
+the plan and its proposed `tests` link. On the graph, `+` marks a claim with
+a pending proposal. Use **e Edit** to open the existing experiment form,
+then return to the comparison and press **s Save draft**. Before saving,
+check the cited claim and any updated claim text shown in the comparison.
+Use **Tab** for the next proposal or **d Dismiss** to clear the displayed
+one. The queue stays available after the CLI exits and clears when the
+graph closes.
+
+After saving, **g** in the argument-drafts list opens the unrun plan and
+its `tests` link. **h** shows the original proposal, cited revision and your
+edits. Use **; → Open argument drafts** for the owning claim when you
+return. Your private project and its backup retain the draft and its
+lineage. If saving asks you to reopen because the result is uncertain,
+reopen and check the draft list for the proposal before making another
+request. Saving the draft leaves it ready for separate scientific review.
+
+You can also ask for a draft claim or interpretation. In **Review LLM
+proposals**, read its proposed statement and any `part-of` or `interprets`
+links. Use **e Edit** and **s Save draft**. A draft with no selected links
+appears under **Unlinked** in the draft graph. Select it and press **c Connect**
+to choose the recorded parent or observations while keeping the same draft
+identity. **h** in the argument drafts list shows the original proposal and
+your edits after reopening. Press **Space** in the draft list to select the
+kept claim or interpretation for a separate scientific review.
+
+In a saved personal paper profile, use **r Review** in that same list on a
+proposed connection, removal or edit to an existing record. Use **e Edit**
+first to adjust its fields. Write your
+own reason, press **Ctrl+S**, and read the comparison through to the end.
+Choose **r Record** and type `record` to confirm. The review follows the
+original citation and branch even if you browsed to another card while the
+CLI answered. The saved comparison returns you to the branch it changed.
+Use **; → Recorded LLM changes** on that branch to read
+the retained proposal and your reason after reopening. Removed nodes and
+connections also appear in their respective history views.
+
+An edit compares the previous and proposed values and any connected
+manuscript references to review. Completed experiments and observations
+accept display-title suggestions here. Reopen ordinary manual card edits
+with **n** on the original card, or the recorded connection editor on the
+original edge. The checkpoint restores your fields. Press **Ctrl+S** to
+prepare a fresh comparison when you are ready to review them. If the graph
+changed since you started, use **Ctrl+O** then **Ctrl+F** to refresh unchanged
+fields and keep your edits for the comparison.
+
+For managed Chat, choose **Cite in local Chat** from `;` (or press `;A`)
+on a claim or experiment and type a question. Esc returns to the graph.
+Repeat `;A` on a second record to add its citation to the
+same question. From the graph Tab resumes writing. Inside Chat, Tab selects
+the citation list, arrows choose a record and Delete removes it. Wide terminals
+show both panes. Narrow terminals show the focused pane. To restore the
+ordinary pane cycle, choose **Hide Chat pane** in actions. **Resume Chat**
+returns to the same question. Questions are local
+to this session and usable with AI off. When browsing another judgment, the
+named action **Use this judgment for Chat** opens its separate draft. Quit
+prompts before discarding questions and citations.
+
+With the supported personal Mac Codex profile, Ctrl+S in Chat opens the cited
+context for the question's original judgment. Inspect fields with `r`. Space
+selects a record or relation. For a selected relation, `r` shows the source
+and target and `b` explicitly includes both endpoints. Choose up to two retained
+replies from that judgment with `h`. Earlier answers start unselected. If the
+paper changed since citation, read the comparison and confirm updated fields,
+or return to Chat and remove an unavailable citation. Enter opens the exact
+HTTP preview. Read through End, then Enter dispatches once through the existing
+connection. Escape from either review keeps the question, citations and reply
+choices. After confirmation, the graph returns to browsing. Tab resumes Chat
+with an empty question. A pending, ready or failed status belongs to the
+judgment that sent it. Keep typing while waiting. Ctrl+R in Chat opens that
+judgment’s questions, newest first. Enter reads the answer with the records
+and revision used for the question. Press 1, 2 or 3 to select a passage for
+a claim, unrun plan or scientific connection. If browsing another judgment,
+press j in the answer to visit its owner first. Preview the passage before
+creating the editable draft. Recording uses the existing human review.
+After reopening a project, retained answers remain available through AI
+response history with AI off. Unsent next questions last for the session.
+
+For a manual clipboard transfer on macOS, press **;A** on a graph record, **Esc**, then **; → Open Claude Code
+terminal** to use your own Claude subscription. Enter opens the installed
+`claude` in a new right-hand Herdr pane or a Terminal.app window. macOS may
+ask for permission to control Terminal.app. Each launch creates the displayed, fresh private directory under `~/Library/Caches`.
+Claude Code uses
+its own file permissions, settings, tools and history. Sign in inside Claude
+Code with your Claude account and check `/status` for the active authentication
+method. ClaimBranch stores no Claude login or subscription credential.
+[Claude Code authentication](https://code.claude.com/docs/en/authentication)
+
+To bring selected science, press **p** in the launcher and inspect the exact
+clipboard excerpt. **End → c** copies your question and its cited records to
+the macOS system clipboard, which may sync to other devices. Paste at the ready
+Claude prompt and submit there yourself. You can copy a later excerpt into the
+same pane. Prior replies and other writing stay out of the excerpt. When the
+projection refuses private critiques or unqualified imported data, the local
+draft stays available. The external conversation remains in Claude Code. Its
+replies do not enter ClaimBranch history or change the graph automatically.
+
+Use `;` → **Ask AI about this context**. Space selects recorded nodes and
 scientific relations, `r` reads full context, and `d` explicitly includes an
 unfinished judgment. Relation endpoints must be selected. Enter previews the
 exact task, destination, scientific fields, redactions, draft and digest. Read
@@ -1003,8 +1175,8 @@ python3.13 -m claimbranch project open --directory /path/to/private-work --provi
 ```
 
 `project init` accepts the same optional flag. Without it, personal projects
-remain AI-off. With it, the header says **AI preview**: `A` or **Ask AI about this
-context** opens the existing recorded-context picker. Space selects records;
+remain AI-off. With it, the header says **AI preview**. Choose **Ask AI about this
+context** from `;` to open the existing recorded-context picker. Space selects records;
 `r` reads complete fields, `d` explicitly includes the kept unfinished judgment/
 reason and `p` cycles critique, planned-experiment and evidence-comparison tasks.
 Enter prepares the complete unsent API request or explicitly labeled Codex
@@ -1483,7 +1655,7 @@ python3.13 -m claimbranch provider configure-codex --directory /path/to/new-priv
 python3.13 -m claimbranch project open --directory /path/to/private-work --provider-directory /path/to/new-private-provider
 ```
 
-In the graph press `A`, choose recorded context with Space, optionally include
+In the graph choose **Ask AI about this context** from `;`, select recorded context with Space, optionally include
 kept draft text with `d`, and Enter to preview the full HTTP content. Read it
 with PgDn/End; Enter sends that exact request, while Esc cancels. The preview
 names destination, model, account usage, limits and unknown service retention.

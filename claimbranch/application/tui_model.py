@@ -1,4 +1,5 @@
 """Disposable terminal projection of the synthetic paper, never a scientific writer."""
+from claimbranch.core.canonical import ContractError
 from claimbranch.core.graph_vocabulary import CLAIM_ROLES, NODE_KINDS, node_order
 from .tui_retention import recovery_copy
 from collections import deque
@@ -184,13 +185,7 @@ class TerminalWorkspace:
         """Stable aliases over this fixture, independent of lens or selection."""
         if node_id in getattr(self, '_label_overrides', {}):
             return self._label_overrides[node_id]
-        kind = self.nodes[node_id]["kind"]
-        if self.kind(node_id) == "THESIS":
-            return "T"
-        keys = sorted(key for key, node in self.nodes.items()
-                      if node["kind"] == kind and self.kind(key) != "THESIS")
-        prefix = NODE_KINDS[kind].alias
-        return prefix + str(keys.index(node_id) + 1)
+        return self._node_labels[node_id]
 
     def caption(self, node_id):
         """A visibly abbreviated source excerpt, never an inferred proposition."""
@@ -202,10 +197,12 @@ class TerminalWorkspace:
         return sorted(key for key, node in self.nodes.items() if node["kind"] == "observation")
 
     def evidence_label(self, node_id):
-        for key in self.evidence_ids():
-            if key not in self._evidence_labels:
-                self._evidence_labels[key] = f"E{len(self._evidence_labels) + 1}"
-        count = len({link.target_id for link in self.claim_uses(node_id)})
+        if not self._evidence_labels_current or node_id not in self._evidence_labels:
+            for key in self.evidence_ids():
+                if key not in self._evidence_labels:
+                    self._evidence_labels[key] = f"E{len(self._evidence_labels) + 1}"
+            self._evidence_labels_current = True
+        count = self._evidence_uses.get(node_id, 0)
         return f"{self._evidence_labels[node_id]} · {count} claim{'s' if count != 1 else ''}"
 
     def claim_uses(self, node_id=None):
@@ -225,7 +222,29 @@ class TerminalWorkspace:
         return (self.evidence_label(node_id) if self.nodes[node_id]['kind'] == 'observation'
                 else self.node_label(node_id) + ' / ' + self.kind(node_id))
 
+    def _index_labels(self):
+        # Evidence numbers belong to the session and are assigned on first use.
+        # Aliases and claim-use counts come from this particular projection.
+        self._evidence_labels_current = False
+        counters = {}
+        self._node_labels = {}
+        for key in sorted(self.nodes):
+            kind = self.nodes[key]["kind"]
+            if self.kind(key) == "THESIS":
+                self._node_labels[key] = "T"
+            else:
+                counters[kind] = counters.get(kind, 0) + 1
+                self._node_labels[key] = NODE_KINDS[kind].alias + str(counters[kind])
+        targets = {}
+        for edge in self.view["relations"]:
+            source, target = edge["source_id"], edge["target_id"]
+            if (edge["scientific"] and self.nodes[source]["kind"] == "observation"
+                    and self.nodes[target]["kind"] == "claim"):
+                targets.setdefault(source, set()).add(target)
+        self._evidence_uses = {source: len(claims) for source, claims in targets.items()}
+
     def _finish_outline(self):
+        self._index_labels()
         self._fold_inventory_cache = {}
         self._row_by_path = {row.path: row for row in self._outline_rows}
         self.occurrences = {key: 0 for key in self.nodes}
@@ -729,6 +748,8 @@ class TerminalWorkspace:
 
     def work_key(self):
         owner = self.paper.work_owner(self.episode_id, self.ref, self.selected_id)
+        if owner[2] not in self.nodes:
+            return self.context_key()
         return owner if self.series else owner[1:]
 
     def writing_key(self, mode):
@@ -736,6 +757,9 @@ class TerminalWorkspace:
 
     def open_work_key(self, key):
         owner = self.full_context(key)
+        view = self.service.query(owner[1], episode_id=owner[0])
+        if owner[2] not in {node['id'] for node in view['nodes']}:
+            raise ContractError('This card was removed. Open Removed nodes to read its writing.')
         changed = self.paper.work_owner(*owner) != owner
         self.paper.activate_work(owner, owner[2])
         self.open_context_key(key)
@@ -744,7 +768,8 @@ class TerminalWorkspace:
 
     def work_labels(self):
         owner = self.full_context(self.work_key())
-        return ', '.join(self.node_label(key) + (' (different judgment)' if self.paper.work_owner(*owner[:2], key) != owner else '')
+        return ', '.join((self.node_label(key) if key in self.nodes else '@' + key + ' (removed)') +
+                         (' (different judgment)' if self.paper.work_owner(*owner[:2], key) != owner else '')
                          for key in self.paper.work_nodes(owner))
 
     def switch_context(self, episode_id, ref, *, refresh=False):

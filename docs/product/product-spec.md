@@ -2,7 +2,7 @@
 kind: product-spec
 status: draft
 owners: maintainers
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-23
 canonical_for: intended product behavior and boundaries
 ---
 
@@ -612,6 +612,55 @@ The AI-off path is complete. No empty “ask AI” state blocks the workflow.
 
 ### 6.4 Request optional AI help and learn serving
 
+In either graph lens the researcher can collect specific records into a local
+question and keep writing while browsing. Each question belongs to the judgment
+where it began. Another citation, a focus change or a resize preserves that
+ownership. Opening Chat and composing are available with AI off. A connected
+researcher reviews the question against its original branch. Changed citations
+require comparison, and a scientific relation discloses both explicitly chosen
+endpoints. The exact request includes only the selected discussion context and
+any prior answers the person chose. A reply belongs to that original judgment.
+The researcher can continue writing, then inspect the original question,
+answer and cited revision together. Choosing a passage prepares a draft for
+separate scientific review. See the
+[terminal workflow](../development/workflow.md#personal-project-writing-in-the-terminal).
+
+With a linked AI terminal open, selecting a card supplies its @reference to
+the next question on submission. The researcher can pin a card while browsing.
+The reference identifies the quoted card, including its identity, revision and
+available provenance. The CLI owns its account and conversation. The researcher
+owns subsequent scientific changes. The separate managed multi-record composer
+remains a named action. See the [cursor citation decision](../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md).
+
+The linked-terminal authoring slice can receive one typed unrun-plan proposal
+from a Claude Code or Codex question that cited a claim. Its review shows the
+original claim and proposed `tests` link even after navigation changes. Pending
+proposals live in the graph session. The researcher can edit, save as an
+unrun draft or dismiss a proposal. A saved plan retains its original claim
+citation, native CLI source, the proposed fields and the researcher's
+revisions in the personal checkpoint. Reopening with AI off restores the
+draft and its `tests` relationship. Recording science is a separate review.
+See the [linked terminal workflow](../development/workflow.md#personal-project-writing-in-the-terminal).
+
+A linked CLI may also suggest a claim or interpretation. The researcher can
+keep it as an unlinked draft or use explicit typed links to existing records.
+Editing the draft or connecting it later retains its original citation and
+identity. See the [reasoning draft decision](../architecture/decisions/0038-native-reasoning-card-drafts.md).
+
+A native proposal can add a scientific connection to the cited card or remove
+that reasoning card or one of its scientific connections. The researcher
+can revise the proposal, explain their choice, compare the impact and record
+it on the cited branch. Private history retains the original proposal and
+the reviewed change. Shared evidence remains available after removal. See
+the [native change decision](../architecture/decisions/0037-native-proposals-for-recorded-connections-and-removals.md).
+
+A linked CLI can propose revisions to the cited card or an incident scientific
+connection while preserving its identity. The researcher compares the prior
+and suggested wording, typed properties and links. Graph review retains the
+original request, the human reason and the change to the same record. See the
+[record revision decision](../architecture/decisions/0039-reviewed-native-record-revisions.md).
+
+
 AI is an explicit action inside the current episode, not a mandatory onboarding
 step or chat home.
 
@@ -993,11 +1042,33 @@ origin and unresolved-source signals; `h` opens complete detail. The compact,
 centered `?` list scrolls without losing the selected record. These disclosures
 must not hide scientific caveats, values or failed gates. Unrecorded card input
 is session-only and normal quit warns before discarding it.
-The owner's subsequent clarification selects English for application UI labels,
-settings, help, editor prompts and source/history headings: readable grouping,
-concise terminology and continuity between reading and editing are the goals.
-Authored research titles and bodies retain their original language. The Title
+All application-authored interface copy uses plain English, including graph
+actions, default note templates, settings, help, editor prompts, citation
+indicators, proposal previews, errors and source/history headings. Research
+titles, notes, imported material and conversation content retain their original language. The Title
 field and fixed section headings use English in both the card and advanced editor.
+
+The researcher can remove an already recorded node from the active argument.
+The review shows the affected links and the prior record remains available
+in history. A node left without connections remains accessible in the graph
+and can be connected elsewhere or removed explicitly. Other nodes remain when
+their connection is removed. Confirmed observations and completed runs remain
+available as shared evidence after removal from an argument.
+The Removed nodes reader includes earlier card content and owned writing.
+The connection review preserves the IDs of both endpoints when the
+researcher reuses them. See the
+[recorded node removal decision](../architecture/decisions/0036-recorded-node-removal-and-reconnection.md).
+
+The draft graph lets the researcher start a claim or unrun experiment and
+leave its target open. `Add branch` starts with the selected claim as parent.
+`Connect` can complete a disconnected draft under the same identity.
+The Actions menu supports click and keyboard selection.
+The format chooser offers editable Markdown note headings for the card type.
+On saved paper projects, removing an independent scientific connection
+requires a reason and a before/after review. The branch history retains
+the earlier link and any status judgment that depended on it.
+See the [disconnection decision](../architecture/decisions/0035-retain-disconnected-argument-history.md).
+
 The current in-place editor keeps the graph beside
 the reader on wide screens and shows the same card on narrow screens. Only the
 active semantic section exposes editable source; surrounding bodies stay rendered.

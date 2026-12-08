@@ -1,12 +1,14 @@
 """Manual reasoning construction, bound to an explicit existing-node work."""
-from .tui_retention import recovery_copy
+from .tui_retention import personal, recovery_copy
 from copy import deepcopy
 
 from .tui_work_recovery import enabled as encrypted_writing
+from claimbranch.core.graph_edits import NATIVE_REVISION_ACTIONS, native_revision, native_revision_fields
 from claimbranch.core.graph_vocabulary import EDGE_KINDS, scientific_choices
 from claimbranch.core.canonical import ContractError
 from .tui_model import TerminalWorkspace, wrap
 from .tui_review import EDIT_FIELDS, FIELD_LABELS as LABELS
+from .tui_sections import PROSE_FIELDS
 
 
 FORM_FIELDS = {'claim': ('role', 'parent_ids', 'statement', 'scope'),
@@ -14,6 +16,13 @@ FORM_FIELDS = {'claim': ('role', 'parent_ids', 'statement', 'scope'),
                'interpretation': ('statement', 'observation_ids'),
                'experiment-plan': ('claim_id', 'objective', 'conditions', 'metric.name',
                                    'metric.definition', 'metric.unit', 'metric.comparison')}
+
+NEW_NODES = (
+    ('claim', 'Claim', 'A statement you want to examine.'),
+    ('interpretation', 'Interpretation', 'A possible explanation of observations.'),
+    ('experiment-plan', 'Unrun experiment', 'A test you want to run and what it would measure.'),
+    ('result', 'Result draft', 'Record a measurement and its source for later review.'),
+)
 
 
 def field_value(body, field):
@@ -36,6 +45,8 @@ class CandidatesUI:
         self.index = 0
         self.notice = ''
         self.owner_key = None
+        self.native_edit = None
+        self.markdown = None
 
     @property
     def app(self):
@@ -54,6 +65,10 @@ class CandidatesUI:
         self.terminal.modal = 'candidate-' + mode
 
     def enter(self, action):
+        self.native_edit = None
+        if action == 'new-kind':
+            self.open('new-kind')
+            return
         if action == 'owners':
             self.owners = [key for key, work in self.app.review.candidate_works.items()
                            if work.records or self.app.review.candidate_inputs.get(key)]
@@ -61,18 +76,87 @@ class CandidatesUI:
             return
         self.owner_key = self.app.review.key
         self.app.review.candidates()
-        if action in ('claim', 'scientific-edge', 'experiment-plan', 'interpretation'):
+        if action == 'branch':
+            node = self.app.nodes[self.app.selected_id]
+            if node['kind'] != 'claim':
+                raise ContractError('Choose a claim to own the branch.')
+            self.new('claim')
+            self.record['body'].update(role='main' if node['content']['role'] == 'thesis' else 'subclaim',
+                                       parent_ids=[node['id']])
+            self.initial_record = deepcopy(self.record)
+            self.index = self.fields.index('statement')
+        elif action == 'connect':
+            node = self.app.nodes[self.app.selected_id]
+            endpoint = 'target_id' if node['kind'] == 'claim' else 'source_id'
+            if endpoint == 'source_id' and node['kind'] not in EDGE_KINDS['supports'].sources:
+                raise ContractError('Choose a claim, observation or interpretation to start this connection.')
+            self.new('scientific-edge')
+            self.record['body'][endpoint] = node['id']
+            self.initial_record = deepcopy(self.record)
+            self.index = self.fields.index('source_id' if endpoint == 'target_id' else 'target_id')
+        elif action in ('claim', 'scientific-edge', 'experiment-plan', 'interpretation'):
             self.new(action)
         else:
             self.open('list')
 
+    def edit_native(self, proposal, record):
+        from .native_graph_proposals import NativeTopology
+        if isinstance(proposal, NativeTopology):
+            if record['action'] in NATIVE_REVISION_ACTIONS:
+                episode, ref, anchor = proposal.owner
+                base = self.app.paper.history.view(ref, episode_id=episode)
+                before, after = native_revision(base, anchor, record)
+                kind = after['kind']
+                allowed = {name: after['body'][name] for name in native_revision_fields()[kind] if name in after['body']}
+                self.native_before = {'title': before['title'],
+                                      **{key: before['body'].get(key) for key in allowed}}
+                title = record['patch'].get('title', before['title'])
+                self.record = {'id': after['id'], 'kind': kind, 'body': {'title': title, **allowed}}
+                self.fields = ('title', *(field for field in FORM_FIELDS.get(kind, tuple(allowed))
+                                          if field.split('.')[0] in allowed))
+            else:
+                body = record['body'] if record['action'] == 'create_edge' else {'rationale': record['rationale']}
+                self.record = {'id': proposal.id, 'kind': 'scientific-edge', 'body': deepcopy(body)}
+                self.fields = tuple(body) if len(body) == 1 else FORM_FIELDS['scientific-edge']
+        else:
+            self.record = deepcopy(record)
+            self.fields = tuple(field for field in FORM_FIELDS[record['kind']] if field != 'claim_id')
+        self.native_edit = proposal
+        self.open('form')
+
+    def return_native(self):
+        t = self.terminal
+        from .native_graph_proposals import NativeTopology
+        if isinstance(self.native_edit, NativeTopology):
+            initial = self.native_edit.amendment
+            body = self.record['body']
+            if initial['action'] in NATIVE_REVISION_ACTIONS:
+                patch = {key: value for key, value in body.items() if value != self.native_before[key]}
+                if not patch:
+                    raise ContractError('Change at least one field or return to the proposal.')
+                replace = {'patch': patch}
+            else:
+                replace = {'body': body} if initial['action'] == 'create_edge' else body
+            t.native_plan_edits[self.native_edit.id] = deepcopy({**initial, **replace})
+        else:
+            t.native_plan_edits[self.native_edit.id] = deepcopy(self.record)
+        t.native_plan_basis = None
+        t.native_plan_notice = ''
+        t.save_scroll, t.modal = 0, 'llm-review'
+        self.native_edit = None
+
     def owner_text(self, key=None):
+        if self.native_edit:
+            episode, ref, claim = self.native_edit.owner
+            return f'{episode} / {ref} / @{claim}'
         owner = self.app.review.candidate_works[key or self.owner_key].owner
         if (self.app.episode_id, self.app.ref) == owner[:2]:
-            node = self.app.nodes[owner[2]]
+            node = self.app.nodes.get(owner[2])
         else:
             view = self.app.paper.service.query(owner[1], episode_id=owner[0])
-            node = next(item for item in view['nodes'] if item['id'] == owner[2])
+            node = next((item for item in view['nodes'] if item['id'] == owner[2]), None)
+        if node is None:
+            return f'{owner[0]} / {owner[1]} / @{owner[2]} · Removed node'
         content = node['content']
         return owner[0] + ' / ' + owner[1] + ' / ' + (content.get('statement') or content.get('objective') or content.get('question') or owner[2])
 
@@ -91,11 +175,16 @@ class CandidatesUI:
                 'experiment-plan': {'claim_id': '', 'objective': '', 'status': 'planned', 'conditions': '',
                                     'metric': {'name': '', 'definition': '', 'unit': '', 'comparison': ''}}}[kind]
         self.record = {'id': self.work.allocate_id(), 'kind': kind, 'body': body}
+        self.initial_record = deepcopy(self.record)
         self.fields = FORM_FIELDS[kind]
         self.open('form')
 
     def retain(self):
+        if self.native_edit:
+            return
         # Browsing a pristine form creates no pending text.
+        if self.record == getattr(self, 'initial_record', None) and self.record['id'] not in self.items():
+            return
         prior = self.work.records.get(self.record['id'])
         blank = all(not field_value(self.record['body'], field) for field in FORM_FIELDS[self.record['kind']])
         if self.record == prior:
@@ -107,6 +196,9 @@ class CandidatesUI:
         return {**self.work.records, **self.inputs}
 
     def nodes(self):
+        if self.native_edit:
+            episode, ref, _ = self.native_edit.owner
+            return {node['id']: node for node in self.app.paper.service.query(ref, episode_id=episode)['nodes']}
         binding = (self.work, self.app.paper.history, self.work.revision)
         if getattr(self, '_nodes_binding', None) == binding:
             return self._nodes_cache
@@ -124,7 +216,8 @@ class CandidatesUI:
         if not node:
             return 'Choose a record' if not key else 'Missing endpoint / repair this choice'
         text = node['content'].get('statement') or node['content'].get('objective') or node['content'].get('question') or key
-        alias = self.app.node_label(key) + ' ' if key in self.app.nodes else self.work.alias(key) + ' '
+        alias = (self.app.node_label(key) if key in self.app.nodes else
+                 '@' + key if self.native_edit else self.work.alias(key)) + ' '
         return alias + ('DRAFT / ' if node.get('draft') else '') + text
 
     def record_text(self, record):
@@ -148,6 +241,8 @@ class CandidatesUI:
         return value or 'Not written yet'
 
     def field_label(self, field):
+        if field == 'title':
+            return 'Title'
         if field == 'statement' and self.record['kind'] == 'interpretation':
             return 'Interpretation statement'
         return LABELS.get(field, field)
@@ -155,6 +250,10 @@ class CandidatesUI:
     def dependencies(self, key):
         # Include both kept and unfinished references; neither version vanishes.
         return self.work.dependent_ids(list(self.work.records.values()) + list(self.inputs.values()), key)
+
+    def picking_multiple(self):
+        return self.editing == 'observation_ids' or (self.editing == 'parent_ids' and self.native_edit is not None
+            and self.native_edit.amendment.get('action') == 'edit_node')
 
     def edit_field(self):
         from .tui import Buffer
@@ -172,15 +271,16 @@ class CandidatesUI:
         elif field == 'observation_ids':
             self.choices = [(key, self.node_text(key) + ' / ' + node['content']['status'])
                             for key, node in nodes.items() if node['kind'] == 'observation']
-            self.picked = set(body[field])
         elif field in ('parent_ids', 'source_id', 'target_id', 'claim_id'):
-            if field == 'parent_ids' and not body['role']:
-                raise ContractError('Choose the claim level first, then its parent.')
+            excluded = {self.record['id']}
+            if field == 'parent_ids' and not self.native_edit:
+                excluded.update(self.work.dependents(self.record['id']))
             def eligible(node):
-                if node['id'] == self.record['id']:
+                if node['id'] in excluded:
                     return False
                 if field == 'parent_ids':
-                    return node['kind'] == 'claim' and ((node['content']['role'] == 'thesis') == (body['role'] == 'main'))
+                    return node['kind'] == 'claim' and (not body['role'] or
+                        ((node['content']['role'] == 'thesis') == (body['role'] == 'main')))
                 if field == 'source_id':
                     return node['kind'] in EDGE_KINDS['supports'].sources and node['id'] != body.get('target_id')
                 return node['kind'] == 'claim' and node['id'] != body.get('source_id')
@@ -191,18 +291,31 @@ class CandidatesUI:
             return
         self.open('pick')
         current = field_value(body, field)
+        if self.picking_multiple():
+            self.picked = set(current)
         if field == 'parent_ids':
             current = current[0] if current else None
         self.index = next((i for i, choice in enumerate(self.choices) if choice[0] == current), 0)
 
     def graph_open(self):
-        projection = self.project()
+        self.work.require_current()
+        records = self.work.records
+        from .paper_candidates import is_detached_draft
+        detached = {key for key, record in records.items() if is_detached_draft(record)}
+        waiting = set(detached)
+        for key in detached:
+            waiting.update(self.work.dependent_ids(records.values(), key))
+        episode, ref, node = self.work.owner
+        projection = self.project(keep_out=waiting)
         self.source_ai = projection['source_ai_influenced']
         self.source_ai |= any(origin.ai_influenced for origin in self.work.origins.values())
-        episode, ref, node = self.work.owner
         base = self.app.paper.service.query(ref, episode_id=episode)
         graph = TerminalWorkspace(self.app.paper.history, ai_off=not self.app.paper.ai_available)
         graph.ref, graph.view = ref, {**base, **projection['graph']}
+        placeholders = [{'id': key, 'kind': item['kind'], 'draft': True,
+                         'content': {**item['body'], **({'status': 'proposed'} if item['kind'] == 'claim' else {})}}
+                        for key, item in records.items() if key in waiting and item['kind'] != 'scientific-edge']
+        graph.view['nodes'] = graph.view['nodes'] + placeholders
         graph.nodes = {item['id']: item for item in graph.view['nodes']}
         graph.projection_only = True
         # Original aliases must not change merely because draft IDs sort earlier.
@@ -220,16 +333,23 @@ class CandidatesUI:
                   chosen['body'].get('source_id', node) if chosen else node)
         graph.select(target if target in graph.nodes else node, remember=False)
         self.graph = graph
+        self.waiting_links = sum(records[key]['kind'] == 'scientific-edge' for key in waiting)
         self.open('graph')
 
-    def project(self):
+    def project(self, *, keep_out=()):
+        records = []
         for key, record in self.work.records.items():
+            if key in keep_out:
+                continue
             missing = [('Interpretation statement' if field == 'statement' and record['kind'] == 'interpretation' else LABELS[field]) for field in FORM_FIELDS[record['kind']]
                        if field != 'observation_ids' and (not field_value(record['body'], field) or
                        (isinstance(field_value(record['body'], field), str) and not field_value(record['body'], field).strip()))]
             if missing:
                 raise ContractError(self.app.review.label(key) + ' needs: ' + ', '.join(missing) + '. Enter edits; d removes the draft.')
-        return self.work.project()
+            records.append(record)
+        episode, ref, _ = self.work.owner
+        self.work.require_current()
+        return self.app.paper.service.project_draft(ref, records, episode_id=episode)
 
     def dispatch(self, event):
         try:
@@ -258,6 +378,10 @@ class CandidatesUI:
 
     def key(self, event):
         t, mode = self.terminal, self.terminal.modal.removeprefix('candidate-')
+        if mode == 'text' and self.markdown:
+            if not self.markdown.key(event):
+                self.markdown = None
+            return
         if event == 'escape':
             if mode == 'observation':
                 self.open('pick')
@@ -272,8 +396,11 @@ class CandidatesUI:
                 self.open('form')
                 self.index = self.form_index
             elif mode == 'form':
-                self.retain()
-                self.open('list')
+                if self.native_edit:
+                    self.return_native()
+                else:
+                    self.retain()
+                    self.open('list')
             elif mode in ('graph', 'remove', 'source', 'judgment'):
                 if mode == 'graph' and self.graph.focus != 'outline':
                     self.graph.focus, self.graph.scroll = 'outline', 0
@@ -291,6 +418,10 @@ class CandidatesUI:
         if mode == 'text':
             if event == 'keep':
                 self.key('escape')
+            elif (event == '/' and self.editing in PROSE_FIELDS
+                  and not t.buffers[0].text[:t.buffers[0].cursor].rsplit('\n', 1)[-1].strip()):
+                from .tui_markdown_menu import MarkdownMenu
+                self.markdown = MarkdownMenu(t.buffers[0], kind=self.record['kind'])
             else:
                 t.buffers[0].key(event, width - 8)
             return
@@ -315,21 +446,37 @@ class CandidatesUI:
                 self.index = self.return_index
                 self.notice = 'Interpretation reused as this work\'s judgment. Reason retained; review again.'
             return
-        length = (len(self.owners) if mode == 'owners' else len(self.fields) if mode == 'form' else
+        length = (len(NEW_NODES) if mode == 'new-kind' else len(self.owners) if mode == 'owners' else len(self.fields) if mode == 'form' else
                   len(self.choices) if mode == 'pick' else len(self.items()))
         if event in ('up', 'k', 'down', 'j', 'home', 'end', 'page-up', 'page-down'):
             self.index = (0 if event == 'home' else max(0, length - 1) if event == 'end' else
                           max(0, min(length - 1, self.index + {'up': -1, 'k': -1, 'down': 1, 'j': 1, 'page-up': -5, 'page-down': 5}[event])))
             self.notice = ''
             return
-        if mode == 'owners' and event == 'enter' and self.owners:
+        if mode == 'new-kind' and event == 'enter':
+            kind = NEW_NODES[self.index][0]
+            if kind == 'result':
+                from .tui_intake_ui import intake_ui
+                intake_ui(t).enter('new')
+            else:
+                self.enter(kind)
+                first = {'claim': 'statement', 'interpretation': 'statement', 'experiment-plan': 'objective'}
+                self.index = self.fields.index(first[kind])
+        elif mode == 'owners' and event == 'enter' and self.owners:
             self.owner_key = self.owners[self.index]
             self.app.open_work_key(self.owner_key)
             self.open('list')
         elif mode == 'form':
             if event == 'enter':
                 self.edit_field()
+            elif event == 'r' and self.can_record_connection():
+                from .tui_graph_edit import disconnect_ui
+                self.retain()
+                disconnect_ui(t).open_connection(self.record, self.owner_key)
             elif event == 'keep':
+                if self.native_edit:
+                    self.return_native()
+                    return
                 self.work.put(self.record)
                 self.inputs.pop(self.record['id'], None)
                 self.open('list')
@@ -344,15 +491,19 @@ class CandidatesUI:
                 self.observation_index = self.index
                 self.observation = deepcopy(self.nodes()[self.choices[self.index][0]])
                 self.open('observation')
-            elif self.editing == 'observation_ids' and event == ' ' and self.choices:
+            elif self.picking_multiple() and event == ' ' and self.choices:
                 value = self.choices[self.index][0]
                 self.picked.symmetric_difference_update({value})
-            elif event == 'enter' and (self.choices or self.editing == 'observation_ids'):
-                if self.editing == 'observation_ids':
+            elif event == 'enter' and (self.choices or self.picking_multiple()):
+                multiple = self.picking_multiple()
+                if multiple:
                     value = sorted(self.picked)
                 else:
                     value = self.choices[self.index][0]
-                self.record['body'][self.editing] = [value] if self.editing == 'parent_ids' else value
+                if self.editing == 'parent_ids' and not multiple and not self.record['body']['role']:
+                    role = self.nodes()[value]['content'].get('role')
+                    self.record['body']['role'] = 'main' if role == 'thesis' else 'subclaim'
+                self.record['body'][self.editing] = [value] if self.editing == 'parent_ids' and not multiple else value
                 self.retain()
                 self.open('form')
                 self.index = self.form_index
@@ -422,6 +573,13 @@ class CandidatesUI:
                 self.record = deepcopy(records[key])
                 self.fields = (EDIT_FIELDS if key in self.app.review.records() else FORM_FIELDS)[self.record['kind']]
                 self.open('form')
+            elif key and event == 'h':
+                origin = self.work.origins.get(key)
+                from claimbranch.core.canonical import decode
+                if origin and decode(origin.payload)['schema'].endswith(('/v4', '/v5')):
+                    from .native_graph_proposals import saved_native_details
+                    t.native_origin_details = saved_native_details(origin, self.app.paper.history)
+                    t.save_scroll, t.modal = 0, 'llm-origin'
             elif key and event == 'u':
                 if key in self.work.records:
                     kept = self.work.unkeep(key)
@@ -433,10 +591,32 @@ class CandidatesUI:
                 self.remove_id = key
                 self.open('remove')
 
+    def can_record_connection(self):
+        return (self.record['kind'] == 'scientific-edge' and personal(self.app)
+                and self.app.paper.history.schema_version in (4, 5, 14, 18)
+                and self.app.view['episode']['status'] == 'active'
+                and not self.native_edit and not self.work.origins.get(self.record['id']))
+
     def graph_key(self, event):
         from .tui_graph import move_graph
         graph = self.graph
         self.work.require_current()
+        key = graph.selected_id
+        if event in ('c', 'e', 'd') and key in self.work.records:
+            record = self.work.records[key]
+            if event == 'd':
+                self.remove_id = key
+                self.open('remove')
+                return
+            self.record = deepcopy(self.items()[key])
+            self.fields = FORM_FIELDS[record['kind']]
+            self.open('form')
+            if event == 'c':
+                relation = {'claim': 'parent_ids', 'experiment-plan': 'claim_id',
+                            'interpretation': 'observation_ids'}[record['kind']]
+                self.index = self.fields.index(relation)
+                self.edit_field()
+            return
         if event == 'enter':
             if graph.focus == 'links' and graph.links():
                 graph.select(graph.links()[graph.link_index].target_id)
@@ -484,31 +664,36 @@ class CandidatesUI:
             frame.put(1, 2, (recovery_copy(self.app, 'DRAFT GRAPH / encrypted draft recovery') if encrypted_writing(self.app) else 'DRAFT GRAPH / all kept candidates · session only'), 'top_warning', w - 4)
             frame.fill(2, 0, w, 'canvas')
             episode, ref, node = self.work.owner
-            frame.put(2, 2, 'Owner ' + self.graph.node_label(node) + ' / ' + episode + ' / ' + ref + ' · current global evidence', 'top_muted', w - 4)
+            waiting = f' · {self.waiting_links} connections awaiting endpoints' if self.waiting_links else ''
+            frame.put(2, 2, 'Owner ' + self.graph.node_label(node) + ' / ' + episode + ' / ' + ref + waiting, 'top_muted', w - 4)
             if h >= 36:
                 frame.fill(3, 0, w, 'canvas')
                 frame.put(3, 2, 'Kept reasoning drafts · unkept forms excluded · plans are unrun', 'top_muted', w - 4)
             for y in range(h - 3, h):
                 frame.fill(y, 0, w, 'canvas')
-            frame.put(h - 3, 2, 'Arrows · Enter read/follow · r links · Tab reason', 'top_accent', w - 4)
-            frame.put(h - 2, 2, 'Esc ' + ('map' if self.graph.focus != 'outline' else 'owning work') + ' · edit candidates in owning work', 'top_muted', w - 4)
+            commands = ('Arrows · Enter read · c Connect · e Edit · d Remove' if self.graph.selected_id in self.work.records
+                        else 'Arrows · Enter read/follow · r links · Tab reason')
+            frame.put(h - 3, 2, commands, 'top_accent', w - 4)
+            frame.put(h - 2, 2, 'Esc ' + ('map' if self.graph.focus != 'outline' else 'owning work'), 'top_muted', w - 4)
             frame.put(h - 1, 2, 'Not accepted · f fit · HJKL pan' + (' · source AI influence retained' if self.source_ai else ''), 'top_warning', w - 4)
             return frame
         x, measure = (3, w - 6) if w < 100 else ((w - 96) // 2, 96)
         kind = getattr(self, 'record', {}).get('kind')
-        titles = {'owners': 'RETURN TO AUTHORED WORK', 'list': 'YOUR ARGUMENT DRAFTS',
+        titles = {'new-kind': 'ADD NODE', 'owners': 'RETURN TO AUTHORED WORK', 'list': 'YOUR ARGUMENT DRAFTS',
                   'form': {'claim': 'WRITE A CLAIM', 'interpretation': 'WRITE AN INTERPRETATION', 'experiment-plan': 'PLAN A FOLLOW-UP / UNRUN'}.get(kind, 'WRITE A SCIENTIFIC CHANGE'),
                   'pick': self.field_label(getattr(self, 'editing', 'CHOOSE')).upper() if hasattr(self, 'record') else 'CHOOSE',
                   'text': self.field_label(getattr(self, 'editing', 'WRITE')).upper() if hasattr(self, 'record') else 'WRITE', 'remove': 'REMOVE CANDIDATE?',
                   'source': 'SOURCE CHANGED / COMPARE RETAINED DRAFTS',
                   'observation': 'READ OBSERVATION / READ ONLY',
                   'judgment': 'USE INTERPRETATION AS JUDGMENT?'}
-        frame.put(0, x, titles[mode], 'brand', measure)
+        revision = self.native_edit and self.native_edit.amendment.get('action') in NATIVE_REVISION_ACTIONS
+        title = 'EDIT EXISTING RECORD PROPOSAL' if revision and mode == 'form' else titles[mode]
+        frame.put(0, x, title, 'brand', measure)
         frame.put(1, x, (getattr(self.app, 'recovery_error', None) or recovery_copy(self.app, 'DRAFT / encrypted recovery · NOT ACCEPTED')) if encrypted_writing(self.app) else 'DRAFT / SESSION ONLY · NOT ACCEPTED', 'top_warning', measure)
-        origin = ((self.work.origins.get(self.record['id']) or self.app.paper.origin_for(self.record['id'])) if mode in ('form','text') else None)
+        origin = ((self.work.origins.get(self.record['id']) or self.app.paper.origin_for(self.record['id'])) if mode in ('form','text') and not self.native_edit else None)
         if origin and origin.ai_influenced:
             frame.put(1,x,'AI ITEM ORIGIN RETAINED / human edits do not erase its source','top_warning',measure)
-        if mode != 'owners':
+        if mode not in ('owners', 'new-kind'):
             for row, text in enumerate(wrap('Owning work: ' + self.owner_text(), measure)[:2]):
                 frame.put(2 + row, x, text, 'top_muted', measure)
         if kind == 'experiment-plan' and mode in ('form', 'text', 'pick'):
@@ -521,7 +706,7 @@ class CandidatesUI:
             for number, (text, _, _) in enumerate(rows[offset:offset + h - 11]):
                 frame.put(6 + number, x + 2, text, 'body', measure - 6)
             frame.cursor = 6 + row - offset, min(w - 4, x + 2 + column)
-            footer = 'Esc or Ctrl+S returns to form · Enter new line'
+            footer = '/ Format · Enter new line · Esc or Ctrl+S returns to form'
             detail = buffer.notice or f'{len(buffer.text)}/12000 chars · {len(buffer.text.encode("utf-8"))}/16384 UTF-8 bytes'
         elif mode == 'observation':
             wrapped = [line for text in self.observation_lines() for line in wrap(text, measure)]
@@ -569,19 +754,36 @@ class CandidatesUI:
                 frame.put(5 + row, x, line, 'body', measure)
             footer, detail = '1 remove only · 2 remove listed · Esc cancel', f'{len(deps)} dependent drafts · ↑↓ read'
         else:
-            if mode == 'owners':
+            if mode == 'new-kind':
+                items = [(title, idea) for _, title, idea in NEW_NODES]
+                footer, detail = '↑↓ choose · Enter draft · Esc graph', 'Choose a kind, then start with your own words.'
+            elif mode == 'owners':
                 items = [('Work / ' + str(i + 1), self.owner_text(key)) for i, key in enumerate(self.owners)]
                 footer, detail = '↑↓ choose · Enter return to work · Esc map', 'Candidate fields stay with their original work.'
             elif mode == 'form':
                 items = [(self.field_label(field), self.field_text(field)) for field in self.fields]
                 footer, detail = f'{self.index + 1}/{len(self.fields)} · ↑↓ field · Enter edit · Ctrl+S keep · Esc retain', 'Incomplete writing is allowed; graph/review require valid fields.'
+                if self.can_record_connection():
+                    detail = 'r Review link between recorded cards · Ctrl+S Keep draft'
+                if self.native_edit:
+                    footer, detail = '↑↓ field · Enter edit · Ctrl+S or Esc compare', 'Return to the proposal comparison.'
             elif mode == 'pick':
-                multiple = self.editing == 'observation_ids'
-                items = [((('[x] ' if key in self.picked else '[ ] ') + self.app.node_label(key) + ' / ' + self.nodes()[key]['content']['status'],
-                           self.nodes()[key]['content']['statement']) if multiple else (text, '')) for key, text in self.choices]
-                footer = '↑↓ choose · Space toggle · Enter use · Esc cancel · r read' if multiple else '↑↓ choose · Enter use · Esc form'
-                detail = (f'{len(self.picked)} observations linked · No selection is allowed; no evidence is invented.'
-                          if multiple else 'Choose explicitly. No scientific connection is inferred.')
+                multiple = self.picking_multiple()
+                picked_mark = lambda key: '[x] ' if key in self.picked else '[ ] '
+                if self.editing == 'observation_ids':
+                    nodes = self.nodes()
+                    items = [((picked_mark(key) + (self.app.node_label(key) if key in self.app.nodes else '@' + key)
+                               + ' / ' + nodes[key]['content']['status']), nodes[key]['content']['statement'])
+                             for key, _ in self.choices]
+                    detail = f'{len(self.picked)} observations linked · A reading may be unlinked.'
+                else:
+                    items = [((picked_mark(key) if multiple else '') + text, '') for key, text in self.choices]
+                    detail = f'{len(self.picked)} parent claims selected.' if multiple else 'Choose explicitly. No scientific connection is inferred.'
+                footer = '↑↓ choose · Enter use · Esc form'
+                if multiple:
+                    footer = '↑↓ choose · Space toggle · Enter use · Esc cancel'
+                    if self.editing == 'observation_ids':
+                        footer += ' · r read'
             else:
                 items = []
                 for key, record in self.items().items():
@@ -594,6 +796,8 @@ class CandidatesUI:
                 selected = list(self.items().values())[min(self.index, len(items) - 1)] if items else None
                 if selected and selected['kind'] == 'interpretation':
                     footer = 'Enter edit · J reuse as judgment · g graph · Esc map'
+                if selected and selected['id'] in self.work.origins:
+                    footer = 'Enter edit · h source · g graph · Esc map'
                 detail = 'Space select · d remove · u unkeep\nb judgment · R reviews kept · s refresh'
             visible = max(1, (h - 12) // 3)
             offset = max(0, self.index - visible + 1)
@@ -615,6 +819,8 @@ class CandidatesUI:
             frame.put(h - 4 + row, x, line, 'top_accent', measure)
         for row, line in enumerate(wrap(detail, measure)[:2]):
             frame.put(h - 2 + row, x, line, 'top_muted', measure)
+        if mode == 'text' and self.markdown:
+            self.markdown.draw(frame)
         return frame
 
 

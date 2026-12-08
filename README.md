@@ -141,6 +141,8 @@ python3.13 -m claimbranch project open --directory "$HOME/claimbranch-work"
 |---|---|
 | Arrow keys / `Enter` | Move through the graph / read a record |
 | `r` | Follow a recorded relationship |
+| `;t` | Open or return to the LLM terminal. Select a node in either graph, then ask in the same conversation. The enabled hook attaches its `@id` and excerpt on submission. |
+| `A` in a connected graph | Pin the current reference while browsing, or press again to follow selection. |
 | `;` / `?` | Open named actions / show help |
 | `n` / `e` | Edit a saved paper card / write your judgment and reason |
 | `Ctrl+N` / `h` | Write a separate note / read origin and revision history |
@@ -264,11 +266,25 @@ python3.13 -m claimbranch project open \
   --provider-directory "$HOME/claimbranch-provider"
 ```
 
-Press `A` in the graph, choose context, read the complete request, then explicitly
-send. Requests may use your account allowance; service retention is not verified.
+For a managed request, choose **Cite in local Chat** from `;` (or press `;A`). Esc returns to the graph. Repeat on another node to add it, or Tab to resume writing.
+With the supported personal Codex profile, press **Ctrl+S** in Chat to review
+the question and its citations. Enter opens the complete HTTP preview. Read
+through End and press Enter to send once. Esc keeps the question. After sending,
+continue browsing or writing. **Ctrl+R** in Chat opens this judgment’s replies
+with their original citations. Pick a passage to draft a claim, plan or connection. For typed
+proposals, choose **Ask AI about this context** from `;`. Requests may use your account allowance; service retention is not verified.
 The response is a proposal: choose items, compare, edit and record your own reason.
 Without a provider profile, manual work and saved AI origins remain available.
 There is no automatic retry, fallback, background request or manuscript write.
+
+**Prefer your own LLM terminal?** With optional `pyte==0.8.2` installed in the
+Python environment running ClaimBranch, **;t** opens the CLI beside the graph inside
+the app. Press **F6** to switch focus. Choose an installed **Claude Code**,
+**Codex** or **Gemini CLI** and use its usual login or API credentials. Review
+the session hook when prompted (`/hooks` in Codex). Move
+from a claim to an experiment on the left: your next submitted question on
+the right cites that experiment. The graph shows whether the hook has connected.
+[Terminal workflow](docs/development/workflow.md#personal-project-writing-in-the-terminal)
 
 The current checkout also offers **Discuss this argument with AI** in `;` actions:
 write a question, choose context and inspect the exact request. This candidate

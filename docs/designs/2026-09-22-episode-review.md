@@ -2,7 +2,7 @@
 kind: design
 status: in-review
 owners: maintainers
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-23
 ---
 
 # Design: a research judgment that remains understandable
@@ -342,6 +342,110 @@ Authored headings carry a `§` prefix, distinct from fixed field labels even
 without color. Dollar-delimited math stays literal; intraword multiplication and
 power operators are not emphasis. Code wrapping marks continued source lines.
 These are conservative display rules for scientific prose, not math typesetting.
+
+### Graph citations in the Chat pane
+
+**Experience-first comparison, 2026-12-07.** A synthetic RLVR project starts
+with one recorded rubric-score increase and two alternative claims. The
+researcher clicks one claim and submits an experiment question, then selects
+the other claim while the answer is pending. The task succeeds when they can
+find the proposal, identify which claim it tests, edit its title and Markdown
+note, and reopen the unrun draft with its origin and rationale visible.
+The draft may contain one line. Both alternatives and the recorded observation
+remain available while the draft is explored.
+
+Two temporary terminal layouts use the same content and editor. **Graph-first
+review** places an explicitly labeled proposal beside its original claim.
+**Pane-first review** starts the review from a button beside the assistant's
+reply and shows the original claim in the editor. After trying the preview,
+the owner chose the native CLI for conversation and graph-first review for
+edits. Show the proposed relation on the graph before opening the editor.
+Keep a visible way to locate the proposal from the graph when its branch is
+folded or offscreen. The citation line shows the next target. The proposal
+identifies the target from its original question. Edit, Apply and Dismiss
+belong to the left-side graph review.
+
+The prototype now exposes `Add node`, `Add branch` and `Connect` above
+the graph. `Add node` offers an independent draft with a type-specific
+template. `Add branch` uses the selected card to choose applicable templates
+and creates the corresponding link with the draft. To link existing cards,
+select the source, choose `Connect`, select the target and choose an allowed
+relation. The chooser names both endpoints and the graph shows the resulting
+direction. Tab moves through templates and switches between Title and Note
+while editing. Default headings are editable Markdown.
+
+The wide prototype shows the shared observation, alternative claims and
+experiment proposal in separate columns. A neutral fork shows the common
+observation. Typed arrows show a saved link or where a proposal would
+connect, with the proposed status visible on the card. The narrow view
+keeps the relationship text in reading order. Production integration should
+use the existing graph canvas for layout, routing, folding and clipping.
+
+The first comparison uses one cited claim. A subsequent design check should
+exercise an explicit question that compares both claims on their shared
+observation. Display those three references before submission and retain
+them when reopening the answer. The input, draft and return journey belongs
+to the [clickable authoring plan](../plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#clickable-graph-authoring-and-native-ai-edit-proposals).
+
+**Built-in CLI presentation, 2026-12-04.** Start on the thesis of a synthetic
+paper with the graph and an open CLI. Read the active keyboard target from
+the panel marker and workspace footer. Switch to an experiment and confirm
+its ID and excerpt title above the same CLI. A narrow window shows the active
+surface and retains the session when focus returns. In the native CLI, the
+hook status means that a submit hook has been observed during the session.
+Reading or switching a graph card does not submit a question.
+
+The [OmO graph renderer](https://github.com/jc01rho/omo-herdr-dag/blob/69f90a23bd3e01c39fbf092d56fa7ce984bd478a/src/render.mjs)
+informs the compact context line and selected-detail hierarchy. The
+[Senpi components](https://github.com/code-yeongyu/senpi/tree/main/packages/tui/src/components)
+inform the shared panel layout and separate keyboard focus cue. ClaimBranch
+uses these patterns with its existing folded research graph, native CLI
+output, and explicit citation state. At 112 columns or wider, 45 percent of
+the available width goes to CLI input so both the card and a prompt line have
+room. The right panel places the citation above the CLI rather than repeating
+it in the workspace footer. Runtime instructions are in the
+[terminal workflow](../development/workflow.md#personal-project-writing-in-the-terminal).
+
+Local composition implemented 2026-11-23. In either graph lens, `;A Cite in local Chat`
+adds the focused recorded subject to the current question and focuses its input.
+Browsing alone leaves the question intact. Return with Esc, inspect an experiment,
+and press ;A there to cite it alongside the claim. Repeating ;A on the same
+unchanged record reuses its citation. Tab can revisit an open Chat without adding
+a citation. While typing, the letter A is text. Tab selects the citation list
+and Delete removes the highlighted record.
+Ctrl+S opens the connected context review. The exact HTTP preview follows
+the researcher's source selection. Escape preserves the question for editing.
+The composer names the judgment where the question started. Adding an
+experiment leaves that name in place. A reply arriving during other work
+updates the original discussion’s status. Ctrl+R in Chat reads its questions
+and the recorded revision used for each answer. Moving to the answer’s original
+judgment to work on a passage is an explicit action. See the
+[ownership and review sketch](../plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#architectural-sketch-and-implementation-gates)
+for the implementation gates.
+
+The actions menu opens the workspace terminal once. While it is open, graph
+selection supplies the next question’s reference. A pins or releases it. The right pane owns CLI selection,
+account prompts and conversation. The left graph identifies the citation target
+and distinguishes pending from connected prompt hooks. The active terminal
+follows both graph lenses. The clipboard transfer remains available separately.
+See [ADR 0033](../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md).
+
+**Source inspection.** These are adaptations of two specific open-source
+implementations. Links pin the code examined on November 23.
+
+| Interaction | Observed in source | ClaimBranch decision |
+| --- | --- | --- |
+| Explicit mention of the selection | The OpenCode Neovim adapter has two events. Cursor changes publish selection to connected clients. An explicit mention captures the current file and line range. [Selection and mention functions](https://github.com/krmcbride/opencode.nvim/blob/aa2a146ae4fdcc9be435d231902472e96caccaf2/lua/opencode/editor_context.lua#L372-L420) and [explicit mention entry](https://github.com/krmcbride/opencode.nvim/blob/aa2a146ae4fdcc9be435d231902472e96caccaf2/lua/opencode/editor_context.lua#L614-L624) | Capture on ;A in managed Chat. Bind a citation to the project, episode/ref, recorded identity, selected fields and their reviewed version. Show the human-readable title and kind. Ordinary cursor movement stays inside the graph. |
+| An actual terminal at the right | Sidekick launches a terminal job with a chosen working directory and creates a split with configurable placement. [Terminal job](https://github.com/folke/sidekick.nvim/blob/3d80a47e6375f6d647c9695d3afea6fa1b3275df/lua/sidekick/cli/terminal.lua#L296-L305) and [split](https://github.com/folke/sidekick.nvim/blob/3d80a47e6375f6d647c9695d3afea6fa1b3275df/lua/sidekick/cli/terminal.lua#L370-L379) | Reuse ClaimBranch's reader area for Chat. A wide terminal shows graph and Chat together. A narrow terminal swaps views and restores graph position. The workspace terminal action opens the session-bound native terminal in a Herdr or tmux split. |
+| Putting text in the prompt | Sidekick queues input in send and submits a carriage return in a separate method. [Input and submit](https://github.com/folke/sidekick.nvim/blob/3d80a47e6375f6d647c9695d3afea6fa1b3275df/lua/sidekick/cli/terminal.lua#L493-L507) | In the managed panel citations are local data until reviewed. The native CLI prompt hook fetches the selected card at submit. A separate manual clipboard action retains exact preview. The host receives only the startup command. |
+
+A citation can be expanded to inspect its exact scientific fields. A selected
+scientific edge shows its two endpoints, direction, relation and rationale.
+When fields have changed since citation, show the old and current contents and
+let the person update or remove the citation before sending. Answers retain
+the original reviewed context through later edits. This preserves the path from
+a question about the evidence to a human judgment under
+[ADR 0022](../architecture/decisions/0022-contextual-advice-and-explicit-edits.md).
 
 ### In-place card editing reference assessment
 

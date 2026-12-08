@@ -27,7 +27,12 @@ class SourceArtifactTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             with zipfile.ZipFile(first) as archive:
                 names = archive.namelist()
-                self.assertEqual(176, len(names))
+                self.assertEqual(182, len(names))
+                self.assertIn('claimbranch/application/llm_terminal_client.py', names)
+                self.assertIn('claimbranch/application/tui_llm_terminal.py', names)
+                self.assertIn('claimbranch/application/tui_embedded_terminal.py', names)
+                self.assertIn('claimbranch/application/tui_chat.py', names)
+                self.assertIn('claimbranch/application/tui_claude_terminal.py', names)
                 self.assertEqual((ROOT / "LICENSE").read_bytes(), archive.read("LICENSE"))
                 self.assertEqual(len(names), len(set(names)))
                 self.assertFalse(any(name.startswith(("scripts/", "tests/", ".git/")) or "__pycache__" in name for name in names))
@@ -54,9 +59,9 @@ class SourceArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); package=root/'claimbranch'; package.mkdir()
             (root / 'LICENSE').write_bytes((ROOT / 'LICENSE').read_bytes())
-            # 174 runtime modules plus START-HERE, LICENSE and manifest exceed
-            # the explicitly supported 176-member artifact by one.
-            for index in range(174):
+            from scripts.build_source import MAX_SOURCE_MEMBERS
+            # START-HERE, LICENSE and manifest add three members.
+            for index in range(MAX_SOURCE_MEMBERS - 2):
                 (package/f'module_{index}.py').write_text('# bounded source\n',encoding='utf-8')
             target=root/'oversized-inventory.zip'
             with patch('scripts.build_source.check_resources'), self.assertRaisesRegex(ValueError,'inventory'):
@@ -146,8 +151,8 @@ class CompactSchemaTests(unittest.TestCase):
         from scripts.export_research_schema import compact_schema
         from claimbranch.application.project_work import project_work_schema
         from claimbranch.application.paper_work_store import work_schema
-        for raw in (work_schema(28),project_work_schema(24),work_schema(29),project_work_schema(25),work_schema(30),project_work_schema(26),work_schema(31),project_work_schema(27),work_schema(32),project_work_schema(28)):
-            compact=compact_schema(raw,inline_single_use=raw['$id'] in ('urn:claimbranch:paper-work:v31','urn:claimbranch:project-work:v27','urn:claimbranch:paper-work:v32','urn:claimbranch:project-work:v28'));definitions=compact['$defs'];prefix=raw['$id']+'#/$defs/'
+        for raw in (work_schema(28),project_work_schema(24),work_schema(29),project_work_schema(25),work_schema(30),project_work_schema(26),work_schema(31),project_work_schema(27),work_schema(32),project_work_schema(28),work_schema(33),project_work_schema(29)):
+            compact=compact_schema(raw,inline_single_use=raw['$id'] in ('urn:claimbranch:paper-work:v31','urn:claimbranch:project-work:v27','urn:claimbranch:paper-work:v32','urn:claimbranch:project-work:v28','urn:claimbranch:paper-work:v33','urn:claimbranch:project-work:v29'));definitions=compact['$defs'];prefix=raw['$id']+'#/$defs/'
             def expand(node):
                 if isinstance(node,list):return [expand(child) for child in node]
                 if not isinstance(node,dict):return node
@@ -159,7 +164,8 @@ class CompactSchemaTests(unittest.TestCase):
             expanded=expand({k:v for k,v in compact.items() if k!='$defs'})
             # Root metadata and every validation keyword are unchanged.
             self.assertEqual(raw,expanded)
-            self.assertLess(len(json.dumps(compact)),len(json.dumps(raw))//5)
+            native = raw['$id'] in ('urn:claimbranch:paper-work:v33', 'urn:claimbranch:project-work:v29')
+            self.assertLess(len(json.dumps(compact)), len(json.dumps(raw)) // (1 if native else 5))
 
 
     def test_single_use_inline_preserves_literal_ref_data_and_root_metadata(self):

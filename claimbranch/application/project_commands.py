@@ -654,7 +654,7 @@ def _upgrade_label_selector(args):
         preview=preview_association(location['paper_root'],location['manuscript'],location['anchor_id'],args.directory,selector=selector)
         review=preview_source_refresh(project,preview);candidate=project.refresh_source(review)
         shown=review.display(project)
-        shown.update(before_selector=old,after_selector=selector,result_project_schema='claimbranch.project-work/v28' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if project.work.history.schema_version==18 else 'claimbranch.project-work/v25' if decode(project.payload)['schema']=='claimbranch.project-work/v25' else 'claimbranch.project-work/v24',
+        shown.update(before_selector=old,after_selector=selector,result_project_schema=decode(candidate.payload)['schema'],
             warning='New lexer and private frame; retain a backup for older builds. No science or manuscript changes.')
         print(clean(json.dumps(shown,ensure_ascii=False,indent=2)),flush=True)
         if args.dry_run:return 0

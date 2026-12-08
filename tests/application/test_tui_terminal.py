@@ -63,6 +63,25 @@ class TerminalProcessTests(unittest.TestCase):
                                         cwd=ROOT, env=env, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         **({'start_new_session': True} if no_job_control else {'process_group': 0}))
 
+    def test_local_chat_cites_across_graph_lenses_and_resize(self):
+        self.resize(160, 42)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('ARGUMENT GRAPH')
+        self.send(';A', 'Chat · local draft')
+        self.send('\x1b[200~왜 이 결과인가?\x1b[201~AZ', '결과인가?')
+        self.send('\x1b')
+        self.send('2\x0c', 'EVIDENCE GRAPH')
+        self.send(';A\x0c', 'Citations (2)')
+        self.send('\x1b')
+        self.resize(80, 24)
+        self.send('\t\x0c', '왜 이 결과인가?AZ')
+        self.send('\t\x0c', 'Del remove')
+        self.send('\x7f\x0c', 'Citations (1)')
+        self.send('\x1b')
+        self.send('q', 'Unsent Chat')
+        self.send('y')
+        self.assert_restored(0)
+
     def test_compact_focus_source_and_two_entries_in_actual_terminal(self):
         self.resize(180, 46)
         self.launch(navigation='graph', ai_off=True, monochrome=True)
@@ -322,7 +341,7 @@ class TerminalProcessTests(unittest.TestCase):
                 '--manuscript','paper.tex','--title','Novel paper','--thesis','입력 잡음은 지연에 영향을 준다.',
                 '--question','어떤 입력 조건에서 지연이 바뀌는가?'])
             self.expect('Type create'); self.send('create\r','ARGUMENT GRAPH')
-            self.send(';'+ '\x1b[B'*5+'\n','DRAFT A RESULT')
+            self.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
             fields=['잡음에서 지연은 24 ms였다.','run-47; ten repeats','ssh://lab/run47.csv','fixed hardware',
                 'latency','elapsed input to output','24','ms','clean inputs: 20 ms','other devices unmeasured',
                 '이 환경에서는 잡음이 지연을 늘렸다.','입력 이외의 조건을 고정했다.']
@@ -332,7 +351,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('c','PERSONAL RECORD PREVIEW')
             self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved')
-            self.send(';'+'\x1b[H'+'\x1b[B'*2+'\n','WRITE A CLAIM')
+            self.send(';'+'\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
             self.send('\n','CLAIM LEVEL'); self.send('\n','WRITE A CLAIM')
             self.send('\x1b[B\n','PARENT'); self.send('\n','WRITE A CLAIM')
             for index, value in ((2,'잡음 입력에서 지연이 늘어난다.'),(3,'Measured hardware only.')):
@@ -355,7 +374,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('G','PERSONAL COMPARISON'); self.send('\t\x0c','BEFORE')
             self.send('\x1b'); self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved')
-            self.send(';'+ '\x1b[B'*5+'\n','DRAFT A RESULT')
+            self.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
             for i,value in ((0,'보정 후 지연은 23 ms였다.'),(6,'23'),(11,'Timer offset was 1 ms.')):
                 self.send('\x1b[H'+'\x1b[B'*i+'\n','Ctrl+S keep')
                 self.send('\x1b[200~'+value+'\x1b[201~\x13','Still unconfirmed')
@@ -431,7 +450,9 @@ class TerminalProcessTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS device work key required')
     def test_project_connection_relocation_refresh_and_restart_in_terminal(self):
+        from types import SimpleNamespace
         from claimbranch.application.project_work import ProjectWorkStore, preview_association
+        from claimbranch.application.tui_actions import ActionsUI
         from claimbranch.application.tui_project import prepare_project, project_workspace
         from claimbranch.application.work_cipher import MacWorkCipher
         from claimbranch.core.canonical import decode
@@ -444,6 +465,9 @@ class TerminalProcessTests(unittest.TestCase):
             preview = preview_association(paper, 'paper.tex', 'anchor', directory)
             project = prepare_project(preview, project_id='new-paper', title='Unfinished study',
                                       thesis='A tentative claim', question='What conditions matter?')
+            actions = ActionsUI(SimpleNamespace(app=project_workspace(project)))
+            connection_index = next(i for i, action in enumerate(actions.items()) if action.key == 'project-source')
+            choose_connection = 'j' * connection_index + '\r'
             with MacWorkCipher() as cipher:
                 with ProjectWorkStore.create(directory, cipher=cipher, project_id='new-paper', recovery_key=os.urandom(32)) as store:
                     store.save(project, preview=preview)
@@ -453,7 +477,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('\x1b[200~연결을 바꿔도 유지할 노트\x1b[201~\x13', 'Note kept')
             moved = Path(folder) / 'moved paper'; paper.rename(moved)
             self.send(';', 'ACTIONS /')
-            self.send('\x1b[F\x1b[A\r', 'PAPER CONNECTION')
+            self.send(choose_connection, 'PAPER CONNECTION')
             self.send('r', 'New location')
             self.send('\x1b[200~' + str(moved) + '\x1b[201~\r', 'RELOCATE')
             self.send('\x1b', 'PAPER CONNECTION')
@@ -469,7 +493,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.launch(project_dir=directory)
             self.expect('SOURCE AT OPEN:', timeout=30)
             self.send(';', 'ACTIONS /')
-            self.send('\x1b[F\x1b[A\r', 'PAPER CONNECTION')
+            self.send(choose_connection, 'PAPER CONNECTION')
             self.resize(144, 42); self.send('\x0c', 'PAPER CONNECTION')
             before = (directory / 'work.cbw').read_bytes()
             self.send('fa', 'REFRESH')
@@ -724,13 +748,13 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('\x0c', 'judgment + AI origin recovery')
             self.send('\x13', 'Draft kept')
             if interrupt_during_claim:
-                self.send(';' + '\x1b[B' * 2 + '\n', 'WRITE A CLAIM')
+                self.send(';' + '\x1b[B' * 5 + '\n', 'WRITE A CLAIM')
                 self.send('\x1b[B' * 2 + '\n', 'CLAIM STATEMENT')
                 self.send('\x1b[200~미완성 주장 입력\x1b[201~\x03')
                 self.assert_restored(130)
                 self.assertNotIn(b'unfinished research editor text', self.output)
             elif interrupt_during_result:
-                self.send(';' + '\x1b[B' * 5 + '\n', 'DRAFT A RESULT')
+                self.send(';' + '\x1b[B' * 8 + '\n', 'DRAFT A RESULT')
                 self.send('\n', 'OBSERVED CONTENT')
                 self.send('\x1b[200~미완성 결과 입력\x1b[201~\x03')
                 self.assert_restored(130)
@@ -764,7 +788,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\n\x0c', 'No request will be prepared.')
         self.resize(80, 24)
         self.send('\x0c', 'AI OFF')
-        self.send('\x1b[H\n', 'YOUR JUDGMENT')
+        self.send('\x1b[H' + '\x1b[B' * 3 + '\n', 'YOUR JUDGMENT')
         self.send('\x1b[200~직접 기록한 판단\x1b[201~\t측정한 조건만 해석한다.\x13', 'Draft kept')
         self.send('wA', 'AI OFF. Manual writing remains available')
         self.send('e\x0c', '직접 기록한 판단')
@@ -779,7 +803,7 @@ class TerminalProcessTests(unittest.TestCase):
         with patch.dict(os.environ, {'ESCDELAY': '185'}):
             self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';\x1b[B\x1b[B\n', 'WRITE A CLAIM')
+        self.send(';' + '\x1b[B' * 5 + '\n', 'WRITE A CLAIM')
         self.send('\n\n', 'Main claim')
         self.send('\x1b[B\n\n', 'Parent in the argument')
         self.send('\x1b[B\n', 'CLAIM STATEMENT')
@@ -802,7 +826,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_unconfirmed_result_capture_and_resume_in_real_terminal(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 5 + '\n', 'DRAFT A RESULT')
+        self.send(';' + '\x1b[B' * 8 + '\n', 'DRAFT A RESULT')
         self.send('\n', 'OBSERVED CONTENT')
         self.send('\x1b[200~새 조건에서 관찰한 미확정 결과\x1b[201~\x13', 'Kept in this session')
         self.send('\x1b[B' * 3 + '\n', 'EXPERIMENTAL CONDITIONS')
@@ -819,7 +843,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\x1b', 'UNFINISHED')
         self.send('\x1b', 'RESULT DRAFTS')
         self.send('\x1b')
-        self.send(';' + '\x1b[B' * 6 + '\n', 'RESULT DRAFTS')
+        self.send(';' + '\x1b[B' * 9 + '\n', 'RESULT DRAFTS')
         self.send('\n', 'DRAFT A RESULT')
         self.send('\x1b[F\x1b[A\n\x0c', '해석은 아직 진행 중이다.')
         self.send('\x13', 'Kept in this session')
@@ -840,7 +864,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_manual_follow_up_plan_measurement_in_real_terminal(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 4 + '\n', 'PLAN A FOLLOW-UP / UNRUN')
+        self.send(';' + '\x1b[B' * 7 + '\n', 'PLAN A FOLLOW-UP / UNRUN')
         self.send('\n\n', 'Claim to test')
         for title, text in (
             ('EXPERIMENT QUESTION / OBJECTIVE', '새 mask에서도 결과가 유지되는가?'),
@@ -867,7 +891,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_manual_interpretation_and_judgment_reuse_in_real_terminal(self):
         self.launch(navigation='graph', merge_example=True, ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 7 + '\n', 'WRITE AN INTERPRETATION')
+        self.send(';' + '\x1b[B' * 10 + '\n', 'WRITE AN INTERPRETATION')
         self.send('\n', 'INTERPRETATION STATEMENT')
         self.send('\x1b[200~측정한 조건 안에서 해석한다.\x1b[201~')
         self.send('\x1b')
@@ -897,7 +921,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\x1b')
         self.send('e', 'YOUR JUDGMENT')
         self.send('\x1b[200~직접 작성한 공유 판단\x1b[201~\tOne measured mask only.\x13', 'Draft kept')
-        self.send(';' + '\x1b[B' * 13 + '\n', 'LINK THIS JUDGMENT TO NODES')
+        self.send(';' + '\x1b[B' * 16 + '\n', 'LINK THIS JUDGMENT TO NODES')
         self.send('\x1b[B \x1b[B \n', 'REVIEW JUDGMENT LINKS')
         self.send('\n', 'LINKED JUDGMENT / E1')
         self.resize(80, 24)

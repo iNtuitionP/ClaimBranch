@@ -2,13 +2,981 @@
 kind: exec-plan
 status: active
 owners: maintainers
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-23
 ---
 
 # ExecPlan: ClaimBranch graph contract to live-paper validation
 
 This is a living plan. Keep `Progress`, `Surprises & Discoveries`, `Decision
 Log`, and `Outcomes & Retrospective` current as work proceeds.
+
+## Checkpoint and graph responsiveness implementation plan
+
+Planned 2026-11-23. All three units are implemented locally. A researcher should be
+able to read an AI answer, continue writing and navigate the evidence behind a
+claim without waiting for unrelated work. The [product contract](../../product/product-spec.md#1-product-definition)
+still governs what is accepted and who authorizes it. Existing on-disk formats,
+keyboard actions and provider interfaces suffice.
+
+Local synthetic baseline on an M2 Pro with Python 3.13, measured before these
+changes. An unchanged personal checkpoint took a median 0.23 ms before an AI
+answer and about 170 ms after one answer. Fifteen unchanged saves then ran
+quota fitting and disk verification fifteen times and wrote nothing. On the
+expanded paper fixture (673 nodes, 928 visual relationships, 1,439 commands),
+a warm 160×42 frame took about 95 ms. Precomputing aliases and evidence labels
+in a probe gave identical cells at about 16 ms. Reconstructing one historical
+citation bundle took about 125 ms. These are local comparisons. They do not
+establish latency inside someone else's terminal.
+
+1. **[x] Make an unchanged writing checkpoint cheap.** Keep the existing
+   `save(app, active)` interface. In the shared checkpoint construction used
+   by judgment and project recovery, collect the existing fields once and
+   separate collection from quota fitting. Keep one detached, type-exact
+   comparison value per open recovery, scoped to the last successful checkpoint.
+   Include project identity, seed and commands, complete workspace and active
+   editor, proposal contents and all inputs governing retention, including
+   already-saved and required payloads. Avoid object identity or a hand-maintained
+   list of dirty UI actions. In-place edits and changes of equal length count.
+   On an exact match, check writability and verify the store on disk on every
+   save. Preserve the personal project's separate view-state save. A miss or
+   an input that cannot be compared takes the current fit, validate and save
+   path. In particular an oversized pre-fit candidate can still fit after
+   eviction. Publish the comparison value only on success. Drop it on
+   uncertainty, erasure or a change to retention state during saving.
+   Keep existing snapshot and capacity callers' behavior and schema selection.
+   **Gate:** after warming, 15 unchanged saves with a retained answer yield
+   15 disk verifications, zero fits and zero workspace writes. Compare saved
+   bytes, retained/evicted payloads, reopen results and failures to the cold
+   path across active edits, near-capacity saves, retries and external file
+   changes. Report the before/after medians on the same fixture.
+
+2. **[x] Index display labels for the current graph projection.** Keep
+   `node_label(id)` and `evidence_label(id)` as the caller interface. Build
+   aliases in existing sort order and count distinct outgoing scientific claim
+   targets once per projection. Preserve thesis and comparison-view overrides
+   and the existing evidence-number assignment. Invalidate when nodes, roles,
+   endpoints or overrides change, including a same-size edit and a comparison
+   preview sharing the base history. Selection, pan and terminal size can still
+   change the frame. First measure the label change alone before altering scene
+   caching. **Gate:** compare exact styled cells, endpoints, focus and scroll
+   bounds in both lenses at 80×24 and 160×42, across fold, resize, comparison,
+   edit and reopen. Warm frames must avoid per-node graph scans. Aim for a
+   median at or below 25 ms on the same large fixture and host, anchored to
+   the 16 ms probe. Record small-graph results alongside it.
+
+3. **[x] Reconstruct a historical answer once per open reader.** The proposal
+   reader owns the read-only projection for its current record. Resolve the
+   original citations on entry and rewrap the result on scroll or resize.
+   Keep current availability and diagnostics live. Discard the projection on
+   close, entry/project change, retention change, erasure or failed validation.
+   The terminal should skip drawing the background graph for an opaque proposal
+   screen, and still draw it when a visible overlay or comparison needs it.
+   **Gate:** count one verified reconstruction on opening an available record,
+   zero additional reconstructions for ordinary scrolling/resizing, and zero
+   background graph draws while fully covered. Exercise erased and unretained
+   replies, switch projects, return to the same graph position and unsent text,
+   and run the reader with AI disabled. Sending, recording and adopting an
+   edit must still perform their own current review.
+
+**Review and delivery.** The pstack architecture comparison used independent
+Fable 5 and Opus 5.5 designs and a fresh Opus 5.5 adjudication. The judge
+favored ownership by the existing recovery, graph and reader modules. Two
+shortcuts failed review: a global dirty flag could miss a write, and a shared
+decoded-response cache could outlive erasure. A quota key based only on
+payload sizes also misses changes elsewhere in the workspace. Use a complete
+comparison in unit 1 and a reader-local lifetime in unit 3. Leave the measured
+0.05 ms pending tick alone. Each unit should land independently: reproduce the
+baseline, make the change, run its differential and terminal checks, then get
+Opus review of the resulting diff. Use the existing paper-capacity fixture and
+personal-project, recovery, focus, proposal and terminal suites. Finish with
+`python3.13 scripts/verify.py --scope alpha` and the documentation checks.
+
+**Implementation evidence.** The retained-answer fixture measured 0.30 ms
+for a warm personal checkpoint. Fifteen repeats verified the store fifteen
+times with zero fits and zero workspace writes. Editing one active field in
+place triggered a new fit and the exact edited text reopened from disk. Store
+reopen failure drops the comparison and keeps the last saved payload.
+The 673-node fixture rendered in 18.35 ms (argument) and 19.25 ms (evidence)
+at 160×42, down from 92.80 ms and 94.43 ms with the old label methods in the
+same process. Styled cells matched for both lenses at 80×24 and 160×42.
+Ten-node frames stayed between 1.08 and 2.32 ms. The historical response test
+counted one verified reconstruction across scroll and resize, refreshed after
+erasure without showing the erased answer, and rebuilt on re-entry. The
+opaque reader test counted zero background graph compositions at normal and
+reduced terminal sizes. These results are from synthetic projects on the
+development Mac.
+
+Opus 5.5 reviewed the three implementation units. The former checkpoint
+helper had no remaining callers. All production graph projections rebuild
+their outline after replacing nodes, and both the label index and the
+scientific link reader use the same projected relations. A regression test
+changes a relation in place before rebuilding. The reader owns its smaller
+terminal message and actively discards the projection on a project switch.
+
+The alpha run passed all 209 contract tests and its cold migration gate.
+Registration, open, backup and restore on the packaged fixture each finished
+in 32.7–38.4 seconds under the existing 60-second bound. The run's initial copy
+contained stale assertions for the imported source display. The current tests
+check verification status and contributor labels on the card and inspect the
+original values in the audit view. They passed independently. The complete
+alpha result for the amended checkout remains open.
+
+## Implementation order for graph citations in Chat
+
+### Clickable graph authoring and native AI edit proposals
+
+**Proposed on 2026-12-07. Four implementation outcomes remain.** The researcher
+should be able to sketch competing explanations while talking to their own
+LLM. In the current checkout the graph supports keyboard-authored candidates,
+and the linked CLI receives a selected card excerpt at prompt submission.
+Clicking a split panel gives it keyboard focus. The managed proposal schema
+supports create and edit for four reasoning kinds. Native CLI proposal return,
+arbitrary Markdown sections and the click-through authoring journey are planned.
+
+**Experience-first prototype, 2026-12-07.** Two temporary terminal layouts
+exercise the same synthetic question and editable experiment proposal, using
+simulated replies. Actual PTY input verified that switching selection while
+the reply is pending preserves the original citation and target. Both review
+placements supported editing and reopening an unrun plan with its origin and
+Korean Markdown intact. A narrow terminal also supported manual draft
+creation and switching between graph and AI views. The design records the
+[comparison and provisional placement](../../designs/2026-09-22-episode-review.md#graph-citations-in-the-chat-pane).
+Live provider behavior and unfamiliar-researcher task observation are pending.
+
+**Owner decision after trying the preview.** The product uses the user's own
+Claude Code or Codex terminal for conversation. The native client supplies
+the model, account and conversation interface. The in-app `Ask` control and
+simulated reply belong to the design exercise. Product work in this slice
+covers the citation and native skill integration, followed by proposal
+review in the left graph. ClaimBranch supplies the skill instructions
+and allowed graph context. The researcher writes their question in the CLI.
+
+Use English labels such as `Add node`, `Add branch`, `Connect`, `Edit` and
+`Next citation`. Check the complete click-through journey with a non-English
+card title and note, including the preview and reopened card, against the
+[interface language requirement](../../product/product-spec.md#7-interaction-and-visual-character).
+
+**One product skill, six operations.** Ship a session-scoped `graph-authoring`
+skill to the researcher's linked client. Its trigger is a request to change the
+graph, such as “keep the second explanation as an interpretation.” Discussion
+can suggest a change in prose until the user asks for a draft. The skill
+resolves “this” from the citation attached to that turn. If two visible records
+match a name, show their titles and ask the researcher to choose. A single
+typed batch can reference a new item elsewhere in the same batch.
+
+| Proposed operation | Input and result in the graph preview |
+|---|---|
+| `create_node` | Chosen kind, title and optional Markdown. Create a draft with a temporary ID. Allow partial thoughts. |
+| `edit_node` | Target ID, base revision and explicit field changes. Preserve untouched fields and show the text diff. |
+| `delete_node` | Target ID and affected connections. Discard a draft or propose removing a recorded node from the active argument. Retain the recorded history. |
+| `create_edge` | Source, target, relation kind and optional draft rationale. Display a sentence with direction and both endpoint titles. |
+| `edit_edge` | Edge ID and changed type, endpoints or rationale. Check endpoint compatibility against the graph vocabulary. |
+| `delete_edge` | Edge ID. Detach an independently recorded relationship in that branch. Keep the endpoint cards available for reconnection or explicit removal. A projected relationship follows the rules for its underlying record. |
+
+**Owner decision on removal.** Recorded nodes can leave the active graph.
+Cutting a connection can leave an unlinked card. Show it under `Unlinked`
+and let the researcher reconnect it or choose removal. Review removal with
+the affected connections and dependent records visible. Keep neighbors
+available even if their last link goes away. The shared evidence and
+record history follow the [product rules](../../product/product-spec.md#7-interaction-and-visual-character).
+
+Reuse `core/graph_vocabulary.py` for kinds and endpoint rules. A projected
+relationship such as experiment-to-observation provenance belongs to its
+underlying record. A plan for an unrun experiment cannot provide supporting
+evidence. Use the existing human intake and correction paths for confirmed
+observations. Offer removal of a reasoning link when the user's intent is to
+stop relying on an observation. Show dependent links before removal and let
+the researcher resolve them. Creation/deletion of edge instances is in scope.
+Project-defined relation *types* need a separate decision on their meaning in
+impact analysis and export.
+
+#### Implementation goals
+
+After working with their usual LLM, the researcher should be able to reopen
+the graph and explain the observed result, the competing explanations,
+the reason for their chosen next experiment and what they still need to
+learn. Keep question context and proposal review visible while typing and
+browsing. Keep evidence and adoption under the
+[product authority rules](../../product/product-spec.md#4-product-principles).
+
+1. **Select and cite the intended card.** A researcher clicks a visible
+   card in either graph entry and sees the same title in `Next citation`.
+   They can inspect the allowed excerpt and see when a citation is pinned.
+   The next terminal submission carries the displayed record ID. Clicking
+   changes selection and focus locally. Use the painted, clipped viewport
+   for hit targets and keep keyboard and narrow-terminal navigation
+   equivalent. Offer an incident-link list when lines overlap.
+2. **Turn one native request into a durable experiment draft.** Ask from
+   claim A, browse claim B while the answer runs, then edit and save the
+   proposed plan from A on the left. Reopen and see the same unrun plan,
+   its `tests` link and its AI and human contributions. A save retry yields
+   one draft. Use the current draft editor and save path for this first
+   journey. The linked CLI skill sends a typed change proposal using the
+   question's original citation. Show Edit, Save draft and Dismiss on the
+   left. A changed target triggers fresh comparison. Record native origin
+   and any human amendments. Before enabling the local proposal endpoint,
+   document the additional capability alongside the existing
+   [cursor citation decision](../../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md).
+3. **Make the graph a workspace for reasoning.** A researcher can create
+   an independent node, add a linked branch, connect and revise existing
+   nodes and links, and remove recorded nodes after viewing affected links.
+   Unlinked nodes can be reconnected under the same identity or removed
+   explicitly. Offer the same six operations through review of native AI
+   proposals. Keep `Add node`, `Add branch`, `Connect` and `Edit`
+   discoverable. Each node type suggests editable Markdown headings. Use
+   typed properties for replay and scientific queries. Open existing cards
+   with their titles, fields and notes, and retain unfinished writing on
+   restart. Verify removed records and shared evidence through history.
+4. **Qualify the research journey from the source package.** Start with a
+   recorded rubric-score observation. Build two competing explanations,
+   cite one and propose a blinded test from Claude Code and Codex. After
+   reopening, identify what was measured, which draft plan the researcher
+   chose and what question remains open. Verify local authoring and review
+   with AI off. Exercise real PTY input, Unicode, refusal, cancellation,
+   backup and restore. Record the installed client versions and the results
+   of the applicable alpha checks.
+
+The visible AI preview should distinguish proposed additions, edits and
+removals in text as well as styling. Offer Apply, Edit and Dismiss at the
+preview. Keep exploratory drafts lightweight. Use the existing impact-based
+human review when recording a scientific change. At each outcome, review the
+plan, implement, run the focused tests, and cross-review with Opus before
+marking the outcome complete. Run the docs and alpha scopes on the integrated
+checkout before publishing the user journey.
+
+At resumption, follow the [canonical reading path](../../development/implementation-harness.md#resume-after-context-compaction).
+Read these four goals and the latest verified progress below before changing
+code. Resume at the first unfinished outcome and check the researcher's
+observable result. If a new technical decision changes that result, record
+the change here and check it against the product and design contracts.
+
+#### Architecture sketch for the linked terminal
+
+**Grounding, 2026-12-07.** The preview demonstrated the interaction with
+synthetic data. The local checkout can cite a recorded card on submit.
+The GitHub main baseline has the earlier graph editor. Preserve the local
+split-terminal work and identify its source files and tests before making
+the new integration commit. The new work depends on local PTY launch and
+the current personal project save path.
+
+- The [TUI graph canvas](../../../claimbranch/application/tui_graph.py)
+  owns painted geometry. The terminal input handler currently switches pane
+  focus. Let the renderer expose the identity of each visible card and each
+  selectable relation from the same painted viewport. Confirm that press and
+  release resolve to the same ID in the same graph, layout and modal state.
+  Invalidate a hit when those values change. Identical hit geometry across
+  ordinary repaints still permits a click.
+- The [native terminal controller](../../../claimbranch/application/tui_llm_terminal.py)
+  already serves an allowlisted citation over a private socket. The current
+  submit hook resolves the active card without retaining the prompt text.
+  Keep context delivery here. Capture a per-turn binding at that boundary
+  so the return path can address the same record.
+- [Candidate work](../../../claimbranch/application/paper_candidates.py)
+  owns incomplete typed drafts and their identities.
+  [Managed proposal staging](../../../claimbranch/application/paper_proposal_work.py)
+  demonstrates dependency closure, comparison and contribution retention.
+  Its provider trace belongs to that workflow. Give native proposals their
+  own origin and use the same candidate and revision validation.
+- [Graph revisions](../../../claimbranch/application/graph_edits.py) prepare
+  a before/after comparison of recorded changes. The personal workspace
+  owns confirmation and [saving](../../../claimbranch/application/personal_project.py).
+  First apply a proposal into personal draft work. Recorded revisions and
+  retirement follow their review path.
+
+**First use.** In the existing split, click claim A. The right header lists
+A as the next citation. In Claude Code or Codex, ask “Draft a blinded
+comparison to test this claim.” The skill submits a proposal and reports
+its ID. While it runs, click claim B. The graph renders an incoming unrun
+plan beside A, with a proposed `tests` link. Open that card, change its
+title or note, and choose `Save draft`. Reopen and find the plan, its target
+and its AI origin. Keep both claims as possible explanations.
+
+The first fixture uses two alternative **claims**. Today the plan's
+`claim_id` projects the `tests` edge, and the current history constrains
+recorded interpretations per episode. Several competing draft explanations
+can use claims while the existing episode contract is exercised. A later
+change to accepted interpretation multiplicity needs its own replay and
+manuscript impact review. Use an unrun plan with its existing `claim_id`
+as the proof of atomic creation. For a separate scientific edge record,
+stage it and any newly referenced record as one validated transaction.
+
+**Delivery choice.** Compare a graph-owned socket inbox with a per-run
+directory where the CLI drops proposal files. Both can preserve the
+original citation and place confirmation in the graph. The session socket
+fits the requested live conversation and already identifies the receiver.
+Use it for synchronous receipt of a bounded proposal and keep pending
+items in the graph process. The file design is strongest for later import
+from a CLI that outlives the graph. It adds file claiming, scan limits and
+cleanup to the live journey. Reuse its explicit checkpoint reconciliation
+idea when a save result is uncertain.
+
+Two independent local sketches and an Opus 5.5 cross-review converged on the
+session socket. The cross-review favored one writer, explicit retry identity,
+and a native provenance type. It also called for an immutable turn binding
+and an interrupted-save test that reopens storage and counts exactly one
+draft. Both conditions are part of the first connected slice.
+
+**Final-plan cross-review, 2026-12-07.** Opus 5.5 cleared click and citation
+for implementation. Before enabling proposals from the native CLI, the
+review requested explicit rules and tests for follow-up references, issuing
+client generations, retry identity, partial reads, separate native origin
+and stale or displaced proposals. Recorded removal also needs a replay and
+export contract. The follow-up Opus review cleared the amended plan for the
+first native proposal slice and identified the remaining implementation
+evidence below.
+
+**Proposed interface.** Names are illustrative. The socket adapter parses
+bounded versioned messages into these values. The painter sees a proposal
+overlay and the reviewer sees a comparison, each with stable record IDs.
+Use the project store's existing checks for the final save.
+
+```python
+# Server-owned context from one actual CLI submission.
+@dataclass(frozen=True)
+class TurnContext:
+    client_generation: int
+    project_id: ProjectId
+    episode_id: EpisodeId
+    ref: BranchRef
+    view_digest: Digest
+    cited_record_ids: tuple[RecordId, ...]
+    context_digest: Digest
+
+# Discriminated create/edit/delete node and edge payloads.
+# Reference = ExistingRecord(id, revision) | NewItem(batch_item_id)
+ProposalBatch = (turn_id, request_id, operations)
+ProposalReceipt = (proposal_id, disposition)
+ReviewBasis = (proposal_id, project_version, work_revision, comparison_digest)
+
+capture_turn(context: TurnContext) -> TurnId
+receive_proposal(batch: ProposalBatch) -> ProposalReceipt
+compare_proposal(proposal_id: ProposalId, selection: Selection, edits: DraftEdits) -> Review
+save_draft(review_id: ReviewId) -> SavedDraft
+```
+
+Only a prompt submission with a valid recorded claim issues the first
+slice's turn ID. The preview can still show the next citation. The model
+passes the turn ID it received at submit. The session resolves the bound
+claim and derives the experiment's `claim_id` and planned status.
+Later operations may reference other records explicitly included in the
+turn or earlier items in the same batch. Ambiguous references produce a
+clarification in the CLI. Echo the proposal target's title and ID in both
+the CLI receipt and the graph preview. If a follow-up such as “try again”
+could refer to the prior claim A while the new turn cites claim B, the skill
+asks which claim to use. A request naming A must cite A explicitly.
+Test this sequence separately from moving the cursor while the first
+response is still running.
+
+The graph allocates a generation and local capability at each native
+client launch through the picker. Bind the helper and submit hook to
+that child. Derive the generation from the capability on the graph side.
+The picker preview does not issue a turn or an edit capability. Keep the
+local capability in the helper environment. The model sees the scoped
+turn reference. A new submission or client switch retires the
+previous turn for new proposals. Already received proposals retain their
+original context. Moving the cursor leaves the current turn eligible. If a
+second question is submitted while the first answer is running, reject a
+first-turn proposal that arrives after that second submission and report
+that the first turn expired.
+
+Receive validates bytes, operation shape and the captured owner and reference
+set. If an otherwise valid proposal arrives after the cited record changes,
+keep it as stale for its original owner and show its old and current values.
+A pending proposal belongs to that owner while browsing another branch or
+episode. Switching projects closes the old session with its pending-work
+disclosure. Applying an edit requires a current comparison in the original
+project, episode and branch. One accepted delivery per turn is enough for the first slice.
+Use the session's generation to scope receipt lookup. Within that active
+generation, exact retries return the existing receipt even after a later
+prompt. The newest turn is required for a new proposal. Reusing an identity
+with different content fails. A closed or replaced CLI generation refuses
+new deliveries and retries. Use nonblocking reads with bounded per-connection
+buffers and deadlines for proposal messages. Limit frame size, queue size and
+work per tick. Test a client that holds a partial frame while the user clicks
+and moves through the graph.
+On graph exit, disclose pending proposals before they expire. Saved drafts
+already live in personal work.
+
+Compare validates the full edited batch and seals the exact view reviewed
+by the researcher. Subsequent edits produce a new comparison. Save
+rechecks owner, source, work revision and checkpoint. In a stale comparison
+show the original target and resurface current values for review. Keep the
+original names and IDs in the review trail. Key the saved draft identity
+on the graph-issued proposal ID across comparison revisions. Persist this
+mapping with the draft and original native contribution in the verified
+personal checkpoint. If the result of a save is
+uncertain, reopen and check that ID before retrying. A replaced checkpoint
+restores the committed draft and receipt. A failed replacement with the
+graph still open retains the review for retry subject to the current basis.
+A process exit before replacement can lose the pending proposal and editor
+state. A new submission in that case requires a fresh review and Save draft.
+Save records AI origin and human edits without fabricating an external
+provider trace. Factor shared comparison logic away from managed provider
+trace assembly. Keep existing managed proposal tests passing and cover an
+unedited native save and a researcher-edited native save.
+
+**Failure signals during implementation.** Revisit the sketch if multiple
+adapters need to resolve the current cursor during proposal intake, if two
+modules can save the same draft, or if native actions need fake managed
+provider metadata to reuse a helper. Those cases indicate a boundary issue.
+The first slice uses the real product canvas and proposal review to verify
+these boundaries before the other operation shapes are added.
+
+**Progress and checks.**
+
+- [x] Click and cite in the existing graph, verified 2026-12-07. Exercise mouse and keyboard with
+  folded and clipped cards, both graph lenses, narrow terminals and a pinned
+  citation. Clicking a card in an unfocused graph switches focus and selects
+  that card with one click. Verify the stable ID in the actual submit hook.
+  Painted and clipped cards supply hit targets. The terminal input test,
+  both graph-hook paths and pinned and invalidated-click cases passed in a
+  focused 59-test run. Opus 5.5 reviewed the click path. Publish hit targets
+  only after a successful paint and clear CLI focus on a card click.
+  The reported footer overlap does not occur in the checked layout because
+  the footer lies below every selectable card.
+- [x] Complete one native request-to-draft path using A and B, verified with
+  synthetic CLI input on 2026-12-07. Write the
+  protocol decision before enabling submission. [ADR 0034](../../architecture/decisions/0034-native-terminal-graph-proposals.md)
+  records that decision. Check that project
+  history is identical on receive and dismiss. Interrupt a save, reopen,
+  retry and recover exactly one edited plan with its contribution and link.
+  Exercise both a failed pre-replace save and an uncertain result after
+  replacement. Run a real PTY with a local replacement for the model during
+  development. While a proposal is pending, switch branches and return
+  to its owner. Also submit a second question and verify the prior turn's
+  late delivery is refused.
+  The bounded socket accepts one versioned unrun-plan proposal per verified
+  claim citation from a linked Claude Code or Codex child. Claim A remains
+  the proposal target while claim B is selected. The graph derives the
+  `tests` link and its review shows the original citation. The queue survives
+  child exit, and identical retries after dismissal return the original
+  receipt. A previewed proposal does not enter paper history. The configured
+  hook and the session skill's helper exchanged an actual local receipt with
+  a Claude Code double in a PTY. Socket checks exercise changed bodies,
+  malformed fields, a replaced submission and a revoked child.
+  Opus 5.5 reviewed intake and reported two modal/connection issues. The
+  modal now selects the first arriving proposal and the app monitors the
+  picker lease in the embedded path as well. The authenticated child
+  rejects legacy hook traffic. The local citation proves which excerpt
+  went through the hook, and graph review establishes the human action.
+  The [native amendment lineage](../../../schemas/paper-amendment-lineage-v4.json)
+  models the original proposal and cited revision separately from later
+  human edits. The Opus 5.5 follow-up checked version compatibility and
+  prompted validation of the complete lineage before returning a receipt.
+  The 115-check intake run included the managed proposal and lineage suites.
+  The connected editor and Save draft now persist the unrun plan and
+  native lineage in one personal checkpoint. Both default episode and paper
+  profiles reopened an edited plan with its `tests` link and Korean text.
+  Tests exercised a changed comparison, navigation to the alternative
+  while a proposal was pending, a failure before replacement, and an
+  uncertain replacement followed by an attempted autosave and reopen.
+  The reopen showed one record and a retry reused its identity. Private
+  backup restore reproduced the checkpoint. Replay checks the original
+  citation against its history prefix. The 112-test persistence and TUI
+  suite passed, followed by the targeted retry and provenance checks.
+  Opus 5.5 prompted stricter edited-field ownership, source checks,
+  and an explicit autosave refusal assertion. The versioned writing
+  envelope is selected only for native lineage. Older snapshots and
+  scientific history retain their formats. The source artifact inventory
+  accommodates the new proposal module at 182 members. All eight source
+  artifact tests passed, including reproducibility and the isolated
+  manual terminal journey.
+
+  Qualify actual discovery and the researcher walkthrough in the fourth
+  outcome. Use the installed versions of
+  [Claude Code](https://code.claude.com/docs/en/skills) and
+  [Codex](https://developers.openai.com/codex/skills) from the private
+  launch directory before calling the native path usable.
+- [x] Extend direct and proposed authoring to the remaining operations.
+  Use the existing draft path and English UI with Unicode titles and notes.
+  Test side effects of unlinking a shared observation and retirement from
+  a single branch. Verify unlinked cards stay accessible, can be connected
+  using the same IDs, and can be removed explicitly. Record a replayable
+  removal and verify both pre- and post-removal views, including export of
+  each view. A plan's `tests` link follows its required `claim_id`. Reassign
+  that target or review retirement of the plan to remove the relationship.
+  Native and manual edits should arrive at the same review.
+  The current manual slice supports clickable Actions, a node type chooser,
+  selected-card branch/connection forms and an `Unlinked` claim or unrun
+  plan in the draft graph. Connect fills the missing target on the same
+  draft. A recorded independent edge can be removed after a comparison
+  and typed confirmation. [ADR 0035](../../architecture/decisions/0035-retain-disconnected-argument-history.md)
+  owns replay and branch scope. Both endpoint cards remain selectable and
+  shared evidence stays byte-identical. The verified 91-test run covered
+  native split input, a real PTY menu click, imported paper removal,
+  alternative isolation, pre/post exports and private backup. Opus 5.5
+  identified draft parent cycles and unclear wording for withdrawn claim
+  status. The parent chooser excludes dependent drafts and the comparison
+  names the status change. A second-row PTY click and a detached-plan
+  reader were included in the follow-up 50-test run. Native plan
+  checkpoints and generated schema validation also passed after adding
+  the topology command.
+  [ADR 0036](../../architecture/decisions/0036-recorded-node-removal-and-reconnection.md)
+  records the next manual slice. Remove node reviews a recorded claim,
+  interpretation or plan and the affected relationships. Earlier notes,
+  judgments and unfinished argument forms reopen with the historical
+  card. Connect can now record a new reviewed scientific link between
+  surviving records. Tests reconnected one imported observation under
+  its original identity, compared current and earlier sharing, imported
+  graph views, an untouched alternative, and restored private history.
+  Optional Markdown headings now use the same format chooser in notes
+  and draft prose. The portable graph, authoring, terminal and recovery
+  run passed 101 checks. Opus 5.5 prompted stricter live-versus-archived
+  owner checks and validation of graph changes before altering reducer
+  state. Two broader protected Mac key tests failed at key creation with
+  work encryption or authentication errors. The personal checkpoint
+  and archive were verified separately.
+  Native `create_edge`, `delete_edge` and `delete_node` now use the existing
+  branch comparison and typed `record` confirmation. The saved trail binds
+  the original citation and request to the reviewed fields and human reason.
+  An interrupted write retains the proposal and the earlier checkpoint.
+  The focused 90-test run includes a real PTY with a synthetic CLI child,
+  forged-citation refusal, duplicate delivery and recording, unchanged
+  shared evidence and manuscript, and recording in an alternative after
+  browsing main. Opus 5.5 prompted showing the affected branch explicitly,
+  returning to it after recording, and retaining provenance on the exact
+  new row with an explicit replay guard for repeated proposal IDs. A
+  second Opus 5.5 review found no confirmed remaining defect in that slice.
+  The endpoint check it raised is enforced by the existing branch validator
+  and covered by a replay test with an unknown reviewed endpoint.
+  The shared native citation allowlist now drives both schema and excerpt
+  validation. Generated schemas and the 61-test focused rerun passed.
+  All eight source artifact tests passed after the independent PTY script
+  was updated for the new Actions order.
+  [ADR 0038](../../architecture/decisions/0038-native-reasoning-card-drafts.md)
+  extends native draft intake to a claim or interpretation. In the synthetic
+  personal journey, a claim stays unlinked, then attaches under the same ID
+  after restart. An interpretation keeps its explicit `interprets` link.
+  The private checkpoint retains the original citation, initial AI wording,
+  human edits and explicit review selection. Opus 5.5 prompted consistent
+  handling of unlinked interpretations, distinct draft and citation IDs,
+  opt-in selection for later science review, and readable endpoint labels.
+  Focused checks cover forged original links, one proposal per cited turn,
+  private archive, and actual PTY delivery through a synthetic CLI child.
+  The focused 84-test rerun passed. Source artifact and lineage suites passed
+  15 checks. The earlier alpha run found PTY tests using the old Action menu
+  order. The revised tests passed focused keyboard-journey checks, including
+  personal result confirmation, correction, continuation and reopen.
+  The full run completed 1,714 application tests with 11 failures and one
+  error. It also exposed a missing evidence alias on a new card and hidden
+  scope counts being clipped behind optional connection detail. The alias
+  lookup and footer now handle those cases. The 59-test rerun passed with
+  assertions for painted partial cards, Markdown notes and the scrollable
+  Actions menu. A fresh alpha run is in progress.
+  Opus 5.5 follow-up confirmed turn ownership, approval freshness and
+  repeated-delivery behavior. Candidate registration occurs before the
+  checkpoint captures the paper workspace, linked draft projection is pure,
+  and the v5 schema admits only claim and interpretation kinds.
+  [ADR 0039](../../architecture/decisions/0039-reviewed-native-record-revisions.md)
+  completes native node and connection edits. The graph compares the exact
+  previous and proposed fields on the cited branch. The 104 focused checks
+  include a real PTY with a CLI double and a personal project that edits an
+  alternative while browsing main. It retains the prior record, unchanged
+  evidence and read-only manuscript. A selected scientific merge carries
+  adopted revision and connection provenance. Description-derived titles now
+  follow the edited statement, as the first Opus 5.5 review requested.
+  Ordinary same-identity manual card and connection drafts now reopen from
+  their original private prefix. The second Opus review identified the need
+  to keep the history digest and command count together and to preserve
+  newer values in untouched fields when refreshing a stale draft. Both fixes
+  are covered by recovery and fresh-comparison checks. The final 78-test
+  focused run passed. Two broader encrypted-device tests still stop at Mac
+  key creation and are outside the personal alpha scope.
+- [x] Exercise installed Claude Code and Codex skill discovery and one
+  synthetic end-to-end journey per supported client. Check behavior without
+  AI, save/restart/backup and the existing alpha. Record the model and version
+  actually exercised. Ask the researcher to explain which evidence was
+  considered, which choice was theirs and what is still open.
+  The Mac currently reports Claude Code 2.1.333 and Codex CLI 0.174.0.
+  The 182-member source artifact (`c2186169e72a75a5724ae850ffe20688b4737963a8ba0b185797fa9ffdd75ab6`)
+  passed independent extraction, CLI doctor, personal terminal use and
+  restores. A separate extracted-runtime PTY run
+  began with a recorded synthetic rubric result of 8 points, then wrote and
+  recorded the two competing explanations while provider AI was off. The
+  saved project retained both claim IDs and the original observation. The
+  two explanations were improved writing and adaptation to grading cues.
+  The rubric value alone could fit either. Blinded human preference on held-out
+  prompts is the next proposed comparison. There is no result from that study.
+
+  Both installed clients advertised the packaged `graph-authoring` skill in
+  requests to a controlled loopback endpoint. The configured model IDs were
+  `claude-opus-5-5` and `gpt-5.4`. The endpoint used a fixed tool response.
+  For each client it checked that the native submit hook supplied the selected
+  Claim A and its turn capability. The operator selected Claim B before the
+  response. The native tool then used the packaged helper, and the review
+  still showed Claim A and `tests`. A duplicate delivery kept one pending item.
+  A wrong turn was refused, and a closed client generation could no longer
+  deliver it. Dismissal preserved the scientific history manifest.
+
+  A second pass used the graph's edit and save actions on both proposals.
+  The editor retained the Korean objective, required a fresh display after
+  editing, and checkpointed one unrun draft per turn. Fresh open and backup
+  restore with AI off preserved the original citation, the original objective,
+  the edited objective, the `tests` link and the history manifest. The retained
+  observation was 8 points, with no blinded human preference measurement.
+  These runs used installed CLI processes in noninteractive mode. Separate PTY
+  checks exercised the two-pane input and the AI-off writing path. In the
+  extracted application's right pane, the operator moved from the initial
+  `No, exit` choice to `Yes, I trust this folder` and confirmed it. Claude
+  Code 2.1.333 displayed its prompt, and graph keyboard focus remained
+  reachable without a multiplexer. Installed Codex CLI 0.174.0 opened in
+  the same pane and presented separate folder trust and hook review screens.
+  The six optional-emulator tests passed separately, including real PTY
+  click routing and the transition between graph lenses.
+
+  Opus 5.5 cross-reviewed this evidence. It asked for explicit checks of
+  stale capabilities and absent hooks, a defined history comparison and a
+  clear distinction between fixture tool calls and actual model behavior.
+  The capability checks above and the native hook refusal regressions cover
+  the first two points. Separate synthetic requests also reached the graph
+  from the signed-in Codex CLI using `gpt-6-sol` and from Claude Code using
+  `claude-opus-5-5`. With an explicit example of the required JSON fields in
+  the test prompt, each request for a blinded preference comparison produced
+  a typed experiment draft. Each client called a local wrapper for the
+  packaged helper and produced a review at Claim A after selection had moved
+  to Claim B. The operator dismissed both
+  live proposals. Earlier Claude attempts were refused by the delivery or
+  plan validation checks. The retained draft and return checks used the
+  controlled responses above. The researcher's own explanation has been
+  requested as product feedback. The final Mac `--scope alpha` run passed
+  209 contract tests and 1,716 application tests with zero skips. The
+  clean-runtime large-paper check completed registration in 28.59 seconds,
+  open in 28.65 seconds, backup in 32.00 seconds and restore in 30.69 seconds
+  against the existing 60-second limit per operation.
+
+**Built-in terminal, 2026-12-04.** The owner requested a single ClaimBranch
+screen that can run without a terminal multiplexer. The optional pyte
+emulator renders a local native CLI PTY beside the graph. The workspace
+retains the existing citation socket and explicit submission boundary.
+At 112 columns and above the two surfaces share the screen. F6 or `Ctrl+\`
+moves input focus and switches surfaces when the screen is narrow.
+
+Local verification uses a PTY child for input, resizing and screen switching.
+On the development Mac, with host-split variables unset, one terminal screen
+displayed the graph and the picker. Codex opened in the right panel, and
+switching to the experiment lens changed the current citation to the run.
+No model request was submitted during that smoke test. Opus 5.5 reviewed
+process lifecycle, alternate-screen state, keyboard routing and bounded
+input. Full native CLI key and presentation compatibility remains open.
+
+**Split-screen presentation, 2026-12-04.** Applied the
+[OmO and Senpi reference decisions](../../designs/2026-09-22-episode-review.md#graph-citations-in-the-chat-pane)
+to the built-in terminal. The graph title and CLI title share one keyboard
+focus marker. The active node, follow or pin state, and observed hook status
+appear above terminal output. Opus 5.5 checked focus routing and layout.
+The left region now keeps the workspace margin, and active terminal focus
+keeps the CLI visible even if a managed question is open. Tests cover a
+112-column split, narrow focus, and citation changes between lenses. A plain
+Terminal.app window displayed the updated layout at 156 columns.
+
+**Claude Code startup, 2026-12-05.** With the native 2.1.333 client in the
+embedded pane, Enter on the default trust choice closed Claude Code and
+returned to the picker. Choosing Yes opened the native prompt while the
+graph stayed interactive. The picker now explains the choice and reports the
+client's exit status. A PTY regression covers client exit and return to the
+graph. Both trust choices were also verified in an isolated Herdr split with
+the same native client. No question was submitted.
+
+**Pointer focus.** A primary press and release in the same cell of a visible
+split panel switches keyboard focus. The painted layout and active CLI
+instance must still match. A graph selection and the native input buffer
+survive the click. Unit checks cover drag release, resize and modal refusal.
+An actual PTY test sends SGR clicks, switches to the experiment lens with a
+graph key, then closes the native picker with a key sent to the CLI. The
+focused regression run passed 44 checks, including the wheel burst test.
+Opus 5.5 reviewed input routing and the two mouse-decoding paths.
+
+**Viewport clipping.** The owner chose to keep the visible part of every card
+when it crosses an edge of the graph pane. The renderer includes partially
+visible cards and retains arrowheads at visible target ports. It reports
+clipped cards in the visible count. Tests compare crops on all four sides
+with the complete frame and cover an oversized selected card and wide Korean
+glyphs. Opus 5.5 checked the geometry, route endpoints and terminal-cell
+handling. The live Herdr split showed seven visible cards with three clipped
+after panning.
+
+Planned on 2026-11-23. The owner chose one graph action for asking about a
+record. All four implementation outcomes are available locally. The researcher observation
+for the first connected feedback milestone remains open.
+See the [interaction and pinned reference code](../../designs/2026-09-22-episode-review.md#graph-citations-in-the-chat-pane).
+
+**Owner correction, 2026-11-23.** The workspace action opens a native LLM terminal
+once. Selecting a node in either graph lens references it in the open conversation
+on submission. The graph previews its @id. A optionally pins the revision while
+browsing and releases it on the next press. The earlier clipboard launch and
+managed multi-record composer are separate actions (managed citation: ;A).
+The user chooses an installed Claude Code, Codex or Gemini CLI and authenticates
+there. Test account-independent hook behavior, selection changes, duplicate
+launches and disconnects before reporting the local milestone. This revises the
+external terminal interaction in step 4 below.
+[ADR 0033](../../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md)
+
+**Selection in an open conversation.** In an isolated Herdr split, the first
+question carried `@thesis`. After switching to the evidence lens, the next
+question in the same CLI carried `@run-accuracy`. Pinning the run kept it
+available in the other lens. Each installed native client delivered a synthetic
+reference to a local HTTP receiver. The graph shows the reference before
+submission; rendering a native CLI's own prompt remains that client's concern.
+Opus review prompted checks of missing Herdr neighbors, failed reads, hook
+trust on client switches, and corrected instructions for the clipboard action.
+The final Opus 5.5 review found no blocker for this interaction.
+
+**Herdr pane IDs, 2026-12-04.** The launcher now accepts alphanumeric workspace
+and pane IDs. Herdr 0.9.1 on the development Mac opened the graph and the
+CLI picker side by side after pressing `;` and then `t` in the running graph.
+The picker showed the selected thesis as its current citation.
+
+**Cursor-terminal verification.** A graph opened from the 180-member source ZIP
+created one right-hand split in an isolated Herdr 0.9.1 server. With CLI doubles,
+a first question cited the thesis. After switching graph lenses the next cited
+the selected run. Switching among all three clients reused the pane, and closing
+the picker disconnected the graph. Separate native Claude Code 2.1.330, Codex
+0.170.0 and Gemini CLI 0.70.0 probes delivered a unique synthetic card in their
+actual request bodies to an owned loopback HTTP server, which deliberately
+stopped the requests. No paid provider or personal login was exercised. The
+official Gemini bundle was checksum-verified and used only in a temporary test
+directory. Codex hook discovery independently reported the expected untrusted
+status before approval.
+
+Opus 5.5 flagged child interrupt handling, session lifetime, projection freshness,
+hook trust feedback and native Gemini delivery. The picker leaves interrupt
+handling to the CLI, the graph rechecks the recorded revision at submit, and the
+footer distinguishes pending from an observed hook. The final independent review
+reported no remaining blockers for this interaction. The 98 selected UI/PTY
+checks, the final 19 focus/citation checks, and all eight source-artifact checks
+passed. Tracked documentation passed for 86 files. The workspace-wide docs
+scan still includes 203 errors under the untracked demo dependencies. The managed reply reader is covered in step 3 below.
+
+**Before step 1.** In `tui.py`, A entered the proposal workflow through
+`enter('ask')` when available. In `tui_proposals.py`, natural-language
+discussion is a separate mode restricted to the supported Mac Codex connection.
+The UI binds question buffers to the current work owner. Re-entering on every
+citation would change that owner and reset context. The existing
+`core/paper_context.py` request already supports multiple record/field
+selections, explicit scientific edges and a bound view digest.
+
+1. **[x] Compose and cite locally.** In the existing pane layout, add Chat as a
+   peer to the graph. Retain one question for its originating judgment, cursor,
+   scroll and ordered citations while navigating within the same episode/ref.
+   Preserve separate drafts when ownership changes. Show English focus hints
+   and a keyboard-reachable Remove action. Keep legacy proposal generation in
+   named actions and retain the offline rehearsal. Demonstrate on synthetic
+   data that a claim followed by A, Esc, navigation and A on an experiment gives
+   exactly two citations. Repeat A, switch lenses, resize and paste Korean text.
+   Opening, navigating and composing make zero provider requests.
+2. **[x] Bind citations to the existing request review.** Project each eligible
+   recorded kind through the existing scientific field allowlist. Use the existing
+   context bounds and required fields (including observation status). For edge
+   citations show required endpoint selections and payload before sending.
+   Handle unsupported kinds, missing sources, edited/deleted records and size
+   refusals without losing the question. Prepare from the original owner,
+   compare the captured and current basis, then use the existing one-shot
+   consent and transport. Test with an owned provider double that one confirmed
+   send contains just the reviewed content, including any explicitly selected
+   earlier replies. Cancel or disable AI and verify the graph stays usable.
+3. **[x] Read and act in context (implementation).** Route late, failed and successful responses
+   to the originating discussion while the researcher browses. Render retained
+   answers with their cited revisions. Use the existing selected-passage to
+   claim/plan/connection workflow and fresh human review. Retain current
+   saved-answer and unsent-draft semantics with clear quit feedback. Exercise
+   160×42 and 80×24 real terminal journeys, including reopen after recording.
+   For the feedback checkpoint ask one researcher to compare a claim with an
+   experiment without opening help and inspect which two records were sent.
+4. **[x] Open the official Claude Code terminal on macOS.** The owner selected
+   their existing subscription. The named graph action opens the installed
+   interactive client in a new right-hand Herdr pane or Terminal.app, with a
+   dedicated working directory. The user can preview and copy selected science,
+   then paste and submit directly in the official client. The source draft
+   remains available if the pane closes. The user can reuse an existing pane
+   manually. Account login, conversation history, file permissions and tools
+   belong to the external client. Managed Codex exact-send guarantees continue
+   to apply to its separate relay. See the [operator workflow](../../development/workflow.md#personal-project-writing-in-the-terminal).
+
+**Step 3 implementation.** A confirmed managed question returns to browsing. Its
+original discussion shows the pending or final status. Ctrl+R in Chat lists that
+judgment’s requests using the retained ledger. Answers show the question and
+cited records at their original revision. The reader can return explicitly to
+the original judgment to prepare a passage-based draft. The owned-transport
+PTY journey holds a reply while the researcher browses and writes a second
+question, opens the reply, prepares an unrun plan and reopens the saved result
+with AI off. Existing recording and backup journeys check the resulting passage
+lineage. Opus 5.5 identified two routes where focus or completion could end
+up in the wrong discussion. Pending work now retains its original recipient
+until completion; a scoped follow-up returns to the newer Chat buffer, with
+previous replies selected only during review. The second review found no
+confirmed blocker and asked about cancellation and stale focus. The terminal
+releases a cancelled Chat after transport cleanup even when it receives no
+final trace. The human feedback checkpoint remains open: can a researcher compare
+a claim and a run unaided and identify what was actually sent?
+
+### Architectural sketch and implementation gates
+
+**Walk the interaction first.** In either lens, A on a claim opens a question
+for its judgment. Esc restores graph focus. A on an experiment in the same
+episode/ref appends to that question even if that experiment normally belongs
+to another judgment. Tab returns to the composer at its saved caret. When the
+person changes episode/ref, park the active draft. A named action can switch
+judgment drafts explicitly within a branch. Show the originating judgment above
+the composer and leave the graph selection and fold state where the person put
+them on review, cancel and completion.
+
+| Proposed call from the UI | State owner and observable effect |
+| --- | --- |
+| `cite(subject, browsing_basis)` | The discussion controller latches the project and full judgment owner on first use. Keep the active owner per project/episode/ref and one in-memory draft per full owner. Subsequent A uses the latched owner. An unchanged duplicate selects the existing chip. A changed duplicate opens comparison in place. |
+| `review(active_draft)` | Re-query the **originating** branch. Resolve ordered references into the existing context request and reuse the single exact review, consent and dispatch pipeline. Graph focus is presentation state. Keep the worker’s ownership, pending-attempt, connection and exact-body checks. |
+| `poll()` | The current worker completes its existing request ID once. Read its retained response by full owner and request ID. Show a quiet ready/failed status on the originating Chat, preserving any newer input and the currently focused pane. |
+
+**Proposed module boundary.** Keep one discussion draft registry beside the
+existing proposal controller in `application/tui_proposals.py`. Replace the
+discussion entry in `prompt_buffers` with a draft holding its Buffer, ordered
+citations and deliberately selected earlier request IDs. Edit instruction
+buffers keep their current owner. A citation captures record ID, kind, chosen
+field names, immutable projected values and the source view digest. Title and
+cursor position serve the local display. Obtain scientific fields via the
+same projection rules used by `PaperService.compile_context`. Centralize a
+needed projection helper there if necessary. `tui.py` handles focus, layout
+and events. The retained proposal ledger remains the sole answer history.
+The sketch needs no additional provider, persisted chat schema or worker.
+
+**Review and stale cases.** Compare the entire view digest and each citation's
+selected values. If only unrelated graph content changed, explain that the
+citations match and offer a new review bound to the new view. If selected
+content or an edge endpoint changed, show old and current values and require
+Update or Remove. A deleted subject remains visibly unavailable. Edges need
+explicit selection of both endpoints. Show missing endpoints by title and let
+the user add them together. The default projection must disclose observation
+or plan status, draft origin and the source episode of cumulative interpretations.
+Preserve the compiler's source/profile refusals, including private critiques
+and restricted imported origins. Local drafting is available offline. Live
+discussion keeps the existing supported Mac Codex route.
+
+**One shared preparation and confirmation guard.** Resolve the latched origin
+in its original project and verify the judgment is still available. Use the
+existing checks for pending attempts and outstanding graph-edit items where
+applicable. During confirmation, compare with the same prepared attempt and
+reject a changed owner, stale review or changed connection without switching
+graph focus. Build selections in citation order within the request's node and
+edge lists. Reject an unsupported scientific subject on A with a local reason.
+Compare both selected endpoint snapshots when reviewing an edge. On successful
+handoff reset the submitted question, citations and prior-reply selection
+together, conditional on the submitted draft still being current.
+
+The TUI submits the existing v1 **selection request**. Inside
+`PaperService.compile_context` the current view yields v2 context records and
+a v2 `ContextSelection` with its ref and view digest. The existing core compiler
+then checks both endpoints and the byte limit. A step 2 integration test must
+exercise this complete path from Chat for a missing endpoint and an oversized
+payload. Use its final reviewed bytes as the transport oracle.
+
+**Review lifecycle.** Use the full origin tuple captured when the question
+opened, including on single-episode projects where the UI shortens its key.
+Keep review input frozen. Editing the question, citations or selected earlier
+replies invalidates the preview. Recheck project, owner, scientific basis and
+connection on confirmation. One confirmed attempt can dispatch once. On
+cancellation preserve the draft. On failure retain the recorded attempt and
+require a new explicit review to retry. Starting or completing a request may
+clear only the submitted composition, never writing begun afterwards.
+Unsent Chat text is session-local. On quit with unsent writing, offer return
+to the draft or explicit discard. Answers already retained reopen with their
+original request through existing history.
+
+**What to prove before advancing.**
+
+| After step | Decisive regression |
+| --- | --- |
+| 1 | Both graph lenses, two different judgment owners in one ref, single- and multi-episode projects. Repeat A, switch ref and return. The same question and two distinct citations survive. While editing A inserts text. Zero provider calls. Offer a ten-minute offline feedback session immediately after this step. Can a researcher cite the claim and experiment without opening help? |
+| 2 | Compile a claim and experiment against the real paper reader and intercept the owned transport. Compare reviewed and sent bytes. Exercise unrelated view drift, a changed observation, missing edge endpoint, exceeded bounds, pending attempt, disabled or swapped provider, cancel and double confirmation. Every refused path preserves writing and dispatches zero additional requests. |
+| 3 | Finish request A while writing question B. Verify focus, text and cursor for B, answer history for A, and AI origin after selecting a passage and reopening the project. Extend `test_tui_proposals_terminal.py` at wide and narrow sizes and `test_paper_context_egress.py` for the actual disclosure contract. At the feedback checkpoint the researcher can name both sent records and distinguish the answer from a recorded judgment. |
+| 4 | In isolated Herdr, launch twice from one source pane and observe two separate targets in the intended directory. No draft enters the shell. Check exact clipboard bytes, end-of-preview and stale-selection guards. The person chooses the destination for paste and submit. |
+
+**Design choice.** Compare a new immutable thread service with a composer
+owned by the existing proposal UI. The latter can reuse the request worker and
+history without synchronizing two answer lists. Adopt the thread design's
+immutable scientific snapshots and explicit origin. Looking up the graph's
+current work key on each A would split one comparison into two drafts. Reusing
+`open_work_key` during Send would also activate a judgment as a side effect.
+
+**Plan cross-review, 2026-11-23.** Fable, Opus and Codex supplied independent
+candidate designs. Codex filled the third seat because a Gemini runner was
+unavailable. A separate read-only Claude Opus 5.5 review of the synthesis
+returned *approve with changes*. Adopt its owner guard, focus-safe completion,
+ordered selection, required endpoint review and earlier feedback check. Its
+proposed wire-schema change was checked against the actual v1-to-v2 compiler
+path above. Keep the separately gated external CLI outcome visible here so
+it can ship independently. The existing paper-context and egress suites passed
+13 tests. Chat interaction and real-host tests remain implementation gates.
+
+**Step 1 implementation, 2026-11-23.** The local composer in `tui_chat.py`
+holds one question per full project/judgment owner. The terminal owns placement
+and focus. Both the composer and the existing compiler use the scientific field
+projection in `paper_service.py`. The new composer does not enter the older
+provider prompt. Step 2 owns their reviewed handoff. A real AI-off PTY journey
+cited a claim and a run across lenses, typed/pasted Korean and ASCII, resumed
+after a 160×42 to 80×24 resize, removed a citation and saw the quit warning.
+The first Claude Opus 5.5 implementation review identified pane capture, empty
+draft dismissal and graph/list input scope. Added Hide/Resume, ordinary pane
+navigation on hide, an empty-draft close and selection/branch checks. The
+proposed duplicate episode/ref in the key was unnecessary because
+`full_context` already supplies both. A second read-only Opus 5.5 review
+approved step 1 with minor footer-copy suggestions. The legacy proposal picker
+is still available from its named action. The three scoped runs passed 54
+focus, responsive, context and related checks, 73 proposal/review checks and
+eight existing proposal PTY journeys. The fresh project process sometimes
+needed over six seconds for first paint, so those startup waits use the
+existing 30-second PTY convention. Input and confirmation waits retain their
+previous bounds. The tracked-source docs scope passed for 85 Markdown files.
+The full workspace checker includes 203 errors under the unrelated untracked
+demo dependencies. Human usability in Herdr remains open.
+
+**Step 2 implementation, 2026-11-23.** Ctrl+S in the local question opens
+context selection for the latched judgment. Captured node and relation values
+are compared against that owner's current paper projection. Each confirmed
+send goes through the existing Codex worker's HTTP digest check and one-shot
+transport. Changing the cursor alone does not affect the owner. Context review
+can include an explicit relation, both endpoints and up to two prior replies.
+Cancelling a preview preserves all three choices and the question. Completing
+the real-PTY journey with an owned relay verified the selected records, HTTP
+digest, readable answer and original question after backup/return. The tests
+used synthetic inputs and supplied the transport result locally. The first
+Opus 5.5 implementation review flagged unavailable endpoints and field ordering.
+Endpoint refusal now keeps the draft and dispatches nothing. The selection
+follows the declared field order and the preview shows the original judgment
+title and ID. A second read-only Opus 5.5 review approved step 2. All 95
+selected context, focus, provider UI and actual-terminal tests passed on the
+combined change. The tracked-source documentation scope passed for 85 files.
+The full workspace still reports the 203 untracked demo dependency errors
+described in step 1. The next
+outcome is reading answers in the Chat pane while continuing other work.
+
+**External Claude terminal, 2026-11-23.** The owner chose the installed official
+client and an existing subscription. In isolated Herdr 0.9.1, two launches
+from one caller opened separate right-hand PTYs. A synthetic executable recorded
+each working directory. The same check passed from the extracted source ZIP.
+The launcher starts a fresh directory for each session under the user's checked
+macOS cache path. Plain clipboard copy uses the existing projected context,
+rechecks the owner and reviewed bytes, and leaves the draft in place. Verified
+the Terminal.app command construction and compiled its AppleScript. An actual
+GUI login, clipboard sync and external conversation remain unobserved.
+
+Opus 5.5 identified folder reuse, invisible characters, ambiguous startup
+failures and stale citation refresh. The implementation now escapes invisible
+characters in the copied representation, names the pane on uncertain startup
+and refreshes unchanged fields upon explicit re-citation. Its final conditional
+review requested verification of macOS `env -C`. The launcher uses `/bin/sh`
+with positional arguments instead, exercised in the extracted-package Herdr
+probe. The source archive now admits its exact 178-file inventory, including
+both Chat modules. All eight artifact checks passed, including both extracted
+manual journeys; the first concurrent run exceeded the smoke timeout. The
+95 targeted focus/action/proposal/PTY checks passed, and the final focus/action
+rerun passed 27. The tracked-source docs scope passed. The broader regression
+run was not green: the note rendering and mixed-origin reference expectations
+also failed on unchanged HEAD. The workspace docs scan still includes the
+untracked demo dependencies. At this earlier checkpoint, step 3 was the remaining implementation outcome.
+
+For each integrated unit, review the plan against the design, implement, inspect
+the resulting interaction and obtain the bounded Opus cross-review specified in
+the implementation harness. Run affected application and PTY checks plus the
+docs scope. Distinguish automated replay from observed user comprehension.
 
 Delivery request,2026-11-16: the owner requests commit/push and a related issue.
 [Issue29](https://github.com/iNtuitionP/ClaimBranch/issues/29) tracks compact graph
@@ -4170,6 +5138,10 @@ U01's eventual report must distinguish synthetic/PTY or isolated Herdr protocol
 qualification from any still-unobserved physical trackpad/outer-emulator behavior.
 
 ## Progress
+
+- [x] 2026-11-23 KST — Implemented the three responsiveness units and reviewed
+  their code with Opus 5.5. Measurements and regression checks are recorded in
+  the [responsiveness plan](#checkpoint-and-graph-responsiveness-implementation-plan).
 
 - [x] 2026-11-10 KST — Reviewed alpha.6 feedback against canonical human outcome,
   graph/terminal requirements and code. Reproduced unused wide-screen space,

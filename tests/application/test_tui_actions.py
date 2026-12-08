@@ -131,7 +131,6 @@ class ActionTests(unittest.TestCase):
         terminal = self.terminal(ai_off=True)
         terminal.key(';')
         text = terminal.draw_modal(Frame(80, 24)).plain()
-        self.assertIn('× Resume unfinished writing', text)
         self.assertTrue(text.splitlines()[4].rstrip().endswith('…'))
         terminal.key('escape')
         self.choose(terminal, 'Review selected changes')
@@ -140,6 +139,7 @@ class ActionTests(unittest.TestCase):
         terminal.key('escape')
         self.choose(terminal, 'Resume unfinished writing')
         self.assertEqual('actions', terminal.modal)
+        self.assertIn('× Resume unfinished writing', terminal.draw_modal(Frame(80, 24)).plain())
         self.assertIn('No unfinished writing', terminal.draw_modal(Frame(48, 18)).plain())
         terminal.key('escape')
         terminal.app.unfinished[(*terminal.app.context_key(), 'edit')] = ['resume me', '']
