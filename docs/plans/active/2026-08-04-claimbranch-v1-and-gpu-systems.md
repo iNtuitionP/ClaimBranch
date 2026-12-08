@@ -653,6 +653,14 @@ these boundaries before the other operation shapes are added.
   65 minutes for the complete job, with the same commands and per-operation
   limits. [Hosted run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/47968980675/attempts/2).
 
+  The first run under the longer limit passed the pull-request matrix.
+  A separate macOS push job exposed a timing race in the interpretation
+  PTY test. Pausing the test child for 450 ms before Escape reproduced
+  the missed judgment shortcut. The test now waits for the destination
+  screen after Escape in the editor and draft graph. The delayed case
+  passed three times, and three focused PTY checks passed.
+  [Hosted macOS run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/47984050688/job/147200013919).
+
 **Built-in terminal, 2026-12-04.** The owner requested a single ClaimBranch
 screen that can run without a terminal multiplexer. The optional pyte
 emulator renders a local native CLI PTY beside the graph. The workspace
