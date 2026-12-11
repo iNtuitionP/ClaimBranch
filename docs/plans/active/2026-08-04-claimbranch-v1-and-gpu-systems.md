@@ -278,13 +278,15 @@ personal project open/save paths.
   the existing review and idempotent save paths. Verify stale context,
   original citation and attribution, draft versus recorded state and
   reconnecting unlinked cards while retaining shared evidence and history.
-- [ ] **6. Qualify the complete journey from the source package.** At the
+- [x] **6. Verify the source-package journey and candidate CI.** At the
   three preview sizes, start a personal project, capture a one-line question,
   reuse a branch, connect the existing result, read both explanations, edit
   Markdown and reopen the project. With AI off, complete the manual journey.
   Separately exercise the two native clients and verify one scoped proposal
-  through graph review and restart. Record which runs used a simulated reply
-  versus a live client. Watch a first-time researcher identify what was
+  through graph review and restart. Record the client, response source,
+  reopened state and results from the exact candidate revision.
+
+- [ ] **First-use feedback.** Watch a first-time researcher identify what was
   measured, what remains uncertain and which claim a change affects without a
   walkthrough. For the first feedback round, invite three newcomers and
   record unaided completion of each question and each wrong attribution.
@@ -304,8 +306,8 @@ run `python3.13 scripts/check_docs.py` and
 Update the user workflow, living design and acceptance cases with verified
 behavior. Units 1–5 passed their scoped tests. Unit 5 covers real native
 clients on synthetic projects and ordinary Codex hook trust. Signed-in
-provider submissions remain pending. Unit 6 tracks artifact, candidate CI
-and feedback evidence.
+provider submissions remain pending. Unit 6 passed the artifact and candidate
+CI checks. First-use observations remain pending.
 
 ##### Verification by implementation unit
 
@@ -570,6 +572,24 @@ modal checks in place and keeps the raw SGR path on older terminals.
 The nine focused tests passed three times in the Ubuntu reproduction.
 The 42 focused Mac tests and Opus 5.5 review passed. The mouse driver
 unit check also verifies enable order and disable behavior.
+
+**Unit 6 candidate qualification, 2026-12-11.** Commit
+`49de72914826748229c8fd909d77d86d375dbdff` passed all five jobs in the
+[candidate workflow](https://github.com/iNtuitionP/ClaimBranch/actions/runs/48726921801).
+Each portable job passed 71 publication regressions, 209 contracts, 1,738
+application tests, 22 harness tests, 23 security regressions and 12
+independent source-package checks. The cold registration, open, backup and
+restore times were 42.82, 38.12, 35.92 and 36.87 seconds on macOS and 53.86,
+53.66, 54.01 and 56.59 seconds on Ubuntu. Each operation met the 60-second
+limit. Both jobs built the 184-entry package at SHA-256
+`ed72e6bff43ef923e29760afacf3c84b421f1339c150bdb72df17c3f57883834`,
+matching the archive built locally from the same commit. That extracted
+package passed 10 focused authoring and reopen checks on Mac. The real
+embedded Claude Code and Codex clients each used a controlled loopback
+response. In both cases, moving from C to T before the response still
+allowed a single draft to be reviewed, saved and reopened under C, with
+an identical accepted manifest. Signed-in provider use and first-use
+feedback remain pending.
 
 #### Implementation goals
 
