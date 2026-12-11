@@ -252,7 +252,7 @@ class IntakeUI:
                 frame.put(y, 3, f"{'› ' if row + start == self.index else ''}Result {item['number']} · " + preview, style, w - 6)
                 frame.put(y + 1, 3, ' / '.join(item['owner'][:2]) + ' · ' + subject(item), style, w - 6)
             if not items:
-                frame.put(5, 2, 'No result writing. ; → Draft a result and source starts one.', 'muted', w - 4)
+                frame.put(5, 2, 'No result writing. ; ? → Draft a result and source starts one.', 'muted', w - 4)
             footer = '↑↓ choose · Enter resume · d discard · Esc graph'
         else:
             item = self.service.get(self.entry_id)

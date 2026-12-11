@@ -75,6 +75,13 @@ def wrap(text, width):
     return lines or [""]
 
 
+def excerpt(text, width, count):
+    lines = wrap(text, width)
+    if len(lines) > count:
+        lines[count - 1] = clip(lines[count - 1], width - 1, ellipsis=False).rstrip() + "…"
+    return lines[:count]
+
+
 @dataclass(frozen=True)
 class Row:
     node_id: str
@@ -161,6 +168,7 @@ class TerminalWorkspace:
         self.mode = "detail"
         self.focus = "outline"
         self.reading_relation = False
+        self.reader_edge_key = None
         self.link_scope = "all"
         self.link_index = 0
         self.scroll = 0
@@ -176,9 +184,15 @@ class TerminalWorkspace:
         return content.get("statement") or content.get("objective") or content.get("question") or content.get("display_label") or node_id
 
     def kind(self, node_id):
+        display = getattr(self, '_kind_overrides', {})
+        if node_id in display:
+            return display[node_id]
         node = self.nodes[node_id]
         if node["kind"] == "claim":
-            return CLAIM_ROLES.get(node["content"].get("role"), "CLAIM")
+            role = node["content"].get("role")
+            if node.get('draft') and not role:
+                return 'CARD'
+            return CLAIM_ROLES.get(role, "CLAIM")
         return KINDS[node["kind"]]
 
     def node_label(self, node_id):
@@ -512,7 +526,7 @@ class TerminalWorkspace:
 
     def _navigation(self):
         names = ("navigation", "lens", "evidence_root", "selected_id", "selected_path", "search", "focus",
-                 "mode", "reading_relation", "link_scope", "link_index", "scroll", "nav_scroll",
+                 "mode", "reading_relation", "reader_edge_key", "link_scope", "link_index", "scroll", "nav_scroll",
                  "graph_pan", "graph_follow", "graph_view", "graph_fullscreen", "graph_root", "graph_depth", "density")
         return {**{name: getattr(self, name) for name in names}, "collapsed": set(self.collapsed),
                 '_revision': self.graph_revision,
@@ -631,6 +645,7 @@ class TerminalWorkspace:
         self.selected_path = path
         self.graph_follow = True
         self.reading_relation = False
+        self.reader_edge_key = None
         self.link_scope = "uses" if self.nodes[node_id]["kind"] == "observation" else "all"
         if reveal:
             self.search = ""
@@ -764,7 +779,7 @@ class TerminalWorkspace:
         self.paper.activate_work(owner, owner[2])
         self.open_context_key(key)
         if changed:
-            self.message = 'Returned to judgment ' + self.node_label(owner[2]) + '; this node now shows it. Other judgments remain in ; actions.'
+            self.message = 'Returned to judgment ' + self.node_label(owner[2]) + '; this node now shows it. Other judgments remain in ; ? actions.'
 
     def work_labels(self):
         owner = self.full_context(self.work_key())
@@ -880,7 +895,7 @@ class TerminalWorkspace:
                     (', '.join(key.upper() for key, present in imported['origin_flags'].items() if present), 'warning')])
             pointers = sum(imported['unresolved_pointer_pages'], [])
             if pointers: lines.extend([('UNRESOLVED SOURCE FIELDS', 'heading'), ('\n'.join(pointers), 'warning')])
-            lines.append(('Original mappings and ledger: ; actions → Original record / audit.', 'muted'))
+            lines.append(('Original mappings and ledger: ; ? actions → Original record / audit.', 'muted'))
         return lines + [(link.kind.upper() + (' / DRAFT' if link.draft else ''), "heading"),
                 ("Reporting obligation · not scientific support" if link.kind in ("must-co-report","co-reported-with") else "Scientific relation" if link.scientific else "Structural reference · not scientific support", "muted"),
                 ("", "body"), ("FROM / " + self.node_label(source), "heading"), (self.title(source), "body"),
@@ -906,6 +921,9 @@ class TerminalWorkspace:
         if mode == 'work':
             return self.review.lines(width)
         node = self.nodes[self.selected_id]
+        if mode == 'detail' and node['kind'] == 'observation':
+            from .tui_reading import observation_document
+            return list(observation_document(self, width))
         content = node["content"]
         lines = []
 

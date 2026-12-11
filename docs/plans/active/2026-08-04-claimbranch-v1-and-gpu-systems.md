@@ -190,6 +190,407 @@ the researcher resolve them. Creation/deletion of edge instances is in scope.
 Project-defined relation *types* need a separate decision on their meaning in
 impact analysis and export.
 
+#### Visible graph controls and command prefix
+
+**Current execution order after the observation-card preview.** Start from the
+existing personal TUI and its native terminal split. The owner approved a
+session-only preview in which a researcher opens a result, distinguishes the
+measurement from its limitation, follows either connected claim, edits the
+Markdown and returns to the same place. The synthetic examples below are
+acceptance inputs. Real projects supply their own words, values and reasons.
+
+The baseline inspected was `e9757bc`. It has both lenses, spatial navigation,
+the Markdown renderer, typed authoring and reviewed native-client operations.
+The isolated toolbar trial still uses Ctrl+B in handlers, help and tests.
+Reconcile that trial with the selected semicolon binding in unit 2. The preview
+verified screen composition, Markdown style runs and local navigation at
+84×30, 120×38 and 200×59. Its in-memory templates, synthetic revisions and
+simulated CLI provide design evidence only. Implement through the normal
+personal project open/save paths.
+
+- [x] **1. Read and follow an observation.** Route graph Enter and card
+  clicks to the same reader. Render the authored title, kind/ID, then the
+  Markdown body with the existing `claimbranch/application/tui_markdown.py` renderer.
+  Preserve paragraph breaks, headings, emphasis, lists, scientific units and
+  the editable source. In the synthetic example, “Rubric score rose from 62
+  to 74” and the author's limitation about unmeasured independent writing
+  quality should be readable before the relations. “Why this matters” may
+  show a recorded reason. A blank card or missing reason stays sparse.
+  Group connected endpoints by role and use the perspective-aware vocabulary
+  in `claimbranch/core/graph_vocabulary.py`. Show each peer title and directed relation
+  once per edge. Share the presentation of an identical reason across its
+  applicable edges only, retaining individual IDs, attribution, history and
+  access to detail. Keep differing reasons beside their edges, including
+  parallel edges between the same endpoints. Source experiments stay
+  reachable. Follow a peer by click or keyboard, then Esc back to the
+  original card, focus and scroll position. Verify both directions, duplicate
+  titles, a shared observation, empty fields, long text and narrow scrolling.
+- [x] **2. Navigate and build from the graph.** Keep the existing palette,
+  compact layout, spatial movement and focus expansion in both lenses.
+  Place `Add node`, `Add branch` and `Connect` above the graph. Click and
+  keyboard must operate on the same target. Arrows select, Enter acts on the
+  selection, Tab moves to controls. With graph focus, `;` then `t` opens
+  the terminal and `;` then `?` opens Actions. Keep plain `?` for help.
+  While waiting, show the two choices until a second key, Esc, pointer
+  action or focus change. An unknown second key cancels with a brief cue.
+  Release Ctrl+B to the host. No prefix timeout is needed.
+  Route literal input to editors and the focused native terminal. Update the
+  contextual footer, help, mouse hit areas and tests together. Connect from
+  A to B by mouse or keyboard, including a folded/offscreen endpoint. Show
+  both titles, direction and allowed edge kinds before recording. Verify in
+  Herdr with physical keys as well as a PTY. For compact card captions,
+  compare the existing layout with a title-first variant on the same six
+  nodes before changing the map. Preserve user wording, draft/unrun cues,
+  stable IDs and evidence identity. Use an authored summary or an existing
+  explicit measurement for a caption. Keep the current layout if the trial
+  offers no clearer reading or loses visible draft or unrun status.
+- [x] **3. Write and revise in place.** Add node opens on an empty title,
+  with type and template optional. A title alone can be kept as unfinished
+  personal work. Show `Edit card · E` at the top of a readable card. Open
+  an existing card in its Markdown body, use available height, keep Save
+  and Back visible. Restore the
+  parent form, caret and pending text on one-level Back/Esc from a picker.
+  Return from a saved edit to the same card. Map Save to existing authority:
+  drafts use draft storage, recorded reasoning uses reviewed revision, and
+  confirmed measurements use append-only correction. Preserve original
+  authorship and untouched fields. Verify existing projects, a multiline
+  Korean note and an English note, save failure/retry, restart, cancelled
+  edits and a changed base revision. Keep UI labels English.
+- [x] **4. Reuse a researcher's own types and branches.** Deliver
+  project-local named exploratory types, editable Markdown card templates
+  and reusable branch templates. Put “Save as template” inside Templates. Review current work codecs first and
+  version the smallest backward-readable storage change. Keep stable type
+  and template IDs independent of names. Show the named parent under
+  Add branch, the new cards, internal links and proposed attachment before
+  insertion. Instantiate with fresh draft IDs in one save. Template changes
+  affect future copies. Preserve existing evidence through references and
+  keep prior results, approval and AI provenance distinct from newly
+  authored drafts. Exercise rename, cancellation, repeated insertion,
+  partial failure, backup/restore and old projects with no templates.
+  Exploratory links can connect unfinished cards. Existing typed scientific
+  links retain endpoint checks and rationale at recording. Project-defined
+  scientific relation semantics for impact/export remain a separate decision.
+- [x] **5. Keep native AI proposals attached to the cited card.** Reuse the
+  linked Claude Code/Codex session and graph-owned review. Wrap the next
+  citation title. Submit for A, browse to B and show the returned proposal
+  on A with its proposed edge and visible review action even if A is folded.
+  Show before/after for edits and removals. Accept, edit or dismiss through
+  the existing review and idempotent save paths. Verify stale context,
+  original citation and attribution, draft versus recorded state and
+  reconnecting unlinked cards while retaining shared evidence and history.
+- [x] **6. Verify the source-package journey and candidate CI.** At the
+  three preview sizes, start a personal project, capture a one-line question,
+  reuse a branch, connect the existing result, read both explanations, edit
+  Markdown and reopen the project. With AI off, complete the manual journey.
+  Separately exercise the two native clients and verify one scoped proposal
+  through graph review and restart. Record the client, response source,
+  reopened state and results from the exact candidate revision.
+
+- [ ] **First-use feedback.** Watch a first-time researcher identify what was
+  measured, what remains uncertain and which claim a change affects without a
+  walkthrough. For the first feedback round, invite three newcomers and
+  record unaided completion of each question and each wrong attribution.
+  Any confusion of an AI proposal with a measured result reopens that UI
+  finding. Report the sample and outcomes separately from technical gates.
+
+**Review and handoff.** Implement in order. For each box, inspect current code
+and the relevant [product intent](../../product/product-spec.md#1-product-definition)
+and [living TUI design](../../designs/2026-09-22-episode-review.md), implement,
+inspect actual terminal output, run focused regressions and obtain an Opus
+cross-review before marking the outcome verified. Record findings and remaining
+units here. Run from the repository root with Python 3.13. Start with
+`PYTHONPATH=tests python3.13 -m unittest application.test_tui_focus application.test_tui_graph application.test_tui_markdown application.test_tui_card_edit`
+and add storage, proposal and PTY tests for the changed path. Before delivery
+run `python3.13 scripts/check_docs.py` and
+`python3.13 scripts/verify.py --scope alpha --scope harness --temp-root /private/tmp`.
+Update the user workflow, living design and acceptance cases with verified
+behavior. Units 1–5 passed their scoped tests. Unit 5 covers real native
+clients on synthetic projects and ordinary Codex hook trust. Signed-in
+provider submissions remain pending. Unit 6 passed the artifact and candidate
+CI checks. First-use observations remain pending.
+
+##### Verification by implementation unit
+
+Codex owns the technical verification and records the evidence in this
+ExecPlan. The owner's acceptance of a preview establishes the design.
+A product unit advances after its own checks on the implemented code.
+
+| Unit | Checks and pass conditions |
+| --- | --- |
+| **1. Reader** | Run `test_tui_markdown`, `test_tui_graph` and targeted reader tests. Use a fixture with a measurement, its limitation, identical and distinct rationale across shared and parallel edges, and two peers with the same title. Assert explicit text and display order, formatting after wrapping, exact edge/peer identity and direction, and reachability of every reason. Compare accepted history and saved drafts before and after reading. In a PTY at 84×30, 120×38 and 200×59, follow a peer by keyboard and mouse, then restore the original card, focus and scroll with Esc. Inspect the actual narrow and split views. |
+| **2. Graph controls** | Run `test_tui_actions`, `test_tui_focus`, `test_tui_graph`, `test_tui_terminal` and `test_tui_mixed_terminal`. Through real terminal input, cover both lenses, resized hit boxes, keyboard and mouse parity, a folded endpoint, an incompatible endpoint, and cancellation. Match the created connection against the selected source, target and direction. Verify in Herdr that `;` opens the two-key cue, invalid input or a pane switch clears it, and literal `;`, `t` and `?` reach the focused editor or native pane. Reopen help and compare its bindings with the exercised commands. |
+| **3. Editing** | Run `test_tui_card_edit`, `test_tui_authoring_recovery`, `test_graph_edits` and the relevant project storage tests. Save and reopen an English and a multiline Korean edit through a real project. Assert exact field content, untouched fields, author attribution, and the prior observation and correction links. Simulate a failed save and a stale base revision. Verify the editor retains the pending text, failed writes keep the previous valid state, and retry does not duplicate history. Verify nested Back/Esc and restored caret in the PTY. |
+| **4. Templates** | Run `test_project_work`, `test_personal_project`, `test_personal_archive` and new format and transaction regressions. Open earlier saved projects, create and rename a type, back up and restore a project, instantiate a branch twice, and reopen from disk. Compare IDs and edges explicitly. Each copy gets fresh draft IDs and both copies point to the same existing evidence. Inject a storage failure during insertion and verify reopen shows either the complete previous state or the complete committed batch, with no partial branch. Assert reused templates carry no prior scientific approval or fabricated result. |
+| **5. AI review** | Run `test_graph_edit_proposals`, `test_tui_proposals_terminal` and `test_tui_embedded_terminal`. With a controlled client, submit for A, switch to B, return the proposal late, fold A, dismiss or save, retry and reopen. Test stale revision, malformed payload and duplicate submit. Compare exact source ID, attribution, proposed edge and persisted result. Check accepted state before confirmation, after refusal and after a successful save. Run equivalent focused interaction with Claude Code and Codex on a synthetic project before calling native integration verified. Record client and observed flow for each run. |
+| **6. Source package** | Build the exact candidate revision, extract it into a fresh directory, and run the user journey described above against the extracted entry point. Check the final graph and reopened project against expected records and reasons. Run the existing macOS and Linux CI jobs for that revision, the docs check, and the alpha/harness and source artifact checks. A release needs passing applicable checks and recorded host evidence for the capabilities claimed. Track newcomer feedback as usability evidence. |
+
+Run the named modules from the repository root with
+`PYTHONPATH=tests python3.13 -m unittest application.<module>`. Add a regression with
+independent fixture expectations for each new behavior or repaired defect.
+Show that it catches the failure or missing behavior before relying on its
+passing result. Use snapshots to inspect layout alongside action and
+state assertions. During the Opus cross-review give the reviewer the unit's
+acceptance case, the scoped diff and observed evidence. Ask which checks
+could pass with the wrong record or with lost state. Reproduce and fix
+confirmed findings and rerun the affected checks on the resulting revision.
+
+Record the revision, test names and outcomes, host and screen size where
+applicable, and the specific state checked. Track skipped or unavailable
+checks as pending. A reproducible wrong target, lost or partial save,
+rewritten evidence history, or unapproved AI effect stops completion of
+the affected unit. Preserve the failing fixture, fix the cause and rerun
+before marking the unit verified. Keep changes isolated from the user's
+working tree and perform destructive or failure-path exercises on disposable
+fixtures. An unrelated environment failure can be diagnosed independently.
+For a true blocker, record the exact missing prerequisite and the remaining
+claim about the release it prevents.
+
+**Unit 1 evidence, 2026-12-11.** The new focused tests failed before the
+reader implementation. The resulting 124 focused checks passed on this Mac,
+including real PTY key and pointer input at 84×30, 120×38 and 200×59,
+controlled embedded split layout, and a separate personal-project PTY run.
+The latter reopened the stored project and compared the manifest and written
+note. The Herdr demo ran the product reader and followed a connection by
+keyboard. The native provider run belongs to unit 5.
+Claude runtime reported `claude-opus-5-5`. The usable cross-review flagged
+missing metric formatting and possible connection-inspector and wrapping
+regressions. Made missing metric and null handling defensive, preserved the
+earlier clipping rule for other views, and verified that `r` still reads the
+exact selected edge through its separate renderer. The affected suite passed
+after those changes. Verify the next unit on the actual semicolon input route.
+
+**Unit 2 evidence, 2026-12-11.** The regression reproduced the old Ctrl+B
+behavior. The final graph/action/reader/revision run passed 126 tests and the
+separate Mac authoring suite passed 39 tests. An isolated personal project
+passed the reviewed-connection test. Science remained identical until the
+exact record confirmation, then reopening returned the selected observation
+as source, the same claim as target and the new typed relation and reason.
+Herdr delivered physical semicolon key sequences to the Actions menu and
+native terminal picker. The picker was closed without starting a client.
+The six-node RLVR caption comparison retained the existing map. Moving
+titles to the border clipped the thesis and one explanation onto ambiguous
+fragments, while full observation content is available in the new reader.
+Claude runtime reported `claude-opus-5-5`. The direction check now agrees
+with the recorded endpoint order. The first card remains the source when
+its type and the peer permit that direction. After context changes,
+unrelated keys proceed without completing the old connection. Rechecked
+invalid second keys and verified the app is bound before reporting their
+cancellation.
+
+**Unit 3 evidence, 2026-12-11.** A saved personal paper opens Add node on
+an empty title and keeps a detached, unselected draft card if the user
+presses Enter. The retained draft uses the existing incomplete candidate
+format with no assigned claim role or parent. It has no accepted scientific
+meaning. Title-only PTY capture, nested return and data reopen passed.
+The reader opens the established Markdown revision editor with a visible
+button and E. Review and Back remain in the same position. Body edits retain
+the exact original reader and use the existing revision/correction and
+recovery paths. A trial defect in the personal Actions lookup was reproduced
+and corrected. The focused run passed 77 tests, including overwrite refusal,
+source lineage, persistent personal drafts and PTY checks on this Mac.
+Opus runtime reported `claude-opus-5-5`. Verified the unselected draft
+state after reopening. Fixed early Escape losing a title and stale title
+reuse between forms. Unkept titles remain in their owning session and quit
+names them explicitly. Template actions belong to the next unit.
+
+**Unit 4 evidence, 2026-12-11.** The final focused run passed 18 tests,
+including personal archive tests and recorded-to-draft branch insertion in
+a real PTY on this Mac. Repeated copies use distinct draft IDs and reuse
+recorded evidence. The backup restores the original private work frame, and
+an injected save failure preserves the prior frame without partial insertion.
+Opus runtime reported `claude-opus-5-5`. Fixed reuse carrying the previous
+attachment and refused missing/incorrect attachment targets; an intentional
+recorded evidence reference stays. The save screen now says which parts are
+copied into a template. The private format and scientific boundary are
+recorded in [ADR 0040](../../architecture/decisions/0040-private-playground-templates.md).
+
+**Unit 5 evidence, 2026-12-11.** Synthetic socket/PTY work verified the
+Claude Code and Codex citation hooks, out-of-order replies and precise
+proposal badges on the original card. The 57 focused checks revalidated
+draft save, review, refusal, interruption, idempotence, human editing and
+citation retention on reopen. The right pane's wrapped citation preserves
+the client row and cursor in an independent layout test. Both client
+binaries were present. The optional pyte-backed suite skipped six cases
+on this environment; signed-in model submissions remain unexercised.
+Claude runtime reported `claude-opus-5-5`. The final comparison includes
+fields present on either side. Removed the misleading stale badge on the
+canvas and left revision changes in review. Grouped overflow proposals by
+cited card and checked the direction of a proposed link from a cited
+observation. No proposal is written into scientific state before the existing
+explicit graph review.
+
+**Unit 5 native executable follow-up, 2026-12-11.** Ran the extracted
+184-entry candidate with Claude Code 2.1.341 and Codex CLI 0.174.0
+against port-fenced loopback services. Each service saw the ClaimBranch
+excerpt and turn identity. Opus 5.5 pointed out that calling the helper
+from the test driver did not show the CLI executing it. The next fixture
+withheld the tool call until focus moved from
+claim C to thesis T. In a follow-up, each real CLI then executed the
+packaged typed helper in its scoped client session. A subsequent identical
+submit returned the same queue result. Graph review still identified C.
+One draft saved with C as the plan target and reopened with identical
+scientific history. Claude Code
+discovered the generated project hook. Codex's project discovery stayed
+untrusted in the disposable fixture, so its run loaded the same
+generated hook definition explicitly. The user's ordinary trust workflow
+and paid provider calls remain unverified. The localhost service verified
+a fixture credential, and the process was refused access to a second
+listening port. Research projects and user credentials were outside the
+test inputs. In the targeted graph-proposal, TUI proposal and embedded
+suite rerun, 13 tests passed and six optional emulator tests skipped
+because pyte was unavailable.
+
+**Unit 5 embedded CLI and archive follow-up, 2026-12-11.** Used the
+published [pyte 0.8.2](https://pypi.org/project/pyte/0.8.2/) and
+[wcwidth 0.2.13](https://pypi.org/project/wcwidth/0.2.13/) wheels directly
+on the child process module path after checking their PyPI SHA-256 digests.
+No installation was needed. All seven embedded tests passed in the isolated
+worktree and again against the extracted ZIP. The previously skipped six
+cover mouse focus, the picker returning after client exit, the alternate
+screen, native input and live citation rendering.
+
+In the 200×59 PTY on the extracted candidate, used **; t** and the actual
+embedded picker to start each installed CLI through a fixture launcher. The
+CLI received a prompt from the right pane, the graph selection moved from
+claim C to thesis T while the loopback service held its reply, and the CLI
+executed the packaged proposal helper. The left **Proposals** control
+reviewed and saved one plan. After restart the plan was owned by C and the
+recorded science matched the original manifest. Both installed CLIs passed.
+The fixture used a local canned model reply and synthetic credential.
+The Mac Codex fixture explicitly loaded the emitted hook. The next
+Linux test covers the ordinary project-hook trust path separately.
+
+**Unit 5 ordinary Codex trust, 2026-12-11.** Ran the extracted
+candidate with [Codex 0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0)
+and CPython 3.13.18 in a network-isolated Debian 13 arm64 container with a
+disposable profile. Trusted the fixture project. The emitted
+`UserPromptSubmit` hook remained pending and the first request had no
+citation. Through the real Codex review menu, approved the single emitted
+hook and observed the change from one installed and zero active to one
+installed and one active. Trusting the hook sent no model request.
+The next two native turns discovered the project hook and cited A and B
+with distinct turn IDs as graph focus moved. Opus 5.5 reviewed this evidence
+with the earlier Mac embedded proposal and reopen results and confirmed the
+synthetic native gate. Ordinary trust was checked in the Linux fixture,
+and proposal persistence was checked in the earlier Mac fixtures. Signed-in
+provider submissions remain open.
+
+**Unit 6 connected AI-off journey, 2026-12-11.** In one disposable
+project on the extracted candidate, registered the original synthetic
+ledger through interactive import, kept a one-line question, saved a
+project type and Markdown branch template, and instantiated it against
+observation O. Used the graph Connect control and its record review to
+add a typed `O qualifies T` edge. Read the original and new reasons in
+the observation reader. Revised the thesis Markdown with explicit review
+and reopened the project. The reopened bytes retained the new rationale,
+directed relation, Markdown, earlier question, template and distinct
+draft IDs. The original manuscript was byte-identical. The PTY switched
+between 84×30, 120×38 and 200×59.
+
+**Unit 6 implementation evidence, 2026-12-11.** A clean extracted runtime
+completed 10 focused user-journey checks on this Mac, including PTY reading
+and follow at 84×30, 120×38 and 200×59, kept title capture, repeated
+template insertion, reviewed Markdown, personal reopen and original-citation
+review. Hook and proposed change input were controlled. The source inventory
+increased from 182 to 184 entries for the two playground modules. Opus
+`claude-opus-5-5` found that a single combined keystroke did not independently
+test either prefix key. The independent source smoke now checks bare help,
+prefix alone and entry into Actions as successive events. The final rebuilt
+source ZIP was byte-identical (184 entries, SHA-256
+`e4190cce71692278cf807b3ea241c888034c949065a73cbad2a25318f1447877`).
+All 12 independent source smoke checks and the 10 extracted-runtime checks
+passed. The harness ran 22 checks and portable ingress/context verification
+ran 23 tests. The optional encrypted persistence suite failed at the Mac
+work-key operation; the same error reproduced on the untouched baseline.
+Protected storage is outside the personal alpha checks.
+
+The local alpha run passed all 209 contract tests. Of 1,737 app tests,
+1,735 passed on that run. The two failures expected the older observation
+reader heading and the 182-member archive. Both assertions were updated
+against the new behavior. The targeted rerun passed nine tests, including
+both failures, with identical product ZIP bytes. The corrected archive
+test explicitly names both new modules and verifies every member digest.
+The 71-case publication subset passed 70 on its pre-inventory-fix run;
+its sole stale inventory expectation is covered by that corrected rerun.
+The subsequent full alpha and harness run is recorded below. The existing cold large-paper
+test passed registration, open, backup and restore in 28.64, 28.81, 28.83
+and 29.91 seconds, respectively, under the 60-second limit. Hosted
+candidate CI, signed-in client submission and newcomer observations
+remain open.
+
+**Unit 6 local Linux artifact verification, 2026-12-11.** A fresh
+build from the isolated candidate matched the earlier ZIP byte for byte
+(`e4190cce71692278cf807b3ea241c888034c949065a73cbad2a25318f1447877`).
+All 12 independent source-package checks passed on Debian 13 arm64 with
+CPython 3.13.18 and Git 2.47.3 in a disposable container. The connected
+manual PTY journey from the same ZIP also passed at 84×30, 120×38 and
+200×59. Reopen confirmed the scientific relation, both rationales,
+Markdown revision, template and original evidence identity. Tools and
+the working tree were mounted read-only, with writable disposable test
+state. This records local Linux coverage. Hosted macOS and Linux Actions
+for the candidate commit remain pending.
+
+**Clean full Mac verification, 2026-12-11.** Ran
+`python3.13 scripts/verify.py --scope alpha --scope harness --temp-root /private/tmp`
+from the isolated candidate after both assertion updates. The runner
+reported selected checks passed, with 209 contract, 1,737 application and
+22 harness tests, including the observation reader and exact source inventory
+tests. Schemas, resources, fixture, docs and whitespace passed. On this run,
+cold registration, open, backup and restore measured 29.76, 31.02, 29.82
+and 31.58 seconds. Both macOS and Linux hosted Actions require a candidate
+commit on GitHub. A remote check found `main` still at the candidate's
+base `e9757bc` and no candidate branch or run. The owner authorized
+committing and pushing `codex/visible-graph-controls` to run candidate CI.
+Qualification follows the checks on that exact candidate commit.
+
+**Candidate PTY correction, 2026-12-11.** The
+[first hosted run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/48722855587)
+on `b6b34fc` passed docs, Windows validation and relay regression. The
+publication subset stopped both portable jobs. The observation assertion
+expected a whole message in ncurses' incremental paint. The Ubuntu graph
+button check also reproduced a product defect on Debian 13. On a quick
+press and release at the same coordinates, ncurses delivered one
+`BUTTON1_CLICKED` event, which the app ignored. The fix runs that pair
+through the existing painted-target checks. The observation PTY test
+redraws the unfold message, verifies the actual peer in both input paths,
+and checks the return to the original result at all three screen sizes.
+The final 9 focused Debian tests and 42 focused Mac tests passed. Opus 5.5
+requested typed event separation and direct positive and negative dispatch
+checks, then passed the revised change. A separate cold Debian paper
+journey passed with registration, open, backup and restore at 32.14,
+31.81, 33.39 and 34.30 seconds under the existing 60-second limit.
+
+**Ubuntu input timing, 2026-12-11.** The
+[second hosted run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/48725090468)
+on `c02f000` advanced the Mac job to the full alpha suite. Its Ubuntu job
+still stopped at the focused publication subset. A local Ubuntu 26.04.1
+x64 container using the runner's CPython 3.13.18 build and ncurses 6.6
+reproduced both tests. The event trace showed an isolated press at a zero
+click interval, with a release arriving on later input. Set a 1 ms interval
+after enabling the driver. This leaves the same coordinate, context and
+modal checks in place and keeps the raw SGR path on older terminals.
+The nine focused tests passed three times in the Ubuntu reproduction.
+The 42 focused Mac tests and Opus 5.5 review passed. The mouse driver
+unit check also verifies enable order and disable behavior.
+
+**Unit 6 candidate qualification, 2026-12-11.** Commit
+`49de72914826748229c8fd909d77d86d375dbdff` passed all five jobs in the
+[candidate workflow](https://github.com/iNtuitionP/ClaimBranch/actions/runs/48726921801).
+Each portable job passed 71 publication regressions, 209 contracts, 1,738
+application tests, 22 harness tests, 23 security regressions and 12
+independent source-package checks. The cold registration, open, backup and
+restore times were 42.82, 38.12, 35.92 and 36.87 seconds on macOS and 53.86,
+53.66, 54.01 and 56.59 seconds on Ubuntu. Each operation met the 60-second
+limit. Both jobs built the 184-entry package at SHA-256
+`ed72e6bff43ef923e29760afacf3c84b421f1339c150bdb72df17c3f57883834`,
+matching the archive built locally from the same commit. That extracted
+package passed 10 focused authoring and reopen checks on Mac. The real
+embedded Claude Code and Codex clients each used a controlled loopback
+response. In both cases, moving from C to T before the response still
+allowed a single draft to be reviewed, saved and reopened under C, with
+an identical accepted manifest. Signed-in provider use and first-use
+feedback remain pending.
+
 #### Implementation goals
 
 After working with their usual LLM, the researcher should be able to reopen

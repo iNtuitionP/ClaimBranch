@@ -47,6 +47,8 @@ class CandidatesUI:
         self.owner_key = None
         self.native_edit = None
         self.markdown = None
+        self.quick_title = None
+        self.quick_buffers = {}
 
     @property
     def app(self):
@@ -64,10 +66,17 @@ class CandidatesUI:
         self.index, self.notice = 0, ''
         self.terminal.modal = 'candidate-' + mode
 
-    def enter(self, action):
+    def enter(self, action, *, peer=None):
         self.native_edit = None
         if action == 'new-kind':
-            self.open('new-kind')
+            self.quick_title = None
+            if personal(self.app) and self.app.paper.history.schema_version in (4, 5, 14, 18):
+                from .tui import Buffer
+                self.quick_owner = self.app.review.key
+                self.terminal.buffers = [self.quick_buffers.setdefault(self.quick_owner, Buffer(''))]
+                self.open('quick-card')
+            else:
+                self.open('new-kind')
             return
         if action == 'owners':
             self.owners = [key for key, work in self.app.review.candidate_works.items()
@@ -88,12 +97,17 @@ class CandidatesUI:
         elif action == 'connect':
             node = self.app.nodes[self.app.selected_id]
             endpoint = 'target_id' if node['kind'] == 'claim' else 'source_id'
+            if peer is not None and scientific_choices(node['kind'], self.app.nodes[peer]['kind']):
+                endpoint = 'source_id'
             if endpoint == 'source_id' and node['kind'] not in EDGE_KINDS['supports'].sources:
                 raise ContractError('Choose a claim, observation or interpretation to start this connection.')
             self.new('scientific-edge')
             self.record['body'][endpoint] = node['id']
+            other = 'source_id' if endpoint == 'target_id' else 'target_id'
+            if peer is not None:
+                self.record['body'][other] = peer
             self.initial_record = deepcopy(self.record)
-            self.index = self.fields.index('source_id' if endpoint == 'target_id' else 'target_id')
+            self.index = self.fields.index('edge_type' if peer is not None else other)
         elif action in ('claim', 'scientific-edge', 'experiment-plan', 'interpretation'):
             self.new(action)
         else:
@@ -383,7 +397,10 @@ class CandidatesUI:
                 self.markdown = None
             return
         if event == 'escape':
-            if mode == 'observation':
+            if mode == 'new-kind' and getattr(self, 'quick_title', None) is not None:
+                t.buffers = [self.quick_title]
+                self.open('quick-card')
+            elif mode == 'observation':
                 self.open('pick')
                 self.index = self.observation_index
             elif mode == 'text':
@@ -414,6 +431,35 @@ class CandidatesUI:
             return
         height, width = t.screen.getmaxyx()
         if width < 48 or height < 18:
+            return
+        if mode == 'quick-card':
+            buffer = t.buffers[0]
+            if event == 'source':
+                from .tui_playground import playground_ui
+                playground_ui(t).open(title=buffer.text)
+            elif event == '\x14':
+                self.quick_title = buffer
+                self.open('new-kind')
+            elif event in ('enter', 'keep'):
+                title = buffer.text.strip()
+                if not title:
+                    self.notice = 'Write a title to keep a card.'
+                    return
+                self.owner_key = self.app.review.key
+                self.app.review.candidates()
+                self.new('claim')
+                self.record['body']['statement'] = title
+                self.work.put(self.record)
+                self.work.toggle(self.record['id'])
+                self.quick_buffers.pop(self.quick_owner, None)
+                self.quick_title = None
+                self.open('list')
+                self.index = list(self.items()).index(self.record['id'])
+                self.graph_open()
+            elif isinstance(event, tuple) and event[0] == 'paste' and ('\n' in event[1] or '\r' in event[1]):
+                self.notice = 'The title is one line.'
+            else:
+                buffer.key(event, width - 12)
             return
         if mode == 'text':
             if event == 'keep':
@@ -455,13 +501,23 @@ class CandidatesUI:
             return
         if mode == 'new-kind' and event == 'enter':
             kind = NEW_NODES[self.index][0]
+            title_buffer = getattr(self, 'quick_title', None)
             if kind == 'result':
                 from .tui_intake_ui import intake_ui
-                intake_ui(t).enter('new')
+                ui = intake_ui(t)
+                ui.enter('new')
+                if title_buffer and title_buffer.text.strip():
+                    ui.service.retain(ui.entry_id, 'observation', title_buffer.text.strip())
             else:
                 self.enter(kind)
-                first = {'claim': 'statement', 'interpretation': 'statement', 'experiment-plan': 'objective'}
-                self.index = self.fields.index(first[kind])
+                first = {'claim': 'statement', 'interpretation': 'statement', 'experiment-plan': 'objective'}[kind]
+                if title_buffer:
+                    self.record['body'][first] = title_buffer.text.strip()
+                    self.retain()
+                self.index = self.fields.index(first)
+            if title_buffer:
+                self.quick_buffers.pop(self.quick_owner, None)
+            self.quick_title = None
         elif mode == 'owners' and event == 'enter' and self.owners:
             self.owner_key = self.owners[self.index]
             self.app.open_work_key(self.owner_key)
@@ -679,7 +735,7 @@ class CandidatesUI:
             return frame
         x, measure = (3, w - 6) if w < 100 else ((w - 96) // 2, 96)
         kind = getattr(self, 'record', {}).get('kind')
-        titles = {'new-kind': 'ADD NODE', 'owners': 'RETURN TO AUTHORED WORK', 'list': 'YOUR ARGUMENT DRAFTS',
+        titles = {'quick-card': 'ADD NODE', 'new-kind': 'ADD NODE / CHOOSE TYPE', 'owners': 'RETURN TO AUTHORED WORK', 'list': 'YOUR ARGUMENT DRAFTS',
                   'form': {'claim': 'WRITE A CLAIM', 'interpretation': 'WRITE AN INTERPRETATION', 'experiment-plan': 'PLAN A FOLLOW-UP / UNRUN'}.get(kind, 'WRITE A SCIENTIFIC CHANGE'),
                   'pick': self.field_label(getattr(self, 'editing', 'CHOOSE')).upper() if hasattr(self, 'record') else 'CHOOSE',
                   'text': self.field_label(getattr(self, 'editing', 'WRITE')).upper() if hasattr(self, 'record') else 'WRITE', 'remove': 'REMOVE CANDIDATE?',
@@ -693,6 +749,26 @@ class CandidatesUI:
         origin = ((self.work.origins.get(self.record['id']) or self.app.paper.origin_for(self.record['id'])) if mode in ('form','text') and not self.native_edit else None)
         if origin and origin.ai_influenced:
             frame.put(1,x,'AI ITEM ORIGIN RETAINED / human edits do not erase its source','top_warning',measure)
+        if mode == 'quick-card':
+            buffer = t.buffers[0]
+            frame.box(x, 3, measure, 5, 'Title', True)
+            rows, row, column = buffer.position(measure - 6)
+            frame.put(5, x + 2, rows[row][0], 'body', measure - 5)
+            frame.cursor = 5, min(x + measure - 3, x + 2 + column)
+            y, column = 9, x
+            for label, command in (
+                ('[Keep draft]', 'keep'),
+                ('[Built-in types]', '\x14'),
+                ('[Templates]', 'source'),
+            ):
+                right = column + len(label)
+                if right < w:
+                    frame.put(y, column, label, 'top_accent', len(label))
+                    frame.card_actions.append((y, column, right, command))
+                column = right + 2
+            frame.put(h - 3, x, 'Enter Keep draft · Ctrl+T Built-in types · Ctrl+O Templates · Esc Back', 'top_accent', measure)
+            frame.put(h - 2, x, self.notice or buffer.notice or 'Give it a type when you are ready.', 'top_muted', measure)
+            return frame
         if mode not in ('owners', 'new-kind'):
             for row, text in enumerate(wrap('Owning work: ' + self.owner_text(), measure)[:2]):
                 frame.put(2 + row, x, text, 'top_muted', measure)

@@ -30,15 +30,15 @@ def bindings(app):
         ('d', 'Read card'),
         ('h', 'Source & history'),
         ('r', 'Read connection type and rationale'),
-        (';t', 'Open or return to LLM terminal'),
+        ('; t', 'Open or return to LLM terminal'),
         *([('A', 'Pin / release the citation in an open terminal')] if graph else []),
         ('e', 'Write judgment and reason'),
         ('Ctrl+N', 'Write a personal note'),
-        (';', 'All actions'),
+        ('; ?', 'All actions'),
         ('/', 'Find node'),
         ('f', 'Fit graph'),
         (',', 'Spacing and mouse settings'),
-        ('Tab', 'Switch pane'),
+        ('Tab', 'Graph controls / switch pane'),
         ('Esc', 'Go back'),
         ('q', 'Save and quit' if app.recovery else 'Quit'),
     ]
@@ -86,7 +86,7 @@ class HelpUI:
         from .tui_retention import recovery_copy
         if frame.width < 48 or frame.height < 12:
             frame.put(1, 1, 'Help · resize to at least 48×12', 'heading', frame.width - 2)
-            frame.put(3, 1, 'Esc Back · ; All actions', 'accent', frame.width - 2)
+            frame.put(3, 1, 'Esc Back · ; ? Actions', 'accent', frame.width - 2)
             return frame
         w = min(72,frame.width-4)
         if self.page=='keys': rows=bindings(self.terminal.app)

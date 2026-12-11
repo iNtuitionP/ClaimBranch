@@ -22,7 +22,7 @@ class AuthoringTests(unittest.TestCase):
 
     def action(self, title):
         from claimbranch.application.tui_actions import actions_ui
-        self.t.key(';')
+        self.t.key(';'); self.t.key('?')
         ui = actions_ui(self.t)
         ui.index = next(i for i, item in enumerate(ui.items()) if item.title == title)
         self.t.key('enter')

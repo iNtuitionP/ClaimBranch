@@ -7,12 +7,13 @@ import sys
 import time
 
 from claimbranch.core.canonical import ContractError
-from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, wrap
+from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, excerpt, wrap
 from .tui_graph import graph, graph_scene, move_graph
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
-from .tui_input import Mouse, PrimaryButton, Wheel, sgr_mouse
+from .tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
 from .tui_help import READ_VIEWS, ENTRY_VIEWS, help_ui
+from .tui_reading import ConnectionText, active_observation, choose_connection, follow_connection
 
 
 class Frame:
@@ -22,6 +23,11 @@ class Frame:
         self.cursor = None
         self.terminal_focused = False
         self.graph_hits = {}
+        self.proposal_hits = {}
+        self.reader_hits = {}
+        self.reader_edit_hit = None
+        self.card_actions = []
+        self.graph_control_hits = []
         self.action_hits = []
 
     def put(self, y, x, text, style="body", width=None):
@@ -133,13 +139,6 @@ def node_style(app, node_id):
             "manuscript-anchor": "writing", "critique-question": "interpretation"}[app.nodes[node_id]["kind"]]
 
 
-def excerpt(text, width, count):
-    lines = wrap(text, width)
-    if len(lines) > count:
-        lines[count - 1] = clip(lines[count - 1], width - 1, ellipsis=False).rstrip() + "…"
-    return lines[:count]
-
-
 def edge_segments(row):
     segments = []
     for edge in row.edges:
@@ -152,7 +151,7 @@ def edge_segments(row):
 
 def outline(frame, app, x, y, width, height):
     if app.navigation == "graph":
-        graph(frame, app, x, y, width, height)
+        graph(frame, app, x, y, width, height, authoring=not getattr(app, 'projection_only', False))
         return
     title = "EVIDENCE USES" if app.lens == "evidence" else "ARGUMENT"
     x, y, width, height = frame.panel(x, y, width, height, title, app.focus == "outline")
@@ -268,15 +267,24 @@ def relationships(frame, app, x, y, width, height):
     frame.put(y + height - 1, x + 2, f"{app.link_index + 1 if links else 0} / {len(links)}   Enter follow", "muted", width - 4)
 
 
+def reader_can_edit(app):
+    return (app.focus == 'detail' and app.mode == 'detail' and not app.reading_relation
+            and personal(app) and app.ref == 'main' and app.view['episode']['status'] == 'active'
+            and app.paper.history.schema_version in (4, 5, 14, 18))
+
+
 def inspector(frame, app, x, y, width, height):
     title = {"detail": "READ", "draft": "YOUR JUDGMENT", "impact": "WHAT IF",
              "writing": "WRITING", "provenance": "CONTRIBUTIONS", "work": "WORK / REVIEW", "raw": "ORIGINAL RECORD / AUDIT"}[app.mode]
     relation = app.reading_relation and app.mode == "detail"
-    if app.mode == 'detail' and not relation:
-        from .tui_retention import personal
-        if personal(app) and app.ref=='main' and app.view['episode']['status']=='active':title += ' · n edit card · h source'
+    edit = reader_can_edit(app)
     x, y, width, height = frame.panel(
         x, y, width, height, "CONNECTION" if relation else title, app.focus == "detail")
+    if edit and width >= 24:
+        label = '[Edit card · E]'
+        left = x + width - cell_width(label) - 2
+        frame.put(y, left, label, 'selected_meta')
+        frame.reader_edit_hit = y, left, left + cell_width(label)
     measure = min(72, width - 6)
     inset = max(3, (width - measure) // 2)
     from .tui_reading import reader
@@ -287,6 +295,12 @@ def inspector(frame, app, x, y, width, height):
     for index, (text, style) in enumerate(document.rows[app.scroll:app.scroll + visible]):
         if app.scroll + index == 0 and style == 'heading' and app.mode == 'detail' and not relation:
             style = node_style(app, app.selected_id)
+        if isinstance(text, ConnectionText) and active_observation(app):
+            row = y + index + 3
+            left = x + inset
+            frame.reader_hits[row] = (text.key, left, left + cell_width(text))
+            if text.key == app.reader_edge_key:
+                style = 'selected'
         from .tui_markdown import paint
         paint(frame, y + index + 3, x + inset, text, style, measure)
     total = str(len(document.rows)) if document.done else str(len(document.rows)) + '+'
@@ -316,14 +330,14 @@ def compose(app, width, height, *, cli_context=None):
     if width >= 76:
         frame.put(0, width - len(badge) - 2, badge, "top_muted")
     recovery_error = getattr(app, "recovery_error", None)
-    state = "DRAFT SAVE FAILED / ; actions for details" if recovery_error else "private draft recovery" if app.recovery else "session only"
+    state = "DRAFT SAVE FAILED / ; ? actions for details" if recovery_error else "private draft recovery" if app.recovery else "session only"
     if encrypted_judgments(app) and not recovery_error:
         state = "writing recovery / reviews session-only"
     elif app.recovery and app.review.influenced() and not recovery_error:
         state = 'AI draft session-only / notes checkpointed'
     pending_count = getattr(app, 'native_plan_count', 0)
     if pending_count and not recovery_error:
-        state += f' · + {pending_count} LLM proposals · ; Review'
+        state += f' · + {pending_count} LLM proposals'
     workspace_kind = 'PERSONAL' if getattr(app.recovery, 'personal_project', False) else 'SYNTHETIC'
     frame.put(1, 2, workspace_kind + "  /  " + state, "top_warning" if recovery_error else "top_muted", width - 4)
     status = workspace_kind + " / " + (ai_label + ' / ' if width < 76 and not embedded else '') + state
@@ -390,7 +404,7 @@ def compose(app, width, height, *, cli_context=None):
         if app.nodes[app.selected_id]["kind"] == "observation" and app.focus == "detail" and not app.reading_relation:
             hints = "u choose claim   r all connections   PgUp/PgDn read   Esc back"
     if app.navigation == "graph" and app.focus == "outline":
-        hints = "Arrows move   Enter read   r follow edge   / search"
+        hints = "Arrows move   Enter read   Tab controls   r edges"
         if app.search:
             hints = "Arrows select   Enter read   Esc clear search"
         actions = "n edit card   f fit   l local   a all   z cards   P pin"
@@ -399,7 +413,7 @@ def compose(app, width, height, *, cli_context=None):
     unfinished = app.review.unfinished or bool(app.unfinished)
     proposal = None
     if app.mode == 'work' and app.focus == 'detail':
-        hints = '; actions · e judgment · c changes · R review · Esc back'
+        hints = '; ? actions · e judgment · c changes · R review · Esc back'
         actions = 'C branch candidate · M merge · Enter finish · G graphs · x not now'
         session = app.review.sessions.get(app.review.key)
         proposal = session.state()['proposal'] if session else None
@@ -409,27 +423,27 @@ def compose(app, width, height, *, cli_context=None):
     elif width >= 76:
         actions = 'w work   M merge   , view   ' + actions
     if width < 76:
-        hints = ('; actions · e write · Esc back' if app.mode == 'work' and app.focus == 'detail' else
-                 {'outline': '; actions · Arrows move · Enter read',
-                  'links': '; actions · Enter follow · Esc back',
-                  'detail': '; actions · ↑↓ read · Esc back'}[app.focus])
+        hints = ('; ? actions · e write · Esc back' if app.mode == 'work' and app.focus == 'detail' else
+                 {'outline': '; ? actions · Arrows move · Enter read',
+                  'links': '; ? actions · Enter follow · Esc back',
+                  'detail': '; ? actions · ↑↓ read · Esc back'}[app.focus])
         actions = ('U unfinished · ' if unfinished else '') + '? help · q quit'
     else:
         actions = '? help   q quit   ' + ('U unfinished   ' if unfinished else '') + actions
         if app.mode != 'work' or app.focus != 'detail':
-            actions = '; actions   ' + actions
+            actions = '; ? actions   ' + actions
     if proposal and not proposal['adopted']:
-        hints = '; actions · ' + ('U unfinished · ' if unfinished else '') + '? help · q quit'
+        hints = '; ? · ' + ('U unfinished · ' if unfinished else '') + '? help · q quit'
         actions = ('y compare · keep AI origin · x reject' if encrypted_judgments(app) else
                    'y compare SESSION ONLY · x reject' if width < 76 else
                    'y compare SESSION ONLY · x reject · PgDn read')
     chat = getattr(app, 'graph_chat', None)
     if app.navigation == 'graph' and app.focus == 'outline':
         graph_hints = hints
-        hints = ';t LLM terminal   ' + graph_hints
+        hints = '; t LLM terminal   ' + graph_hints
         if chat and chat.current and chat.current.pane_open:
             actions = actions.replace('Tab pane', 'Tab Chat')
-            hints = ';t LLM terminal   Tab Chat   ' + graph_hints
+            hints = '; t LLM terminal   Tab Chat   ' + graph_hints
             if chat.current.reply_status and not chat.focus:
                 hints = chat.current.reply_status + ' · Tab Chat   ' + graph_hints
             if chat.focus:
@@ -444,7 +458,13 @@ def compose(app, width, height, *, cli_context=None):
         else:
             hints = ('Keyboard: Graph · ' + ('Click terminal or F6 · ' if click_switch else 'F6 terminal · ') +
                      ('Arrows move · Enter read' if app.focus == 'outline' else 'Scroll to read'))
-            actions = '; actions · ? help · q quit'
+            actions = '; ? actions · ? help · q quit'
+    if active_observation(app) and not frame.terminal_focused:
+        hints = "←→ Link   Enter Follow   ↑↓ Scroll   Esc Back"
+        if embedded:
+            hints += "   F6 Terminal"
+    if reader_can_edit(app) and not frame.terminal_focused:
+        actions = 'E edit card   r connections   h source & history   ; ? actions'
     frame.put(height - 3, 2, hints, "top_accent", width - 4)
     frame.put(height - 2, 2, actions, "top_muted", width - 4)
     frame.put(height - 1, 2, app.message, "top_muted", width - 4)
@@ -531,13 +551,13 @@ class Buffer:
 
 
 HELP = [
-    ("PAPER CONNECTION", "; → Paper connection is available for demo project init/open. r previews a new location with identical source bytes; f previews changed source at the saved location; c checks status again. Read the complete preview with PgDn/End, then a applies only the encrypted association. Esc cancels and returns to the same graph/reader. Notes, judgments and earlier source basis remain unchanged. Temporary path input is not saved; no manuscript file or accepted evidence is written."),
-    ("RESULT CAPTURE", "; → Draft a result and source starts separate, unconfirmed writing beside the selected subject. Each field is optional. Enter edits; Ctrl+S keeps the field, Esc retains unfinished input separately. --work-dir also checkpoints both. Ctrl+O inspects original/current context without losing the editor. Resume result drafts lists original subjects across contexts; d then Enter discards one. This cannot confirm evidence, enter scientific review, call AI or join the graph. Result drafts are excluded from --draft-file; without --work-dir they are lost on quit."),
-    ("NAMED ACTIONS", "; opens actions for the selected node. Arrows choose; Enter opens; Esc returns. Manual writing comes first. Unavailable creation and AI actions explain their limits before a form opens. --ai-off disables fixed assistance while keeping manual work and recorded source history."),
+    ("PAPER CONNECTION", "; ? → Paper connection is available for demo project init/open. r previews a new location with identical source bytes; f previews changed source at the saved location; c checks status again. Read the complete preview with PgDn/End, then a applies only the encrypted association. Esc cancels and returns to the same graph/reader. Notes, judgments and earlier source basis remain unchanged. Temporary path input is not saved; no manuscript file or accepted evidence is written."),
+    ("RESULT CAPTURE", "; ? → Draft a result and source starts separate, unconfirmed writing beside the selected subject. Each field is optional. Enter edits; Ctrl+S keeps the field, Esc retains unfinished input separately. --work-dir also checkpoints both. Ctrl+O inspects original/current context without losing the editor. Resume result drafts lists original subjects across contexts; d then Enter discards one. This cannot confirm evidence, enter scientific review, call AI or join the graph. Result drafts are excluded from --draft-file; without --work-dir they are lost on quit."),
+    ("NAMED ACTIONS", "; ? opens actions for the selected node. Arrows choose; Enter opens; Esc returns. Manual writing comes first. Unavailable creation and AI actions explain their limits before a form opens. --ai-off disables fixed assistance while keeping manual work and recorded source history."),
     ("WRITE WITH CONTEXT", "e edits the selected judgment beside recorded source content at wide sizes, or below a compact source strip at narrow sizes. The title names its original owner. Ctrl+O opens full read-only source context; PgUp/PgDn scroll, Esc or Ctrl+O returns to the same text, cursor and undo history. Another Esc retains unfinished writing. Below 48x18 writing pauses. Source references are not opened or verified."),
-    ("REUSE A JUDGMENT", "; → Link this judgment to nodes selects existing source nodes with Space, then Enter previews and another Enter applies. Choose a judgment for this node switches between existing work and this node's separate judgment. Text and AI history stay with their original owner; notes stay on the viewed node. Links create no scientific edges. --work-dir retains them; otherwise they last only this session. Manual checkpoints retain text at its original owner, without the links."),
+    ("REUSE A JUDGMENT", "; ? → Link this judgment to nodes selects existing source nodes with Space, then Enter previews and another Enter applies. Choose a judgment for this node switches between existing work and this node's separate judgment. Text and AI history stay with their original owner; notes stay on the viewed node. Links create no scientific edges. --work-dir retains them; otherwise they last only this session. Manual checkpoints retain text at its original owner, without the links."),
     ("BRANCH / MERGE", "--merge-example opens an active synthetic episode before its last merge. M opens recorded alternative selection; Space includes a changed record, s loads a read-only manuscript fingerprint, R previews exact merge effects. Tab shows inherited judgments, G compares graphs, Enter completes unaccepted review and v calculates an uninstalled candidate. In Work, C previews your authored branch changes; Enter makes its detached candidate before merge selection. Escape returns without moving the original graph. All candidates/reviews remain session-only and no workspace history is replaced."),
-    ("SCIENCE TO WORDING", "m in merge review opens wording for the current exact reviewed selection or a retained earlier draft. The judgment and reason stay visible while e edits wording. Ctrl+R reuses the judgment reason with undo and confirms replacement of different text; Ctrl+O reads the full basis and returns to the same editor. Parent/source changes invalidate review but retain text. A different reviewed scope starts a separate blank draft; nothing installs into the graph or W. --work-dir retains wording and original sources; actions resume saved manuscript drafts. Reviews remain session-only."),
+    ("SCIENCE TO WORDING", "m in merge review opens wording for the current exact reviewed selection or a retained earlier draft. The judgment and reason stay visible while e edits wording. Ctrl+R reuses the judgment reason with undo and confirms replacement of different text; Ctrl+O reads the full basis and returns to the same editor. Parent/source changes invalidate review but retain text. A different reviewed scope starts a separate blank draft; nothing installs into the graph or W. --work-dir retains wording and original sources. Use ; ? to resume saved manuscript drafts. Reviews remain session-only."),
     ("EPISODES / PENDING", "t chooses an episode and main/alternative (Tab), then Enter opens it. b toggles branches within the same episode. W lists conditional pending work across episodes; Enter reads its judgment and impact, g chooses a related node. m in a Writing impact item opens manuscript review: s loads a read-only source, e edits wording/reason, R previews, Tab changes view and Enter completes unaccepted review. --work-dir retains wording/source input; manuscript review answers remain session-only. U is separate unfinished local text. Older reasoning still uses current global evidence. --series enables the cumulative example."),
     ("GRAPH", "One box per record. Arrows select spatially; j/k visits every node in scope. Enter reads; r inspects an edge and its direction. f fits the current scope. HJKL pans. o switches graph/outline without changing drafts."),
     ("GRAPH EDGES", "Arrowheads point to recorded targets. Beside each connected card title, a label spells out its relationship to the selected node: supported by E1, produced E1, or part of C1. Long or parallel phrases continue directly below the title, above source text. Color reinforces these words. Independent lines overlap without a junction; r selects one exact edge and draws its route over crossing context."),
@@ -789,7 +809,10 @@ class Terminal:
         # a command could cancel editing, switch branch or quit unintentionally.
         return None if received_suffix else "escape"
 
-    def draw_modal(self, frame):
+    def draw_modal(self, frame, *, review_width=None):
+        if self.modal.startswith('playground-'):
+            from .tui_playground import playground_ui
+            return playground_ui(self).draw(frame)
         if self.modal == 'claude-terminal':
             from .tui_claude_terminal import claude_terminal
             return claude_terminal(self).draw(frame)
@@ -849,7 +872,7 @@ class Terminal:
         if self.modal.startswith('review-'):
             from .tui_review_ui import review_ui
             return review_ui(self).draw(frame)
-        width, height = frame.width, frame.height
+        width, height = review_width or frame.width, frame.height
         if width < 48 or height < 18:
             if self.modal.startswith('context-') or self.modal == 'recovery':
                 frame = Frame(width, height)
@@ -949,6 +972,10 @@ class Terminal:
                 content = [("WRITING SAVED", "Judgments, AI origin, notes, links, argument/result drafts, partial explanations, unfinished scientific-review input and manuscript wording/source input are checkpointed."),
                            ("SESSION-ONLY WORK WILL BE DISCARDED", ', '.join(excluded_work(self.app))),
                            ("y / discard listed work and exit", "n or Esc / return to your work")]
+            editor = getattr(self, '_candidates_ui', None)
+            if editor and any(buffer.text.strip() for buffer in editor.quick_buffers.values()):
+                content.insert(0, ('Unkept card titles',
+                                   'Return to Add node to keep your title before closing the workspace.'))
             chat = getattr(self.app, 'graph_chat', None)
             if chat and chat.has_drafts():
                 content.insert(0, ('Unsent Chat', 'Local questions and citations will be lost on exit. Esc returns to the workspace.'))
@@ -1003,21 +1030,28 @@ class Terminal:
         height, width = self.screen.getmaxyx()
         proposal_screen = bool(self.modal and self.modal.startswith('proposal-'))
         live = getattr(self, 'live_terminal', None)
-        from .native_graph_proposals import pending_plans
+        from .native_graph_proposals import pending_plans, proposal_cards
         pending = pending_plans(self) if getattr(self, 'native_plans', None) else ()
         self.app.native_plan_count = len(pending)
+        self.app.native_proposal_cards = proposal_cards(self, pending)
         self.app.native_plan_targets = {plan.owner[2] for plan in pending
                                         if plan.owner[:2] == (self.app.episode_id, self.app.ref)}
         embedded = getattr(self.app, 'embedded_terminal', None)
-        cli_context = live.caption() if embedded and live and not self.modal else None
+        cli_context = live.caption() if embedded and live and self.modal in (None, 'llm-review') else None
         frame = (Frame(width, height) if proposal_screen or self.modal in ('edit', 'actions') or (self.modal and self.modal.startswith(('personal-', 'review-', 'context-', 'manuscript-', 'branch-', 'candidate-', 'understanding-', 'intake-')) and width >= 48 and height >= 18)
                  else compose(self.app, width, height, cli_context=cli_context) if embedded
                  else compose(self.app, width, height))
         if self.modal:
-            if getattr(self.app, 'embedded_terminal', None):
+            if embedded:
                 frame.cursor = None
                 frame.terminal_focused = False
-            frame = self.draw_modal(frame)
+            review_width = None
+            if self.modal == 'llm-review' and embedded:
+                right = next((x for kind, x, _, _, _ in panes(self.app, width, height)
+                              if kind == 'embedded'), 0)
+                if right > 48:
+                    review_width = right - 1
+            frame = self.draw_modal(frame, review_width=review_width)
         elif live and not embedded and self.app.navigation == 'graph':
             cite = self.live_terminal.citation()
             state = "LLM hook connected" if self.live_terminal.hook_seen else "LLM hook pending"
@@ -1026,6 +1060,18 @@ class Terminal:
                     else 'No LLM citation · ' + (self.live_terminal.notice or 'Select a scientific node.'))
             frame.fill(height - 2, 0, width, 'canvas')
             frame.put(height - 2, 2, text, 'top_accent', width - 4)
+        if not self.modal:
+            for action, label, col, row, width_used in frame.graph_control_hits:
+                if action == getattr(self, '_graph_control', None):
+                    frame.put(row, col, label, 'selected_meta', width_used)
+            if getattr(self, '_graph_connection', None) and self.app.focus == 'outline':
+                frame.fill(height - 3, 0, width, 'canvas')
+                frame.put(height - 3, 2, 'Choose card · Enter connect · Tab list · Esc cancel',
+                          'top_accent', width - 4)
+        if getattr(self, '_command_prefix', False) and not self.modal:
+            frame.fill(height - 3, 0, width, 'canvas')
+            frame.put(height - 3, 2, 'Command prefix · ? Actions · t LLM terminal · Esc cancel',
+                      'top_accent', width - 4)
         self.screen.erase()
         layout = (width, height, tuple(panes(self.app, width, height)), self.modal)
         if layout != self._paint_layout:
@@ -1060,11 +1106,20 @@ class Terminal:
             pass
         self.screen.refresh()
         self._paint_layout = layout
+        self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
+        self._paint_proposal_hits = frame.proposal_hits if not self.modal else {}
+        self._paint_reader = ((self.reader_click_context(), frame.reader_hits, frame.reader_edit_hit)
+                              if not self.modal else None)
+        self._paint_graph_controls = frame.graph_control_hits if not self.modal else ()
         self._paint_graph_context = self.graph_click_context()
         self._paint_action_hits = ((width, height), self._paint_graph_context, frame.action_hits)
 
     def modal_key(self, event):
+        if (self.modal or '').startswith('playground-'):
+            from .tui_playground import playground_ui
+            playground_ui(self).dispatch(event)
+            return None
         if self.modal == 'note' and getattr(self, 'note_format', None):
             if not self.note_format.key(event):
                 self.note_format = None
@@ -1297,11 +1352,98 @@ class Terminal:
                 self.modal = None
         return None
 
+    def activate_graph_control(self, action):
+        from .tui_actions import actions_ui, graph_authoring_actions
+
+        self._graph_control = None
+        options = {item.key: item for item in graph_authoring_actions(self.app)}
+        if action == 'candidate:branch':
+            from .tui_playground import available, playground_ui
+            app = self.app
+            if available(app) and (app.recovery.project.playground or {}).get('branches'):
+                playground_ui(self).open(branch=True)
+                return
+        if action == 'candidate:connect' and not options[action].unavailable:
+            app = self.app
+            self._graph_connection = (app._navigation(), len(app.trail), app.episode_id, app.ref)
+            app.message = 'Connect ' + app.title(app.selected_id)
+            return
+        self._graph_connection = None
+        actions_ui(self).activate(action)
+
+    def graph_connection_key(self, event):
+        from claimbranch.core.graph_vocabulary import scientific_choices
+        from .tui_candidates_ui import candidates_ui
+
+        app = self.app
+        previous, depth, episode, ref = self._graph_connection
+        if (episode, ref, previous['_revision']) != (app.episode_id, app.ref, app.graph_revision):
+            self._graph_connection = None
+            app.message = 'Graph changed. Start the connection again.'
+            return event in ('tab', 'enter', 'escape')
+        if event == 'escape':
+            self._graph_connection = None
+            app._restore_navigation(previous)
+            del app.trail[depth:]
+            app.message = 'Connection cancelled.'
+            return True
+        if event not in ('tab', 'enter'):
+            return False
+        anchor, peer = previous['selected_id'], app.selected_id
+        if event == 'enter':
+            a, b = app.nodes[anchor]['kind'], app.nodes[peer]['kind']
+            if anchor == peer or not (scientific_choices(a, b) or scientific_choices(b, a)):
+                app.message = 'Choose a compatible card, or press Tab to choose from a list.'
+                return True
+        self._graph_connection = None
+        app._restore_navigation(previous)
+        del app.trail[depth:]
+        editor = candidates_ui(self)
+        try:
+            editor.enter('connect', peer=peer if event == 'enter' else None)
+            if event == 'tab':
+                editor.edit_field()
+        except (ContractError, ValueError) as error:
+            app.message = str(error)
+        return True
+
     def graph_click_context(self):
         app = self.app
         return (app.navigation, app.lens, app.evidence_root, app.graph_revision, app.graph_pan,
                 app.selected_id, app.search, frozenset(app.collapsed), app.graph_root,
                 app.graph_depth, app.density, app.graph_spacing, app.graph_view)
+
+    def edit_from_reader(self):
+        from .tui_graph_edit import graph_edit_ui
+        try:
+            graph_edit_ui(self).open(body_first=True, inline=True)
+        except (ContractError, OSError, ValueError) as error:
+            self.app.message = str(error)
+
+    def reader_click_context(self):
+        app = self.app
+        return (app.episode_id, app.ref, app.selected_id, app.graph_revision, app.focus,
+                app.mode, app.reading_relation, app.scroll)
+
+    def click_card_editor(self, event):
+        previous = getattr(self, '_focus_press', None)
+        self._focus_press = None
+        painted = getattr(self, '_paint_card_actions', None)
+        height, width = self.screen.getmaxyx()
+        layout = width, height, tuple(panes(self.app, width, height)), self.modal
+        context = self.reader_click_context()
+        if painted is None or painted[:2] != (layout, context):
+            return
+        action = next((key for y, left, right, key in painted[2]
+                       if event.y == y and left <= event.x < right), None)
+        if action is None:
+            return
+        target = event.x, event.y, action, layout, context
+        now = time.monotonic()
+        if event.pressed:
+            self._focus_press = target, now
+        elif previous and previous[0] == target and now - previous[1] <= .5:
+            self.modal_key(action)
 
     def click_focus(self, event):
         previous = getattr(self, '_focus_press', None)
@@ -1313,9 +1455,59 @@ class Terminal:
         layout = tuple(panes(self.app, width, height))
         if (width, height, layout, None) != self._paint_layout:
             return
+        reader_context = self.reader_click_context()
+        painted = getattr(self, '_paint_reader', None)
+        if painted and painted[0] == reader_context:
+            hit = painted[1].get(event.y)
+            edit_hit = painted[2]
+            is_edit = bool(edit_hit and edit_hit[0] == event.y and edit_hit[1] <= event.x < edit_hit[2])
+            if is_edit or hit and hit[1] <= event.x < hit[2]:
+                target = (event.x, event.y, None if is_edit else hit[0], layout, reader_context)
+                now = time.monotonic()
+                if event.pressed:
+                    self._focus_press = target, now
+                elif previous and previous[0] == target and now - previous[1] <= .5:
+                    if embedded:
+                        embedded.focused = False
+                    if is_edit and reader_can_edit(self.app):
+                        self.edit_from_reader()
+                    elif not is_edit:
+                        follow_connection(self.app, hit[0])
+                return
         context = self.graph_click_context()
-        hits = (getattr(self, '_paint_graph_hits', {}) if
-                context == getattr(self, '_paint_graph_context', None) else {})
+        current = context == getattr(self, '_paint_graph_context', None)
+        if current:
+            for key, (left, top, width, height) in getattr(self, '_paint_proposal_hits', {}).items():
+                if left <= event.x < left + width and top <= event.y < top + height:
+                    target = (event.x, event.y, key, layout, embedded, context)
+                    now = time.monotonic()
+                    if event.pressed:
+                        self._focus_press = target, now
+                    elif previous and previous[0] == target and now - previous[1] <= .5:
+                        from .native_graph_proposals import pending_plans
+                        if any(plan.id == key for plan in pending_plans(self)):
+                            if embedded:
+                                embedded.focused = False
+                            self.native_plan_id, self.save_scroll = key, 0
+                            self.native_plan_notice = ''
+                            self.modal = 'llm-review'
+                    return
+            for action, label, x, y, width in getattr(self, '_paint_graph_controls', ()):
+                if x <= event.x < x + width and event.y == y:
+                    target = (event.x, event.y, action, label, layout, embedded, context)
+                    now = time.monotonic()
+                    if event.pressed:
+                        self._focus_press = target, now
+                    elif previous and previous[0] == target and now - previous[1] <= .5:
+                        if embedded is not None:
+                            embedded.focused = False
+                        chat = getattr(self.app, 'graph_chat', None)
+                        if chat:
+                            chat.focus = None
+                        self.app.focus = 'outline'
+                        self.activate_graph_control(action)
+                    return
+        hits = getattr(self, '_paint_graph_hits', {}) if current else {}
         split = embedded is not None and len(layout) > 1 and any(pane[0] == 'embedded' for pane in layout)
         for kind, x, y, w, h in layout:
             if x <= event.x < x + w and y <= event.y < y + h:
@@ -1329,14 +1521,24 @@ class Terminal:
                 if event.pressed:
                     self._focus_press = target, now
                 elif previous and previous[0] == target and now - previous[1] <= .5:
+                    was_terminal_focused = bool(embedded and embedded.focused)
                     if split:
                         embedded.focused = kind == 'embedded'
+                        if embedded.focused:
+                            self._graph_control = None
+                            self._graph_connection = None
                     if node:
+                        already_selected = self.app.selected_id == node and self.app.focus == 'outline' and not was_terminal_focused
                         if embedded is not None:
                             embedded.focused = False
+                        self._graph_control = None
                         self.app.focus = 'outline'
                         if self.app.selected_id != node:
                             self.app.select(node, reveal=False)
+                        if getattr(self, '_graph_connection', None):
+                            self.graph_connection_key('enter')
+                        elif already_selected and self.app.nodes[node]['kind'] == 'observation':
+                            self.key('enter')
                 break
 
     def wheel(self, event):
@@ -1378,8 +1580,15 @@ class Terminal:
             break
 
     def key(self, event):
+        if isinstance(event, PrimaryClick):
+            # Use the usual hit and context checks for the complete pair.
+            self.key(PrimaryButton(event.x, event.y, True))
+            return self.key(PrimaryButton(event.x, event.y, False))
         if isinstance(event, PrimaryButton):
-            if self.modal == 'actions':
+            self._command_prefix = False
+            if self.modal in ('graph-edit-text', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
+                self.click_card_editor(event)
+            elif self.modal == 'actions':
                 from .tui_actions import actions_ui
                 actions_ui(self).click(event, getattr(self, '_paint_action_hits', None))
             else:
@@ -1391,6 +1600,9 @@ class Terminal:
         embedded = getattr(app, 'embedded_terminal', None)
         if embedded and not self.modal:
             if event == 'terminal-focus':
+                self._command_prefix = False
+                self._graph_control = None
+                self._graph_connection = None
                 if embedded.focused:
                     embedded.focused = False
                 else:
@@ -1400,6 +1612,7 @@ class Terminal:
                 embedded.key(event)
                 return None
         if isinstance(event, Wheel):
+            self._command_prefix = False
             self.wheel(event)
             return None
         if event == "interrupt":
@@ -1453,21 +1666,60 @@ class Terminal:
             else:
                 chat.key(event)
             return None
-        if (event == 'tab' and app.navigation == 'graph' and app.focus == 'outline'
-                and chat and chat.current and chat.current.pane_open):
-            chat.focus = 'question'
-            app.message = 'Local draft · session only'
+        if getattr(self, '_command_prefix', False):
+            self._command_prefix = False
+            if event == '?':
+                from .tui_actions import actions_ui
+                actions_ui(self).open()
+            elif event == 't':
+                from .tui_llm_terminal import open_terminal
+                open_terminal(self)
+            elif event != 'escape':
+                app.message = 'Command cancelled. Press ; then ? for Actions.'
             return None
         if isinstance(event, tuple):
             app.message = "Paste into a draft (e) or search (/). Pasted text does not run shortcuts."
             return None
         if event == ';':
-            from .tui_actions import actions_ui
-            actions_ui(self).open()
+            self._graph_connection = None
+            self._graph_control = None
+            self._command_prefix = True
             return None
+        if getattr(self, '_graph_connection', None):
+            if self.graph_connection_key(event):
+                return None
+            if event not in ('up', 'down', 'left', 'right', 'j', 'k', '/', ' ', '*', 'l', 'a', 'f',
+                             'H', 'J', 'K', 'L', 'page-up', 'page-down', 'home', 'end'):
+                self._graph_connection = None
+        if (event == 'tab' and app.navigation == 'graph' and app.focus == 'outline'
+                and chat and chat.current and chat.current.pane_open):
+            chat.focus = 'question'
+            app.message = 'Local draft · session only'
+            return None
+        if app.navigation == 'graph' and app.focus == 'outline' and not getattr(app, 'projection_only', False):
+            from .tui_actions import graph_authoring_actions
+            controls = [action.key for action in graph_authoring_actions(app)]
+            if getattr(app, 'native_plan_count', 0):
+                controls.append('llm-review')
+            active = getattr(self, '_graph_control', None)
+            if event in ('tab', 'backtab'):
+                index = controls.index(active) if active in controls else (-1 if event == 'tab' else len(controls))
+                index += 1 if event == 'tab' else -1
+                self._graph_control = controls[index] if 0 <= index < len(controls) else None
+                if self._graph_control is not None:
+                    return None
+            if active and event == 'enter':
+                self.activate_graph_control(active)
+                return None
+            self._graph_control = None
+            if active and event == 'escape':
+                return None
         if event == 'h':
             from .tui_record_info import record_info
             record_info(self).open()
+            return None
+        if event in ('e', 'E') and reader_can_edit(app):
+            self.edit_from_reader()
             return None
         if event in ('n','V'):
             from .tui_graph_edit import graph_edit_ui
@@ -1505,14 +1757,16 @@ class Terminal:
             card_writing = bool(getattr(self, '_graph_edit_ui', None) and
                                 self._graph_edit_ui.has_unrecorded(volatile_only=bool(app.recovery)))
             chat_writing = bool(chat and chat.has_drafts())
+            editor = getattr(self, '_candidates_ui', None)
+            quick_writing = bool(editor and any(buffer.text.strip() for buffer in editor.quick_buffers.values()))
             proposal_pending = bool(getattr(self, 'native_plans', None))
             if app.recovery:
                 if self.checkpoint():
-                    if chat_writing or card_writing or proposal_pending or (excluded_work(app) if encrypted_judgments(app) else app.review.volatile_work()):
+                    if chat_writing or quick_writing or card_writing or proposal_pending or (excluded_work(app) if encrypted_judgments(app) else app.review.volatile_work()):
                         self.modal = 'quit'
                     else:
                         return 0
-            elif chat_writing or card_writing or proposal_pending or app.review.volatile_work() or any(app.notes.values()) or any(any(texts) for texts in app.unfinished.values()) or any(draft["text"] or draft["rationale"] for draft in app.drafts.values()):
+            elif chat_writing or quick_writing or card_writing or proposal_pending or app.review.volatile_work() or any(app.notes.values()) or any(any(texts) for texts in app.unfinished.values()) or any(draft["text"] or draft["rationale"] for draft in app.drafts.values()):
                 self.modal = "quit"
             else:
                 return 0
@@ -1565,6 +1819,8 @@ class Terminal:
                 row = rows[0 if event == "home" else -1]
                 app.select(row.node_id, path=row.path, reveal=False)
         elif event == "enter":
+            if follow_connection(app, app.reader_edge_key):
+                return None
             if app.focus == "links" and app.display_links():
                 app.follow(app.display_links()[app.link_index])
             elif app.focus == "detail" and app.reading_relation and app.display_links():
@@ -1574,7 +1830,7 @@ class Terminal:
                     if not app.search and app.selected_id in app.collapsed and app.children(app.selected_id):
                         app.collapsed.remove(app.selected_id)
                         app.graph_follow = True
-                        app.message = 'Branch expanded one level. Enter reads; Space folds; ; inspects hidden connections.'
+                        app.message = 'Branch expanded one level. Enter reads; Space folds; ; ? inspects hidden connections.'
                     else:
                         app.open_view()
                         app.reading_relation = False
@@ -1583,11 +1839,13 @@ class Terminal:
         elif event == " " and app.focus == "outline":
             app.toggle_collapsed()
             app.graph_follow = True
-            app.message = 'Branch fold changed. Enter expands or reads; ; inspects folded records.'
+            app.message = 'Branch fold changed. Enter expands or reads; ; ? inspects folded records.'
         elif event == '*' and app.focus == 'outline':
             app.collapsed.clear()
             app.graph_follow = True
             app.message = 'All records unfolded in this view. Space folds one branch.'
+        elif event in ("left", "right") and active_observation(app):
+            choose_connection(app, -1 if event == "left" else 1)
         elif event == "left" and app.focus == "outline":
             move_graph(app, event) if app.navigation == "graph" else app.left()
         elif event == "right" and app.focus == "outline":
@@ -1638,9 +1896,11 @@ class Terminal:
         elif event == "b":
             app.switch_ref()
         elif event == "r":
+            key = app.reader_edge_key if active_observation(app) else None
             app.open_view("links")
             links = app.display_links()
-            key = links[app.link_index].key if 0 <= app.link_index < len(links) else None
+            if key is None and 0 <= app.link_index < len(links):
+                key = links[app.link_index].key
             app.link_scope = "all"
             app.link_index = next((i for i, link in enumerate(app.links()) if link.key == key), 0)
             app.focus = "links"
@@ -1796,7 +2056,7 @@ class Terminal:
                 for _ in range(32):
                     if self.stopping is not None: return self.stopping
                     embedded = getattr(self.app, 'embedded_terminal', None)
-                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, Wheel)):
+                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, Wheel)):
                         self.key(event)
                         if _ == 31 or time.monotonic() >= deadline:
                             break
@@ -1805,10 +2065,11 @@ class Terminal:
                             break
                         continue
                     chat = getattr(self.app, 'graph_chat', None)
-                    if (not self.modal and not (chat and chat.focus) and isinstance(event, str) and event not in
+                    if (not self.modal and not getattr(self, '_command_prefix', False)
+                            and not (chat and chat.focus) and isinstance(event, str) and event not in
                             {"interrupt", "suspend", "redraw", "resize", "terminal-focus", "tab", "backtab", "up", "down", "left", "right",
                              "page-up", "page-down", "home", "end", "enter", "escape", "keep",
-                             *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wAcRyxGBtWCM,V;*h\x0e"}):
+                             *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wAcRyxGBtWCM,V;*h\x0e\x02"}):
                         break
                     before = (self.modal, self.app.focus, self.app.mode)
                     code = self.key(event)

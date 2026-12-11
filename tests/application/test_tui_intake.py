@@ -105,7 +105,7 @@ class ResultIntakeUITests(unittest.TestCase):
 
     def action(self, name):
         from claimbranch.application.tui_actions import actions_ui
-        self.t.key(';')
+        self.t.key(';'); self.t.key('?')
         ui = actions_ui(self.t)
         ui.index = next(i for i, action in enumerate(ui.items()) if action.title == name)
         self.t.key('enter')

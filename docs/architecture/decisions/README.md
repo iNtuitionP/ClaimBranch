@@ -53,6 +53,7 @@ alternatives, and consequences. Use the [ADR template](../../_meta/templates/adr
 | [0037](0037-native-proposals-for-recorded-connections-and-removals.md) | accepted | Review native connection and removal proposals against the cited graph revision |
 | [0038](0038-native-reasoning-card-drafts.md) | accepted | Keep reviewed native reasoning cards in the existing argument draft workspace |
 | [0039](0039-reviewed-native-record-revisions.md) | accepted | Compare scoped revisions of existing records and retain unrecorded editor fields |
+| [0040](0040-private-playground-templates.md) | accepted | Keep project-local exploratory types and templates in private project work |
 
 Numbers are never reused. A proposed ADR may change during review. After
 acceptance, repair only wording, links, metadata, or explicit supersession;

@@ -396,12 +396,12 @@ class CodexExactHTTPUITests(unittest.TestCase):
 
     def compose_graph_question(self):
         t = self.terminal
-        t.key(';')
+        t.key(';'); t.key('?')
         t.key('A')
         t.key(('paste', 'Which result supports this claim?'))
         t.key('escape')
         self.app.select('run-a')
-        t.key(';')
+        t.key(';'); t.key('?')
         t.key('A')
         self.assertEqual('thesis', self.app.graph_chat.current.owner[-1])
         t.key('keep')
@@ -562,7 +562,7 @@ class CodexExactHTTPUITests(unittest.TestCase):
         self.app = self.terminal.app = TerminalWorkspace(replay_example('manual',paper=True), ai_off=True)
         self.app.provider_connection = self.connection
         self.connection.workspace = self.app.paper
-        self.terminal.key(';')
+        self.terminal.key(';'); self.terminal.key('?')
         self.terminal.key('A')
         self.terminal.key(('paste','Which evidence qualifies the claim?'))
         self.terminal.key('keep')
@@ -586,7 +586,7 @@ class CodexExactHTTPUITests(unittest.TestCase):
         self.assertEqual([], self.app.paper.proposal_history())
 
     def test_chat_missing_endpoint_preserves_selection_and_prevents_dispatch(self):
-        self.terminal.key(';')
+        self.terminal.key(';'); self.terminal.key('?')
         self.terminal.key('A')
         self.terminal.key(('paste', 'Check the link'))
         source = deepcopy(self.app.view)

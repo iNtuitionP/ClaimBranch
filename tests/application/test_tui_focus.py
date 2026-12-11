@@ -16,6 +16,25 @@ class FocusCardTests(unittest.TestCase):
         self.app = TerminalWorkspace(self.history)
         self.app.collapsed.clear()
 
+    def test_command_prefix_routes_terminal_and_does_not_intercept_cli_input(self):
+        from unittest.mock import patch
+        terminal = Terminal.__new__(Terminal)
+        terminal.app, terminal.modal = self.app, None
+        with patch('claimbranch.application.tui_llm_terminal.open_terminal') as open_terminal:
+            terminal.key(';')
+            terminal.key('t')
+            open_terminal.assert_called_once_with(terminal)
+            terminal.key(';')
+            terminal.key('escape')
+            terminal.key('t')
+            open_terminal.assert_called_once()
+            forwarded = []
+            self.app.embedded_terminal = SimpleNamespace(focused=True, key=forwarded.append)
+            terminal.key('\x02')
+            terminal.key('?')
+            self.assertEqual(['\x02', '?'], forwarded)
+            self.assertIsNone(terminal.modal)
+
     def test_chat_keeps_one_owner_per_question_and_parks_branch_drafts(self):
         from claimbranch.application.tui_chat import graph_chat
         from unittest.mock import patch
@@ -60,7 +79,7 @@ class FocusCardTests(unittest.TestCase):
         terminal.key('A')
         self.assertFalse(hasattr(self.app, 'graph_chat'))
         terminal.key('o')
-        terminal.key(';')
+        terminal.key(';'); terminal.key('?')
         terminal.key('A')
         chat = self.app.graph_chat
         terminal.key('escape')
@@ -69,10 +88,11 @@ class FocusCardTests(unittest.TestCase):
         menu.open()
         menu.index = next(i for i, item in enumerate(menu.items()) if item.key == 'chat-pane')
         terminal.key('enter')
-        terminal.key('tab')
+        for _ in range(4):
+            terminal.key('tab')
         self.assertEqual('links', self.app.focus)
         self.app.focus = 'outline'
-        terminal.key(';')
+        terminal.key(';'); terminal.key('?')
         terminal.key('A')
         terminal.key('tab')
         terminal.key('delete')
@@ -94,15 +114,15 @@ class FocusCardTests(unittest.TestCase):
         with patch.object(Terminal, 'setup_styles'):
             terminal = Terminal(SimpleNamespace(getmaxyx=lambda: size), self.app, None)
         original_id = self.app.selected_id
-        terminal.key(';')
+        terminal.key(';'); terminal.key('?')
         terminal.key('A')
         terminal.key(('paste', '근거가  충분한가?'))
         terminal.key('escape')
         self.app.select('run-accuracy')
-        terminal.key(';')
+        terminal.key(';'); terminal.key('?')
         terminal.key('A')
         terminal.key('escape')
-        terminal.key(';')
+        terminal.key(';'); terminal.key('?')
         menu = actions_ui(terminal)
         with patch('sys.platform', 'darwin'):
             menu.index = next(i for i, item in enumerate(menu.items()) if item.key == 'claude-terminal')
@@ -220,7 +240,7 @@ class FocusCardTests(unittest.TestCase):
             terminal.key('A')
             launch.assert_not_called()
             for _ in range(2):
-                terminal.key(';')
+                terminal.key(';'); terminal.key('?')
                 terminal.key('t')
             self.assertEqual(1, launch.call_count)
         live = terminal.live_terminal
@@ -376,6 +396,60 @@ class FocusCardTests(unittest.TestCase):
         self.assertEqual(('queued', 'claim-pruning'), (receipt['status'], receipt['claim_id']))
         self.assertEqual(receipt, send(request))
         proposal = live.terminal.native_plans[receipt['proposal_id']]
+        from claimbranch.application.native_graph_proposals import proposal_cards
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryButton
+        self.app.native_proposal_cards = proposal_cards(terminal, [proposal])
+        self.assertEqual([(proposal.id, 'claim-pruning')],
+                         [(card.id, card.anchor) for card in self.app.native_proposal_cards])
+        self.app.navigation = 'graph'
+        wide = compose(self.app, 240, 55)
+        self.assertNotIn(proposal.id, wide.graph_hits)
+        self.assertIn(proposal.id, wide.proposal_hits)
+        px, py, pw, ph = wide.proposal_hits[proposal.id]
+        annotation = '\n'.join(line[px:px + pw] for line in wide.plain().splitlines()[py:py + ph])
+        self.assertIn('tests', annotation)
+        self.assertIn('AI', annotation)
+        self.assertEqual(wide.graph_hits['claim-pruning'][1], py)
+        terminal.screen = SimpleNamespace(getmaxyx=lambda: (55, 240))
+        terminal._paint_proposal_hits = wide.proposal_hits
+        terminal._paint_graph_context = terminal.graph_click_context()
+        terminal._paint_layout = (240, 55, tuple(panes(self.app, 240, 55)), None)
+        terminal.modal = None
+        terminal.key(PrimaryButton(px, py, True))
+        terminal.key(PrimaryButton(px, py, False))
+        self.assertEqual(('llm-review', proposal.id), (terminal.modal, terminal.native_plan_id))
+        self.assertEqual('claim-comparison', self.app.selected_id)
+        self.assertEqual(manifest, self.app.paper.history.manifest())
+        from dataclasses import replace
+        first_card = self.app.native_proposal_cards[0]
+        self.app.native_proposal_cards += (replace(first_card, id='another-pending'),)
+        dense = compose(self.app, 240, 55)
+        self.assertIn('AI 2 proposals', dense.plain())
+        self.assertIn(proposal.id, dense.proposal_hits)
+        self.app.native_proposal_cards = (first_card,)
+        self.app.navigation, self.app.native_plan_count = 'graph', 1
+        self.app.select('thesis')
+        self.app.collapsed.add('thesis')
+        terminal.modal = None
+        terminal.screen = SimpleNamespace(getmaxyx=lambda: (24, 48))
+        terminal._paint_proposal_hits = {}
+        painted = compose(self.app, 48, 24)
+        self.assertNotIn('claim-pruning', painted.graph_hits)
+        self.assertEqual({}, painted.proposal_hits)
+        terminal._paint_graph_controls = painted.graph_control_hits
+        terminal._paint_graph_context = terminal.graph_click_context()
+        terminal._paint_layout = (48, 24, tuple(panes(self.app, 48, 24)), None)
+        _, label, x, y, _ = next(hit for hit in painted.graph_control_hits if hit[0] == 'llm-review')
+        self.assertEqual('[Proposals 1]', label)
+        self.assertIn(label, painted.plain())
+        terminal.key(PrimaryButton(x, y, True))
+        terminal.key(PrimaryButton(x + 1, y, False))
+        self.assertIsNone(terminal.modal)
+        terminal.key(PrimaryButton(x, y, True))
+        terminal.key(PrimaryButton(x, y, False))
+        self.assertEqual('llm-review', terminal.modal)
+        self.assertEqual(receipt['proposal_id'], terminal.native_plan_id)
         self.assertEqual('Claude Code', proposal.client)
         self.assertEqual('planned', proposal.amendment['body']['status'])
         self.assertEqual('블라인드 비교', proposal.amendment['body']['objective'])
@@ -403,7 +477,10 @@ class FocusCardTests(unittest.TestCase):
         self.assertEqual('main', proposal.owner[1])
         self.app.switch_ref()
         self.app.select('claim-comparison')
-        rendered = terminal.draw_modal(Frame(100, 32)).plain()
+        split = Frame(140, 38)
+        split.put(15, 91, 'CLI still visible')
+        rendered = terminal.draw_modal(split, review_width=86).plain()
+        self.assertIn('CLI still visible', rendered)
         self.assertIn('Proposed link · tests', rendered)
         self.assertIn('@claim-pruning', rendered)
         self.assertIn('블라인드 비교', rendered)

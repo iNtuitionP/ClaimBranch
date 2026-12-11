@@ -19,8 +19,8 @@ index and keep its progress current.
   for thesis/experiment entry, typed folding, direct editing and private view return.
   The [linked-terminal architecture sketch](2026-08-04-claimbranch-v1-and-gpu-systems.md#architecture-sketch-for-the-linked-terminal)
   sequences graph clicks, native CLI proposals and researcher-owned draft review.
-  Start each implementation session from the
-  [four implementation goals](2026-08-04-claimbranch-v1-and-gpu-systems.md#implementation-goals).
+  The [current graph and observation-card implementation order](2026-08-04-claimbranch-v1-and-gpu-systems.md#visible-graph-controls-and-command-prefix)
+  extends the [linked-terminal goals](2026-08-04-claimbranch-v1-and-gpu-systems.md#implementation-goals).
   The [original-ledger implementation plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#original-ledger-migration-implementation-plan)
   defines five next outcomes for original text sources, one-pass table import,
   proportional origin review/retention and label-based manuscript connections.

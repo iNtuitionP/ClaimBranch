@@ -19,6 +19,13 @@ class PrimaryButton:
     pressed: bool
 
 
+@dataclass(frozen=True)
+class PrimaryClick:
+    """A single ncurses report for a matched press and release."""
+    x: int
+    y: int
+
+
 def sgr_mouse(suffix):
     match = re.fullmatch(r'\[<(\d{1,3});(\d{1,5});(\d{1,5})([Mm])', suffix)
     if not match:
@@ -45,16 +52,18 @@ class Mouse:
                 self.owner = 'sgr'
             elif prefix == b'\x1b[<' and hasattr(curses, 'BUTTON5_PRESSED'):
                 self.owner = 'curses'
-                # Preserve independent press/release coordinates and avoid
-                # ncurses waiting to combine events before returning input.
-                curses.mouseinterval(0)
         except (AttributeError, curses.error):
             pass
 
     def set(self, enabled):
         self.enabled = bool(enabled and self.owner)
         c = self.curses
-        c.mousemask(c.ALL_MOUSE_EVENTS if self.enabled and self.owner == 'curses' else 0)
+        native = self.enabled and self.owner == 'curses'
+        c.mousemask(c.ALL_MOUSE_EVENTS if native else 0)
+        if native:
+            # ncurses 6.6 can strand a buffered release with a zero interval.
+            # Arm its shortest positive wait after enabling the mouse driver.
+            c.mouseinterval(1)
         sys.stdout.write('\x1b[?1000h\x1b[?1006h' if self.enabled else
                          '\x1b[?1006l\x1b[?1000l')
         sys.stdout.flush()
@@ -77,4 +86,6 @@ class Mouse:
             return PrimaryButton(x, y, True)
         if state == c.BUTTON1_RELEASED:
             return PrimaryButton(x, y, False)
+        if state == c.BUTTON1_CLICKED:
+            return PrimaryClick(x, y)
         return None

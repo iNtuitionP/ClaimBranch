@@ -18,6 +18,24 @@ class Action:
     unavailable: str = ''
 
 
+def graph_authoring_actions(app):
+    from claimbranch.core.graph_vocabulary import EDGE_KINDS
+    node_kind = app.nodes[app.selected_id]['kind']
+    actions = (
+        Action('Add node', 'candidate:new-kind', 'Choose a record to start in draft form.', 'CREATE'),
+        Action('Add branch', 'candidate:branch', 'Draft a claim below the selected claim.', 'CREATE',
+               unavailable='' if node_kind == 'claim' else 'Choose the claim that should own the branch.'),
+        Action('Connect', 'candidate:connect', 'Use this card as one endpoint. Choose the other endpoint and the relationship.', 'CREATE',
+               unavailable='' if node_kind == 'claim' or node_kind in EDGE_KINDS['supports'].sources
+               else 'Choose a claim, observation or interpretation to start the connection.'),
+    )
+    project = getattr(app.recovery, 'project', None)
+    if personal(app) and project and project.playground:
+        actions += (Action('Playground', 'playground', 'Open types, templates and exploratory draft cards.', 'CREATE'),)
+    return actions
+
+
+
 class ActionsUI:
     def __init__(self, terminal):
         self.terminal = terminal
@@ -32,6 +50,7 @@ class ActionsUI:
         connection = getattr(app, 'provider_connection', None)
         session = app.review.sessions.get(app.review.key)
         prepared = session.get_changes_preview() if session else None
+        node_kind = app.nodes[app.selected_id]['kind']
         draft = app.draft()
         review_reason = ('Write a judgment and reason first.' if not all(draft.values()) else
                          'Edit and select scientific changes first.' if not app.review.selected.get(app.review.key) else '')
@@ -56,15 +75,8 @@ class ActionsUI:
         chat = getattr(app, 'graph_chat', None)
         chat_here = chat and chat.current and app.navigation == 'graph' and app.focus == 'outline'
         switch_chat = chat_here and chat.current.owner[1:] != app.full_context(app.work_key())
-        node_kind = app.nodes[app.selected_id]['kind']
-        from claimbranch.core.graph_vocabulary import EDGE_KINDS
         return failures + [
-            Action('Add node', 'candidate:new-kind', 'Choose a record to start in draft form.', 'CREATE'),
-            Action('Add branch', 'candidate:branch', 'Draft a claim below the selected claim.', 'CREATE',
-                   unavailable='' if node_kind == 'claim' else 'Choose the claim that should own the branch.'),
-            Action('Connect', 'candidate:connect', 'Use this card as one endpoint. Choose the other endpoint and the relationship.', 'CREATE',
-                   unavailable='' if node_kind == 'claim' or node_kind in EDGE_KINDS['supports'].sources
-                   else 'Choose a claim, observation or interpretation to start the connection.'),
+            *graph_authoring_actions(app),
             Action('Write a judgment', 'e', 'Edit judgment ' + app.node_label(app.work_key()[-1]) + ' beside this node\'s recorded context. Keep with Ctrl+S; choose another judgment from actions.', work=True),
             Action('Write a personal note', '\x0e', 'Ctrl+N opens a separate note. Use n to edit the card statement and scope.'),
             Action('Add a claim or subclaim', 'candidate:claim', 'Choose its level and parent; write the claim and scope. Drafts are unaccepted; --work-dir retains them.', 'CREATE'),
@@ -161,6 +173,14 @@ class ActionsUI:
         self.has_failure = bool(getattr(self.terminal.app, 'recovery_error', None))
         self.terminal.modal = 'actions'
 
+    def activate(self, key):
+        self.open()
+        for index, item in enumerate(self.items()):
+            if item.key == key:
+                self.index = index
+                self.key('enter')
+                return
+
     def click(self, event, painted):
         previous = getattr(self, '_press', None)
         self._press = None
@@ -214,6 +234,11 @@ class ActionsUI:
             action = items[self.index]
             if action.unavailable:
                 self.notice = 'UNAVAILABLE / no action taken'
+                return
+            if action.key == 'playground':
+                from .tui_playground import playground_ui
+                terminal.modal = None
+                playground_ui(terminal).open()
                 return
             if action.key == 'llm-terminal':
                 return self.key('t')
@@ -393,7 +418,7 @@ class ActionsUI:
             frame.put(y + 1 + row, x, text, 'top_muted', measure)
         frame.put(height - 2, x, 'Click or ↑↓ then Enter to open · Esc return', 'top_accent', measure)
         failure = getattr(app, 'recovery_error', None)
-        footer = ('Esc, then ; to inspect save failure' if failure and not self.has_failure else failure)
+        footer = ('Esc, then ; ? to inspect save failure' if failure and not self.has_failure else failure)
         frame.put(height - 1, x, footer or
                   f'{self.index + 1}/{len(items)} · × unavailable · PgUp/PgDn', 'top_warning' if getattr(app, 'recovery_error', None) else 'top_muted', measure)
         return frame

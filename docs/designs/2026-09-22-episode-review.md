@@ -230,6 +230,14 @@ AI, records science or consumes a prior confirmation.
 
 ### Node reading content audit
 
+2026-12-11 observation reader. The terminal reader places recorded
+measurements and authored Markdown before connected claims and source
+details. Scientific direction, peer titles and reasons remain accessible.
+When a group shares identical recorded rationale, the reader presents one
+reason for that group and retains navigation to each exact edge. The
+[terminal workflow](../development/workflow.md#personal-project-writing-in-the-terminal)
+owns the controls. Other node kinds still use their existing readers.
+
 2026-11-14 owner feedback: Enter opens a hard-to-read detail view. This baseline
 requirements/reference assessment preceded the selected Markdown increment below.
 It records the pre-change layout; the later increment moves scientific prose and

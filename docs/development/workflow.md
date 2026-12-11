@@ -730,19 +730,28 @@ EOF at the creation prompt cancels before writing. Interrupted/failed setup may
 retain incomplete disposable children: preserve them and retry in a fresh private
 folder with working Git. The command does not delete or overwrite those children.
 
-Open **;** and click **Add node**, **Add branch** or **Connect**. You can
-also use the arrow keys and Enter. **Add node** offers a claim, interpretation,
-unrun experiment or result draft. Write a claim or unrun experiment and
+Use **Add node**, **Add branch** and **Connect** above either graph.
+Press **Tab** to focus a button and **Enter** to open it. Press **;** then
+**?** for Actions, or press **;** then **t** for the LLM terminal.
+**Add node** opens on the title in a saved personal paper. Press **Enter**
+to keep a draft card without selecting a type. **Ctrl+T** opens the built-in
+types. **Esc** returns to the title and keeps the text typed so far.
+Use **Open argument drafts** in Actions to return to a kept card after
+reopening the project. A new title is left outside selected scientific
+changes. Write a claim or unrun experiment and
 keep it before choosing its connection. In the draft list, **g** opens the
 graph and **c Connect** on the disconnected card chooses its claim.
 Keep the form to reuse that card's identity. **Add branch** fills the parent
 from the selected claim. **Connect** starts an edge from an eligible card
-and asks for the other endpoint, direction and relationship.
+and asks for the other endpoint, direction and relationship. On the graph,
+click the other card or select it with the arrows and press **Enter**.
+**Tab** opens the endpoint list, which also includes eligible cards outside
+the viewport. **Esc** cancels the connection.
 
-On a saved paper project, choose **; → Remove connection**, pick the
+On a saved paper project, choose **; ? → Remove connection**, pick the
 recorded link, and write the reason. **Ctrl+S** prepares the comparison.
 After reading it, press **r** and type **record** to apply it to this branch.
-Use **; → Removed connections** to read previous links and reasons. The two
+Use **; ? → Removed connections** to read previous links and reasons. The two
 endpoint cards and their shared evidence are still available. The draft
 list or the graph's **Unlinked** group helps you find records to connect.
 
@@ -750,16 +759,43 @@ To reconnect recorded cards, use **Connect** and fill the other endpoint,
 type and reason. Press **r** in the form to compare the new link, then
 record it from the review. The node IDs stay the same.
 
-Use **; → Remove node** to review removal of a claim, interpretation or
+Use **; ? → Remove node** to review removal of a claim, interpretation or
 unrun plan. The comparison lists its affected links. The action may ask
-you to reassign a dependent claim or plan first. **; → Removed nodes**
+you to reassign a dependent claim or plan first. **; ? → Removed nodes**
 shows the original card, the reason and writing saved with its owner.
+
+Read a selected observation with **Enter** or **d**, or click the selected
+observation in the graph. When a folded card has children, Enter expands it
+first. The reader shows the recorded value and authored Markdown, then the
+connections. Use **Left/Right** to choose a connection and **Enter** to follow
+it, or click the connection text. **Esc** restores the prior reader location.
+**r** opens the exact connection inspector. When connected claims share
+one recorded reason, the reader shows it once above the list. The separate
+connection records remain available in the inspector.
+
+On the card reader for editable recorded work, click **Edit card** or press
+**E** to focus the Markdown body. **Tab** moves between the editable fields.
+Use **Review** or **Ctrl+S** to compare a revision. Review and explicitly
+record a scientific change through the existing confirmation. **Back** or
+**Esc** returns to the reader with unfinished input retained at the card.
+Changing a measured value follows the append-only observation correction
+path.
+
+Open **Templates** while adding a card. Choose a card or branch template or
+create a named type for this project. Existing template names and Markdown
+can be edited from the library. The **Playground** control appears after the
+first save and reopens the draft graph. From this graph, a researcher can edit
+a draft card, connect it to another draft or to an existing record, and save
+the card or its branch as a template. Branch templates keep titles, Markdown
+headings and linked record references. Check the card and link preview before
+inserting under the chosen attachment. Private backup and restore retain the
+playground. See [ADR 0040](../architecture/decisions/0040-private-playground-templates.md).
 
 Open **/ Format** on an empty line in a note or draft prose field.
 Choose **Note template** to insert editable Markdown headings for the card's
 kind. You can also begin with an empty field or choose a single format.
 
-Open **; → Open or return to LLM terminal** (press **;** and then **t**) once
+Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
 inside the ClaimBranch screen. At 112 columns or wider the graph and CLI are
 side by side. Click either visible panel to give it keyboard focus when mouse
@@ -782,7 +818,7 @@ exit** returns to the picker. The picker reports how the CLI exited and lets
 you try again. Type `q` at the picker to close it.
 
 The built-in panel shows **Next citation** and the card title above the CLI.
-Use **; → Inspect next LLM citation** to read the allowed excerpt and
+Use **; ? → Inspect next LLM citation** to read the allowed excerpt and
 its revision. The preview shows whether the citation is pinned.
 The highlighted panel title and the keyboard footer show where typing goes.
 The CLI prompt hook fetches the currently selected graph card as you submit a
@@ -805,7 +841,7 @@ the CLI's history and its provider's context. Manuscript anchors and critique no
 For the linked-terminal authoring slice, select a claim and ask Claude Code or
 Codex explicitly to propose an unrun experiment. The session's
 `graph-authoring` skill delivers a typed plan to the graph. Return focus to the
-graph and open **; → Review LLM proposals** to inspect the original claim,
+graph and open **; ? → Review LLM proposals** to inspect the original claim,
 the plan and its proposed `tests` link. On the graph, `+` marks a claim with
 a pending proposal. Use **e Edit** to open the existing experiment form,
 then return to the comparison and press **s Save draft**. Before saving,
@@ -816,11 +852,18 @@ graph closes.
 
 After saving, **g** in the argument-drafts list opens the unrun plan and
 its `tests` link. **h** shows the original proposal, cited revision and your
-edits. Use **; → Open argument drafts** for the owning claim when you
+edits. Use **; ? → Open argument drafts** for the owning claim when you
 return. Your private project and its backup retain the draft and its
 lineage. If saving asks you to reopen because the result is uncertain,
 reopen and check the draft list for the proposal before making another
 request. Saving the draft leaves it ready for separate scientific review.
+
+A returned proposal keeps the original cited card when you browse elsewhere.
+Click its annotation or the AI badge on that card to review it. **Proposals**
+above the graph also opens the queue, including proposals for folded cards.
+**Tab** moves to the next proposal. Proposed edges and cards have distinct
+markers. Receiving, previewing and dismissing them leave saved science
+unchanged.
 
 You can also ask for a draft claim or interpretation. In **Review LLM
 proposals**, read its proposed statement and any `part-of` or `interprets`
@@ -838,7 +881,7 @@ own reason, press **Ctrl+S**, and read the comparison through to the end.
 Choose **r Record** and type `record` to confirm. The review follows the
 original citation and branch even if you browsed to another card while the
 CLI answered. The saved comparison returns you to the branch it changed.
-Use **; → Recorded LLM changes** on that branch to read
+Use **; ? → Recorded LLM changes** on that branch to read
 the retained proposal and your reason after reopening. Removed nodes and
 connections also appear in their respective history views.
 
@@ -851,9 +894,9 @@ prepare a fresh comparison when you are ready to review them. If the graph
 changed since you started, use **Ctrl+O** then **Ctrl+F** to refresh unchanged
 fields and keep your edits for the comparison.
 
-For managed Chat, choose **Cite in local Chat** from `;` (or press `;A`)
+For managed Chat, choose **Cite in local Chat** from `; ?` (or press `; ? A`)
 on a claim or experiment and type a question. Esc returns to the graph.
-Repeat `;A` on a second record to add its citation to the
+Repeat `; ? A` on a second record to add its citation to the
 same question. From the graph Tab resumes writing. Inside Chat, Tab selects
 the citation list, arrows choose a record and Delete removes it. Wide terminals
 show both panes. Narrow terminals show the focused pane. To restore the
@@ -883,7 +926,7 @@ creating the editable draft. Recording uses the existing human review.
 After reopening a project, retained answers remain available through AI
 response history with AI off. Unsent next questions last for the session.
 
-For a manual clipboard transfer on macOS, press **;A** on a graph record, **Esc**, then **; → Open Claude Code
+For a manual clipboard transfer on macOS, press **;?A** on a graph record, **Esc**, then **; ? → Open Claude Code
 terminal** to use your own Claude subscription. Enter opens the installed
 `claude` in a new right-hand Herdr pane or a Terminal.app window. macOS may
 ask for permission to control Terminal.app. Each launch creates the displayed, fresh private directory under `~/Library/Caches`.
@@ -902,7 +945,7 @@ projection refuses private critiques or unqualified imported data, the local
 draft stays available. The external conversation remains in Claude Code. Its
 replies do not enter ClaimBranch history or change the graph automatically.
 
-Use `;` → **Ask AI about this context**. Space selects recorded nodes and
+Use `; ?` → **Ask AI about this context**. Space selects recorded nodes and
 scientific relations, `r` reads full context, and `d` explicitly includes an
 unfinished judgment. Relation endpoints must be selected. Enter previews the
 exact task, destination, scientific fields, redactions, draft and digest. Read
@@ -943,7 +986,7 @@ latest partial text; one cause has one editable row, with the immutable recorded
 review choice shown separately. Reopening cannot restore an older copy over newer
 human writing.
 
-After restart, `;` → **Read AI response history**, **Inspect AI item origins** or
+After restart, `; ?` → **Read AI response history**, **Inspect AI item origins** or
 **Return to personal explanations** restores original input, full original item,
 kept edits, original judgment/reason, partial text and recorded review choice.
 Historical replies have no staging capability. Historical explanation edits stay
@@ -1176,7 +1219,7 @@ python3.13 -m claimbranch project open --directory /path/to/private-work --provi
 
 `project init` accepts the same optional flag. Without it, personal projects
 remain AI-off. With it, the header says **AI preview**. Choose **Ask AI about this
-context** from `;` to open the existing recorded-context picker. Space selects records;
+context** from `; ?` to open the existing recorded-context picker. Space selects records;
 `r` reads complete fields, `d` explicitly includes the kept unfinished judgment/
 reason and `p` cycles critique, planned-experiment and evidence-comparison tasks.
 Enter prepares the complete unsent API request or explicitly labeled Codex
@@ -1546,7 +1589,7 @@ plan/connection drafts with retained origin. These agent-operated checks do not
 establish human usefulness or complete connected-use/release qualification; see
 the [current L04 evidence](../plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#l04-contextual-assistance-implementation-order).
 
-In an open personal project with that profile, use `;` → **Discuss this argument
+In an open personal project with that profile, use `; ?` → **Discuss this argument
 with AI**. Write a question, then `Ctrl+S` opens the context picker. Choose
 recorded nodes/relations; `d` explicitly includes the draft, `q` returns to the
 question and `h` selects up to two earlier replies from the same judgment.
@@ -1582,7 +1625,7 @@ quota eviction is refused. Removing an unrecorded draft removes its reference;
 recorded origin stays append-only. Changed context requires a new model request
 for AI reinterpretation; reading the original answer remains available.
 
-For natural-language interpretation, use `;` → **Prepare a small edit with AI**.
+For natural-language interpretation, use `; ?` → **Prepare a small edit with AI**.
 Write the intended edit, select graph context and optionally earlier advice,
 then inspect the complete request. It returns at most four typed items including
 dependencies, or clarification with no items. A clarification opens in a full
@@ -1655,7 +1698,7 @@ python3.13 -m claimbranch provider configure-codex --directory /path/to/new-priv
 python3.13 -m claimbranch project open --directory /path/to/private-work --provider-directory /path/to/new-private-provider
 ```
 
-In the graph choose **Ask AI about this context** from `;`, select recorded context with Space, optionally include
+In the graph choose **Ask AI about this context** from `; ?`, select recorded context with Space, optionally include
 kept draft text with `d`, and Enter to preview the full HTTP content. Read it
 with PgDn/End; Enter sends that exact request, while Esc cancels. The preview
 names destination, model, account usage, limits and unknown service retention.
@@ -3294,7 +3337,7 @@ The raw input, including omitted entries, is retained privately for source retur
 source-record/whole-project budgets apply. Critique originals stay excluded from
 the review projection and separate from empirical evidence.
 
-In the existing graph, `;` → **Register extended records together** opens a private
+In the existing graph, `; ?` → **Register extended records together** opens a private
 file-path field, then the same detached comparison. Read all pages with PgDn/End,
 choose `r`, and type `register`; Esc cancels. Current writing is saved through its
 normal recovery boundary before preparation, and retained workspace text returns
@@ -4695,7 +4738,7 @@ and creates only after `create`; Enter cancels. An optional `--project-id` fixes
 or checks identity; otherwise init generates it and open reads it from saved work.
 A directory containing encrypted work is refused, with no automatic conversion.
 
-In the TUI, `;` opens named manual actions, `Ctrl+N` edits a separate node note, `e` edits the
+In the TUI, `; ?` opens named manual actions, `Ctrl+N` edits a separate node note, `e` edits the
 judgment and reason, and Ctrl+S keeps writing. Kept writing and separate unfinished
 editors are checkpointed through the full workspace adapter. Normal `q` saves
 before leaving; active input is retained on interrupted return when its checkpoint
@@ -4706,7 +4749,7 @@ For saved paper profiles, `n` edits the actual card body through the separate
 [recorded-field comparison](#terminal-paper-prototype); its unrecorded edits
 remain session-only and normal quit warns before discarding them.
 
-**Record personal research:** `;` → Draft a result and source captures provisional
+**Record personal research:** `; ?` → Draft a result and source captures provisional
 writing. Enter the observed content, run reference/method, source reference,
 conditions, measurement definition/value/unit/comparison and optional tentative
 judgment/reason. In its form, `c` previews a new personally confirmed observation.
@@ -4718,7 +4761,7 @@ establish source fidelity or scientific truth. The tentative
 judgment becomes writing at the new observation, leaving other judgments separate.
 
 Use the existing claim/subclaim, interpretation, connection and plan actions to
-build the argument. `;` → Record selected reasoning personally reviews those
+build the argument. `; ?` → Record selected reasoning personally reviews those
 chosen records using the same judgment and reason. `G` compares the graphs; Enter
 after inspecting the preview records main and preserves the alternative/omitted
 drafts. If no interpretation exists, the preview explicitly reuses your judgment
@@ -4734,7 +4777,7 @@ Record a separate run/result for those changes. A successful correction consumes
 its draft so the same correction cannot be recorded twice; a failed save retains
 it. Earlier values remain in history
 across branches. A confirmed capture offers `v` to open its recorded copy;
-editing the earlier capture does not rewrite that copy. `;` → Start the
+editing the earlier capture does not rewrite that copy. `; ?` → Start the
 next research question previews closure of this episode and the next question;
 earlier notes, judgments, draft text and unresolved manuscript follow-up remain.
 Cancelled next-question text stays available in this session; only recording
@@ -4825,7 +4868,7 @@ cancels. Source/destination changes invalidate the preview before saved work is
 created. Existing checkpoints cannot be overwritten. No paper file is edited,
 no Git repository or marker is created, and no compiler/provider is invoked.
 
-The graph starts from the person's thesis. `;` names claim construction, result
+The graph starts from the person's thesis. `; ?` names claim construction, result
 drafting and notes; a complete judgment is not required. AI stays off in this
 connection. The typed project checkpoint retains its source association alongside
 the existing encrypted writing scope, including separate unfinished input.
@@ -4847,7 +4890,7 @@ key is reused, with no new recovery-key setup. A missing/changed source does not
 prevent drafting or silently refresh its association. Reopening after a saved
 start enters the same episode without asking again.
 
-In this selected-project TUI, `;` → **Paper connection** shows the retained paper,
+In this selected-project TUI, `; ?` → **Paper connection** shows the retained paper,
 relative manuscript, marker and freshly observed status. Choose:
 
 - `r` to relocate to another absolute Git root/relative `.tex` path containing
@@ -4936,7 +4979,7 @@ Up to 16 provisional results retain independent identity/number, original subjec
 and source context, partial source/measurement/judgment fields and separate
 unfinished edits. Active candidate/result text editors checkpoint as unfinished
 writing without applying it to kept fields, including empty deletions. Reopen
-through `;` → **Open argument drafts**, **Return to authored work**, or **Resume
+through `; ?` → **Open argument drafts**, **Return to authored work**, or **Resume
 result drafts**. No result is confirmed, added to graph evidence or sent to AI.
 
 `claimbranch.paper-work/v4` adds `claimbranch.explanation-workspace/v3`.
@@ -4973,7 +5016,7 @@ reason retain their original recorded/detached history, contribution chain and
 exact supplied source bytes, including mixed line endings and decomposed Unicode.
 Separate unfinished wording/source-path fields and their active field survive;
 Ctrl+O scientific-basis inspection also checkpoints active wording. Pristine
-browsing adds no saved draft. The named action `;` → **Resume manuscript drafts**
+browsing adds no saved draft. The named action `; ?` → **Resume manuscript drafts**
 opens the retained list; Enter opens a draft, e resumes writing, and Tab exposes
 its retained original source even without a current preview. W still reaches
 recorded writing impact. Detached drafts do not appear as recorded obligations.
@@ -5032,7 +5075,7 @@ remain recoverable without manufacturing a review session. Oversize content fail
 replacing the previous checkpoint. A save failure keeps the TUI open on normal
 quit; the original typed text stays in memory. Input/size failures before storage
 ask for correction or shortening; storage/encryption failures report unconfirmed
-saving and ask to check availability while keeping the session open. Press `;`
+saving and ask to check availability while keeping the session open. Press `; ?`
 and choose **Inspect writing save status** to read complete guidance; PgUp/PgDn
 scroll and Esc returns. Uncertain native durability or an external checkpoint
 change blocks further terminal saves for that session. Copy newer writing before
@@ -5060,7 +5103,7 @@ python3.13 -m claimbranch demo tui --snapshot
 python3.13 -m claimbranch demo tui --draft-file "$HOME/.local/state/claimbranch/demo-drafts.json"
 ```
 
-Press `;` for named actions on the selected node. Choose with arrows and Enter;
+Press `; ?` for named actions on the selected node. Choose with arrows and Enter;
 Esc returns to the same graph/reader context. Judgment writing, personal notes,
 connections and unfinished writing come first, followed by scientific change,
 branch and merge review. Existing shortcut keys still work. Claim/subclaim and
@@ -5075,7 +5118,7 @@ context list, not a general command palette.
 as `w c` show the Work entry step required outside the menu; Enter in the menu
 performs that route. The source excerpt uses `…` when it omits remaining text.
 
-Choose **Write an interpretation** from `;` (or `i` in argument drafts). To try
+Choose **Write an interpretation** from `; ?` (or `i` in argument drafts). To try
 creation on an available context, run `demo tui --merge-example --ai-off` and
 stay on `main`: this episode has no interpretation there yet. The ordinary
 populated example already has one; use **Edit scientific changes** to revise
@@ -5108,7 +5151,7 @@ owning judgment can explore its own candidate interpretation; they are never
 combined or installed automatically. A reason exceeding the review byte limit
 blocks reuse without replacing the existing judgment.
 
-Choose **Draft a result and source** from `;` to capture a new result beside
+Choose **Draft a result and source** from `; ?` to capture a new result beside
 an existing recorded subject. Use synthetic content in this prototype. Write
 observed content, run/source references, conditions, measurement definition,
 value/unit/baseline and an optional tentative judgment/reason; all fields may
@@ -5140,7 +5183,7 @@ fields. Empty-project TUI entry, source confirmation and transfer into scientifi
 reasoning still require their owning integrations.
 
 Choose **Add a claim or subclaim**, **Connect research records**, or **Plan a
-follow-up experiment** from `;`.
+follow-up experiment** from `; ?`.
 Select each form field with arrows and Enter. Claims require an explicit level,
 parent, statement and scope; connections require source, target claim, full
 relationship name and reason. Parentage creates no scientific support. The
@@ -5184,7 +5227,7 @@ prepares final review only after the judgment/reason and selection are complete.
 selection. It also includes unfinished candidate forms, separately from `U`.
 
 To reuse one judgment across related nodes, choose **Link this judgment to
-nodes** from `;`. Arrows choose existing source nodes; Space links/unlinks them.
+nodes** from `; ?`. Arrows choose existing source nodes; Space links/unlinks them.
 The original owner stays included. Enter previews the judgment, reason, original
 owner and affected nodes; another Enter applies exactly those associations.
 Esc returns without applying. Newly linked nodes select this work, preserving
@@ -5683,7 +5726,7 @@ Truncation is marked and complete source remains available through `d`.
 The reader presents exact measurement tables (row detail when narrow), protocols,
 wording limits, source influence and unresolved mappings as labeled fields.
 Decimal strings retain precision; display units are labels, not conversions.
-`;` → **Original record / audit** opens original fields and retained history for
+`; ?` → **Original record / audit** opens original fields and retained history for
 the selected record or connection. This may contain JSON intentionally; ordinary
 reading does not require it. Authored text that happens to be JSON stays text.
 Normal card reading now summarizes imported origin and revisions in plain English,
@@ -5698,12 +5741,14 @@ approval or understanding.
 `?` opens a centered one-column key list, at most72columns and18rows. Each
 binding occupies one line; arrows, PgUp/PgDn and trackpad wheel scroll the list.
 Tab opens the complete topic list, Enter
-reads the chosen topic, and Esc returns. `;` retains named actions and reasons
+reads the chosen topic, and Esc returns. `; ?` retains named actions and reasons
 for unavailable ones. `,` also exposes **Trackpad / wheel**: App scroll captures
 wheel reports for graph panning or the reader under the pointer; Host / copy
 turns capture off for host selection/copy. Keyboard focus does not move with the
 pointer. Supported ncurses/terminfo combinations enable capture; unknown ones
-leave it off. Modal input stays inside its modal. Quit, interrupts, handled
+leave it off. A primary click reported by ncurses as one matched press and
+release uses the same visible-target checks as separate mouse reports. Modal
+input stays inside its modal. Quit, interrupts, handled
 TERM/HUP and job-control suspend restore mouse modes. Physical trackpad and
 outer-emulator behavior still require user observation. Large changed personal
 checkpoints can still pause input, including automatic saves while editing;
@@ -5750,7 +5795,7 @@ all records. Counters distinguish folded, search-filtered and offscreen records
 from an explicit local scope. A shared record remains one identity, with
 references and original cross-links rather than duplicated evidence.
 
-Press `2` again, or `;` -> **Choose an experiment or observation**, for a
+Press `2` again, or `; ?` -> **Choose an experiment or observation**, for a
 searchable content-first root chooser. Type or paste a search, use arrows,
 Enter to follow, Tab to read the complete entry, and Esc to cancel. `[`/`]`
 cycles experiment/result/plan roots. Each root retains its selection, folds and viewport; switching `1`/`2` preserves
@@ -5761,7 +5806,7 @@ from scientific history, research backup and selected sharing. Old view caches a
 fold preferences may be discarded to retain the current root/selection within
 128 KiB; no research writing is discarded.
 
-`;` also offers **Expand selected branch**, **Collapse selected branch**,
+`; ?` also offers **Expand selected branch**, **Collapse selected branch**,
 **Unfold all records in this view**, **Inspect folded records and connections**,
 and **Read defined edge types**. The inspector separates exact internal and
 boundary edge counts from record status, preserves source/target direction and
@@ -5790,7 +5835,7 @@ the revision reason. App labels and prompts are English, including Title and
 the advanced field list; authored titles/body text remain in their own language.
 Every field in the record editor is reachable here; fixed
 section labels, record identities and source/history metadata are not free text.
-`V` opens the full field list at the main body; `;` -> **Edit this node title and
+`V` opens the full field list at the main body; `; ?` -> **Edit this node title and
 content** starts that list at the title. Use active `main`; an
 unfinished alternative must be completed before revising main. The existing
 legacy episode profile stays readable and retains its original formats; use
@@ -5902,7 +5947,7 @@ use lists are explicit and do not hide those other connections.
 | `s`, then `1`/`2`/`3`; `i` | Preview supports/challenges/inconclusive for an unrun plan; revisit impact |
 | `s`, then `0` | Clear the hypothetical preview |
 | `e`, `Tab`, `Ctrl+S`, `Esc` | Edit judgment/reason, change field, keep in this session, or cancel edits |
-| `;`, arrows, `Enter`, `Esc` | Choose named contextual actions, inspect availability, open or return |
+| `; ?`, arrows, `Enter`, `Esc` | Choose named contextual actions, inspect availability, open or return |
 | `Ctrl+O` inside judgment editing | Read full recorded subject context; Esc/Ctrl+O returns without changing text, cursor or undo |
 | `n`, `Enter`, `Ctrl+S`, `Esc` | Edit a personal node note, add a line, keep in this session, or cancel edits |
 | `N`, `E`; `Ctrl+_`, `Ctrl+Y` | Resume cancelled note/judgment editing; undo/redo editor text |

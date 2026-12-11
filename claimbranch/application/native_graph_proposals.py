@@ -338,6 +338,49 @@ def pending_plans(terminal):
             if proposal.target['project_id'] == project]
 
 
+@dataclass(frozen=True)
+class ProposalCard:
+    id: str
+    anchor: str
+    heading: str
+    title: str
+    relation: str
+    from_anchor: bool = False
+
+
+def proposal_cards(terminal, proposals):
+    app = terminal.app
+    result = []
+    for proposal in proposals:
+        episode, ref, anchor = proposal.owner
+        if (episode, ref) != (app.episode_id, app.ref) or anchor not in app.nodes:
+            continue
+        item = plan_record(terminal, proposal)
+        body = item.get('body', {})
+        from_anchor = False
+        if isinstance(proposal, NativePlan):
+            heading, title, relation = 'Proposed unrun plan', body['objective'], 'tests'
+        elif isinstance(proposal, NativeNodeDraft):
+            heading = 'Proposed ' + item['kind'].replace('-', ' ')
+            title = body.get('statement') or body.get('objective') or body.get('question') or 'Draft'
+            if anchor in body.get('parent_ids', ()):
+                relation = 'part-of'
+            elif anchor in body.get('observation_ids', ()):
+                relation = 'interprets'
+            else:
+                relation = ''
+        else:
+            action = item['action']
+            heading = {'create_edge': 'Proposed connection', 'edit_edge': 'Proposed link edit',
+                       'delete_edge': 'Proposed link removal', 'edit_node': 'Proposed edit',
+                       'delete_node': 'Proposed removal'}[action]
+            title = (item.get('patch') or {}).get('title') or app.title(anchor)
+            relation = body.get('edge_type', '')
+            from_anchor = body.get('source_id') == anchor
+        result.append(ProposalCard(proposal.id, anchor, heading, title, relation, from_anchor))
+    return tuple(result)
+
+
 def plan_record(terminal, proposal):
     return getattr(terminal, 'native_plan_edits', {}).get(proposal.id, proposal.amendment)
 
@@ -360,8 +403,21 @@ def review_plan(terminal):
             view = terminal.app.paper.service.query(ref, episode_id=episode)
             details = active.details(record, view=view)
         if revision != active.target['revision']:
-            details.insert(2, ('Current target · updated since submission',
+            details.insert(2, ('Graph updated since submission · current citation',
                                current.get('statement') or current.get('title') or active.target['id']))
+        if isinstance(active, NativeTopology) and record['action'] in NATIVE_REVISION_ACTIONS:
+            episode, ref, anchor = active.owner
+            raw = terminal.app.paper.history.view(ref, episode_id=episode)
+            before, after = native_revision(raw, anchor, record)
+            from .tui_graph_edit import flatten
+            from .tui_sections import field_label
+            old_values = dict(flatten({'title': before['title'], **before['body']}))
+            new_values = dict(flatten({'title': after['title'], **after['body']}))
+            for field in dict.fromkeys((*old_values, *new_values)):
+                prior, value = old_values.get(field, ''), new_values.get(field, '')
+                if prior != value:
+                    label = field_label(after['kind'], field)
+                    details.insert(-3, (f'{label} · before → after', f'{prior or "(empty)"} → {value or "(empty)"}'))
         terminal.native_plan_basis = (active.id, revision, digest(record))
     except ContractError as error:
         details.insert(0, ('Target unavailable', str(error)))

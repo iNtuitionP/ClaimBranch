@@ -1,13 +1,13 @@
 import json
 import socket
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from types import SimpleNamespace
 
 from claimbranch.application.tui import Terminal, compose, panes
 from claimbranch.application.tui_model import TerminalWorkspace
 from claimbranch.fixtures import replay_example
-from claimbranch.application.tui_input import Mouse, PrimaryButton, Wheel, sgr_mouse
+from claimbranch.application.tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
 from claimbranch.application.tui_graph import graph_scene
 
 
@@ -72,18 +72,28 @@ class ResponsiveReadingTests(unittest.TestCase):
         import curses
         with (patch.object(curses, 'tigetstr', return_value=b'\x1b[<'),
               patch.object(curses, 'BUTTON5_PRESSED', 1 << 30, create=True),
+              patch.object(curses, 'mousemask') as mask,
               patch.object(curses, 'mouseinterval') as interval,
+              patch('sys.stdout'),
               patch.object(curses, 'getmouse') as event):
+            driver_calls = Mock()
+            driver_calls.attach_mock(mask, 'mask')
+            driver_calls.attach_mock(interval, 'interval')
             mouse = Mouse(curses)
-            mouse.enabled = True
-            interval.assert_called_once_with(0)
+            mouse.set(True)
             for state, expected in (
                     (curses.BUTTON1_PRESSED, PrimaryButton(9, 19, True)),
                     (curses.BUTTON1_RELEASED, PrimaryButton(9, 19, False)),
+                    (curses.BUTTON1_CLICKED, PrimaryClick(9, 19)),
+                    (curses.BUTTON1_CLICKED | curses.BUTTON_SHIFT, None),
                     (curses.BUTTON1_PRESSED | curses.BUTTON_SHIFT, None),
                     (curses.BUTTON4_PRESSED, Wheel(9, 19, dy=-1))):
                 event.return_value = (0, 9, 19, 0, state)
                 self.assertEqual(expected, mouse.read())
+            mouse.set(False)
+            self.assertIsNone(mouse.read())
+            self.assertEqual([call.mask(curses.ALL_MOUSE_EVENTS), call.interval(1), call.mask(0)],
+                             driver_calls.mock_calls)
 
     def test_clicking_visible_split_moves_focus_without_forwarding_or_selecting(self):
         app, terminal = self.app, self.terminal
@@ -394,7 +404,7 @@ class ConciseHelpTests(unittest.TestCase):
         for value in ('Shortcuts', 'Enter', 'Thesis / experiment views', 'Edit card title, content and properties', 'Tab Topics'):
             self.assertIn(value, frame)
         self.assertNotIn('Help topics', frame)
-        term.key(';'); self.assertEqual('actions', term.modal)
+        term.key(';'); term.key('?'); self.assertEqual('actions', term.modal)
         term.key('escape'); term.key('?')
         term.key('tab'); self.assertIn('Help topics', term.draw_modal(Frame(80, 24)).plain())
         term.key('enter'); term.draw_modal(Frame(80, 24))

@@ -8,7 +8,7 @@ import zipfile
 
 from scripts.export_runtime_resources import ROOT, check_resources, require_unlinked
 
-MAX_SOURCE_MEMBERS = 182
+MAX_SOURCE_MEMBERS = 184
 
 README = """ClaimBranch experimental personal terminal alpha
 
@@ -63,15 +63,19 @@ Choose a NEW owner-private directory outside all Git trees:
 Init asks for your title, thesis and unresolved question; type create only after
 reading its preview. For --dry-run, supply --title, --thesis and --question.
 The app reads the paper and never adds markers, changes wording or compiles it.
-Use ;t to open or return to the workspace LLM terminal. With optional pyte==0.8.2
+Press ; then t to open or return to the workspace LLM terminal. With optional pyte==0.8.2
 in this Python environment, the CLI appears inside ClaimBranch and F6 moves focus
 between the graph and the CLI. Choose Claude Code, Codex or Gemini CLI. The CLI's
 enabled prompt hook cites the selected node when you submit a question.
 From a cited claim in Claude Code or Codex, ask for an unrun experiment and
-open Review LLM proposals from ;. Edit, save as a draft or dismiss there.
+open Proposals in the graph or press ; then ? for Actions. Review the original
+citation, edit, save as a draft or dismiss there.
 
-; opens named actions, ? shows keys, n writes a note and e writes a judgment.
-Manual claim/connection/plan forms work before your judgment is complete.
+; then ? opens Actions. Press ? alone for help. Graph controls include Add node,
+Add branch and Connect. Tab focuses them, and Enter or a click opens them. In a
+recorded card, E opens its Markdown revision editor. Draft-only writing and
+project-local Templates remain private. Recording a scientific change still
+uses its explicit review. Graph n writes a note and e writes a judgment.
 Draft a result and source, keep its measurement fields, then c previews personal
 confirmation. End/PgDn reads the preview, Enter records, Esc cancels. Source
 references are not opened or verified automatically. Typed relationships state

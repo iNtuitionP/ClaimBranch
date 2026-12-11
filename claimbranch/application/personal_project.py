@@ -3,7 +3,7 @@ import os
 
 from claimbranch.core.canonical import ContractError, MAX_BYTES, identifier
 from .paper_work_store import PaperWorkStore, WorkReopenRequired
-from .project_work import ProjectAssociationStore, ProjectWork
+from .project_work import PLAYGROUND_PROJECT, ProjectAssociationStore, ProjectWork
 from .tui_project import ProjectRecovery
 
 
@@ -32,6 +32,7 @@ HISTORICAL_PERSONAL_MAGIC=b'CBPP\x00\x12'
 HISTORY_PERSONAL_MAGIC=b'CBPP\x00\x13'
 ITERATION_PERSONAL_MAGIC=b'CBPP\x00\x14'
 NATIVE_PERSONAL_MAGIC = b'CBPP\x00\x15'
+PLAYGROUND_PERSONAL_MAGIC = b'CBPP\x00\x16'
 
 
 class _PersonalCodec:
@@ -39,6 +40,10 @@ class _PersonalCodec:
 
     def seal(self, raw):
         value = storage_decode(raw)
+        if value.get('schema') == PLAYGROUND_PROJECT:
+            if len(raw) > PROJECT_BYTES:
+                raise ContractError('personal work exceeds its limit')
+            return PLAYGROUND_PERSONAL_MAGIC + raw
         native = value.get('schema') == 'claimbranch.project-work/v29'
         iteration = value.get('schema') == 'claimbranch.project-work/v28'
         new_history = value.get('schema') == 'claimbranch.project-work/v27'
@@ -67,7 +72,9 @@ class _PersonalCodec:
     def open(self, raw):
         if type(raw) is not bytes:
             raise ContractError('personal checkpoint requires bytes')
-        if raw.startswith(NATIVE_PERSONAL_MAGIC):
+        if raw.startswith(PLAYGROUND_PERSONAL_MAGIC):
+            maximum, prefix = PROJECT_BYTES, PLAYGROUND_PERSONAL_MAGIC
+        elif raw.startswith(NATIVE_PERSONAL_MAGIC):
             maximum, prefix = PROJECT_BYTES, NATIVE_PERSONAL_MAGIC
         elif raw.startswith(ITERATION_PERSONAL_MAGIC):
             maximum, prefix = PROJECT_BYTES, ITERATION_PERSONAL_MAGIC
@@ -115,7 +122,7 @@ class _PersonalCodec:
             raise ContractError('personal checkpoint exceeds its versioned limit')
         payload = raw[len(prefix):]
         value = storage_decode(payload)
-        expected = {'claimbranch.project-work/v29': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v28':ITERATION_PERSONAL_MAGIC,'claimbranch.project-work/v27':HISTORY_PERSONAL_MAGIC,'claimbranch.project-work/v26':HISTORICAL_PERSONAL_MAGIC,'claimbranch.project-work/v25':SOURCE_PERSONAL_MAGIC,'claimbranch.project-work/v24':CONDITIONAL_PERSONAL_MAGIC,'claimbranch.project-work/v23':SHARED_PERSONAL_MAGIC,'claimbranch.project-work/v22':LABEL_PERSONAL_MAGIC,'claimbranch.project-work/v21':RETAINED_PERSONAL_MAGIC,'claimbranch.project-work/v20':ORIGINAL_PERSONAL_MAGIC,'claimbranch.project-work/v19':EDIT_PERSONAL_MAGIC,'claimbranch.project-work/v10': PAPER_PERSONAL_MAGIC, 'claimbranch.project-work/v11': IMPORT_PERSONAL_MAGIC,'claimbranch.project-work/v12':ANCHOR_PERSONAL_MAGIC,'claimbranch.project-work/v13':WORDING_PERSONAL_MAGIC,'claimbranch.project-work/v14':CO_REPORT_PERSONAL_MAGIC,'claimbranch.project-work/v15':MEASUREMENT_PERSONAL_MAGIC,'claimbranch.project-work/v16':PROTOCOL_PERSONAL_MAGIC,'claimbranch.project-work/v17':CRITIQUE_PERSONAL_MAGIC,'claimbranch.project-work/v18':METADATA_PERSONAL_MAGIC}.get(value.get('schema'), PERSONAL_MAGIC)
+        expected = {PLAYGROUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, 'claimbranch.project-work/v29': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v28':ITERATION_PERSONAL_MAGIC,'claimbranch.project-work/v27':HISTORY_PERSONAL_MAGIC,'claimbranch.project-work/v26':HISTORICAL_PERSONAL_MAGIC,'claimbranch.project-work/v25':SOURCE_PERSONAL_MAGIC,'claimbranch.project-work/v24':CONDITIONAL_PERSONAL_MAGIC,'claimbranch.project-work/v23':SHARED_PERSONAL_MAGIC,'claimbranch.project-work/v22':LABEL_PERSONAL_MAGIC,'claimbranch.project-work/v21':RETAINED_PERSONAL_MAGIC,'claimbranch.project-work/v20':ORIGINAL_PERSONAL_MAGIC,'claimbranch.project-work/v19':EDIT_PERSONAL_MAGIC,'claimbranch.project-work/v10': PAPER_PERSONAL_MAGIC, 'claimbranch.project-work/v11': IMPORT_PERSONAL_MAGIC,'claimbranch.project-work/v12':ANCHOR_PERSONAL_MAGIC,'claimbranch.project-work/v13':WORDING_PERSONAL_MAGIC,'claimbranch.project-work/v14':CO_REPORT_PERSONAL_MAGIC,'claimbranch.project-work/v15':MEASUREMENT_PERSONAL_MAGIC,'claimbranch.project-work/v16':PROTOCOL_PERSONAL_MAGIC,'claimbranch.project-work/v17':CRITIQUE_PERSONAL_MAGIC,'claimbranch.project-work/v18':METADATA_PERSONAL_MAGIC}.get(value.get('schema'), PERSONAL_MAGIC)
         if prefix != expected:
             raise ContractError('personal checkpoint frame/profile mismatch')
         return payload

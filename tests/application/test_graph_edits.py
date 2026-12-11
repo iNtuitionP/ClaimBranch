@@ -66,7 +66,8 @@ class GraphEditTests(unittest.TestCase):
                 return terminal.draw_modal(frame).plain()
 
             def record(*expected):
-                terminal.draw_modal(frame)
+                visible_review = terminal.draw_modal(frame).plain()
+                self.assertIsNotNone(terminal.native_plan_basis, visible_review)
                 terminal.modal_key('r')
                 self.assertEqual('disconnect-argument', terminal.modal)
                 ui = disconnect_ui(terminal)
@@ -94,7 +95,9 @@ class GraphEditTests(unittest.TestCase):
             change = dict(action='edit_node', node_id='C', patch={'statement': 'Proposal narrows the claim.'})
             receipt = propose('C', change)
             app.switch_ref()
-            self.assertIn('Proposed node edit', show_review(receipt))
+            summary = show_review(receipt)
+            self.assertIn('Proposed node edit', summary)
+            self.assertIn('before → after', summary)
             terminal.modal_key('e')
             editor = candidates_ui(terminal)
             editor.index = editor.fields.index('parent_ids')
@@ -377,6 +380,10 @@ class GraphEditTests(unittest.TestCase):
                                                           rationale='This applies only to the original sample.'))
             citation, request, receipt = propose('O', change)
             self.assertEqual('queued', receipt['status'], receipt)
+            from claimbranch.application.native_graph_proposals import pending_plans, proposal_cards
+            annotation, = proposal_cards(terminal, pending_plans(terminal))
+            self.assertEqual(('O', 'qualifies', True),
+                             (annotation.anchor, annotation.relation, annotation.from_anchor))
             self.assertEqual(receipt, live.client_request(request))
             self.assertEqual(initial, store.load().work.history)
             edge = receipt['proposal_id']

@@ -63,15 +63,34 @@ class TerminalProcessTests(unittest.TestCase):
                                         cwd=ROOT, env=env, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         **({'start_new_session': True} if no_job_control else {'process_group': 0}))
 
+    def test_main_graph_buttons_and_command_prefix_in_real_terminal(self):
+        self.resize(120, 38)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('[Add node]')
+        self.expect('[Connect]')
+        self.send('\x1b[<0;10;8M\x1b[<0;10;8m', 'ADD NODE')
+        self.expect('Unrun experiment')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('\x1b[<0;34;8M\x1b[<0;34;8m', 'Choose card')
+        self.send('\t', 'FROM / SOURCE')
+        self.send('\x1b', 'WRITE A SCIENTIFIC CHANGE')
+        self.send('\x1b', 'YOUR ARGUMENT DRAFTS')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send(';', 'prefix · ? Actions')
+        self.send('?', 'Add branch')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('q')
+        self.assert_restored(0)
+
     def test_local_chat_cites_across_graph_lenses_and_resize(self):
         self.resize(160, 42)
         self.launch(navigation='graph', ai_off=True, monochrome=True)
         self.expect('ARGUMENT GRAPH')
-        self.send(';A', 'Chat · local draft')
+        self.send(';?A', 'Chat · local draft')
         self.send('\x1b[200~왜 이 결과인가?\x1b[201~AZ', '결과인가?')
         self.send('\x1b')
         self.send('2\x0c', 'EVIDENCE GRAPH')
-        self.send(';A\x0c', 'Citations (2)')
+        self.send(';?A\x0c', 'Citations (2)')
         self.send('\x1b')
         self.resize(80, 24)
         self.send('\t\x0c', '왜 이 결과인가?AZ')
@@ -81,6 +100,73 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('q', 'Unsent Chat')
         self.send('y')
         self.assert_restored(0)
+
+    def test_observation_reader_follows_peer_and_returns_in_a_real_terminal(self):
+        from claimbranch.application.tui import compose
+        from claimbranch.application.tui_model import TerminalWorkspace
+        from claimbranch.fixtures import replay_example
+
+        self.resize(84, 30)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('ARGUMENT GRAPH')
+        self.send('*\x0c', 'All records unfolded')
+        self.send('/obs-1\n', 'obs-1')
+        self.send('\x1b')
+        self.send('\n\x0c', 'Connected claims')
+        self.expect('0.4 percentage points')
+        # Match the launched process's layout when computing painted targets.
+        app = TerminalWorkspace(replay_example('manual', paper=True), layout='three', ai_off=True)
+        app.select('obs-1')
+        app.open_view()
+        # Left clamps at the first connection, even after another size's test.
+        first_connection = '\x1b[D' * len(app.links())
+        for width, height in ((84, 30), (120, 38), (200, 59)):
+            with self.subTest(width=width, height=height):
+                self.resize(width, height)
+                self.send('\x1b[H\x0c', 'Connected claims')
+                self.send(first_connection+'\n\x0c', 'C1 / MAIN')
+                self.send('\x1b')
+                self.send('\x1b[H\x0c', 'Connected claims')
+
+                rendered = compose(app, width, height)
+                y, (_, x, _) = next(iter(rendered.reader_hits.items()))
+                press = f'\x1b[<0;{x+1};{y+1}'
+                self.send(press+'M'+press+'m', 'C1 / MAIN')
+                self.send('\x1b')
+                self.send('\x1b[H\x0c', '0.4 percentage points')
+        self.send('q')
+        self.assert_restored(0)
+
+    def test_personal_observation_reader_preserves_saved_science_and_writing(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectRecovery, PersonalProjectStore
+        from claimbranch.application.tui_project import project_workspace
+
+        fixture = ImportedProjectTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        with PersonalProjectStore.create(fixture.work, project_id=fixture.project.project_id) as store:
+            store.save(fixture.project, preview=fixture.preview)
+            app = project_workspace(fixture.project)
+            app.recovery = PersonalProjectRecovery(store, app, fixture.project)
+            app.select('O')
+            app.keep_note('Keep the original research note.')
+            app.recovery.save(app)
+            before = store.load()
+        self.launch(personal_arguments=['open', '--directory', str(fixture.work)])
+        self.expect('ARGUMENT GRAPH')
+        self.send('/Rubric gain accompanied\n', 'Rubric gain accompanied')
+        self.send('d\x0c', 'Keep the original research note.')
+        self.expect('Source-reported status: confirmed')
+        self.send('\x1b[C\n\x0c', 'Followed the same node')
+        self.send('\x1b')
+        self.send('\x0c', 'Connected claims')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(fixture.work) as store:
+            after = store.load()
+            self.assertEqual(before.work.history.manifest(), after.work.history.manifest())
+            self.assertEqual(project_workspace(before).notes, project_workspace(after).notes)
 
     def test_compact_focus_source_and_two_entries_in_actual_terminal(self):
         self.resize(180, 46)
@@ -167,7 +253,7 @@ class TerminalProcessTests(unittest.TestCase):
         app=project_workspace(helper.project);app.recovery=SimpleNamespace(personal_project=True)
         actions=ActionsUI(SimpleNamespace(app=app));items=actions.items();index=next(i for i,a in enumerate(items) if a.key=='graph-edit-node')
         self.launch(personal_arguments=['open','--directory',str(helper.work)])
-        self.expect('ARGUMENT GRAPH');self.send(';'+('\x1b[B'*index)+'\r','EDIT RECORDED GRAPH')
+        self.expect('ARGUMENT GRAPH');self.send(';?'+('\x1b[B'*index)+'\r','EDIT RECORDED GRAPH')
         self.send('\x0b\x0c','PLAN')
         self.resize(80,24);self.send('\x0c','EDIT RECORDED GRAPH');self.send('\x1b')
         original=helper.project.work.history.view('main')['claim']['statement']
@@ -181,6 +267,72 @@ class TerminalProcessTests(unittest.TestCase):
             self.assertEqual(original,p.work.history.view('main')['claim']['statement'])
             self.assertEqual(helper.project.work.history.commands,p.work.history.commands[:-1])
 
+    def test_personal_title_first_add_node_saves_a_draft_in_actual_terminal(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui_project import project_workspace
+
+        fixture = ImportedProjectTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        with PersonalProjectStore.create(fixture.work, project_id=fixture.project.project_id) as store:
+            store.save(fixture.project, preview=fixture.preview)
+        self.resize(160, 42)
+        self.launch(personal_arguments=['open', '--directory', str(fixture.work)])
+        self.expect('ARGUMENT GRAPH')
+        self.send('\t\r', 'Enter Keep draft')
+        self.send('\x1b[200~What did the rubric miss?\x1b[201~\x14', 'CHOOSE TYPE')
+        self.send('\x1b', 'What did the rubric miss?')
+        self.send('\r', 'DRAFT CARD')
+        self.send('\x1b', 'YOUR ARGUMENT DRAFTS')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(fixture.work) as store:
+            saved = store.load()
+        app = project_workspace(saved)
+        work = next(iter(app.review.candidate_works.values()))
+        record = next(iter(work.records.values()))
+        self.assertEqual('What did the rubric miss?', record['body']['statement'])
+        self.assertEqual('', record['body']['role'])
+        self.assertNotIn(record['id'], work.selected)
+        self.assertEqual(fixture.project.work.history.manifest(), saved.work.history.manifest())
+
+    def test_playground_library_inserts_the_reviewed_branch_in_a_real_terminal(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application import playground
+        from claimbranch.application.personal_project import PersonalProjectStore
+
+        fixture = ImportedProjectTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        state, root = playground.add_card(playground.empty_playground(), episode='local', ref='main',
+                                          title='Follow-up question', markdown='## Method')
+        state = playground.attach_card(state, root, playground.record_reference('O'), record_ids={'O'})
+        state = playground.remember_branch(state, 'Repeatable follow-up', root=root)
+        existing = fixture.project.with_playground(state)
+        with PersonalProjectStore.create(fixture.work, project_id=existing.project_id) as store:
+            store.save(existing, preview=fixture.preview)
+        self.resize(120, 38)
+        self.launch(personal_arguments=['open', '--directory', str(fixture.work)])
+        self.expect('[Playground]')
+        self.send('\t\t\t\t\r', '[Branch templates]')
+        self.send('2\r', 'Add branch')
+        self.expect('Repeatable follow-up')
+        self.send('\r', 'Playground drafts')
+        self.send('\x1b', '[Branch templates]')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(fixture.work) as store:
+            saved = store.load()
+        self.assertEqual(existing.work.history.manifest(), saved.work.history.manifest())
+        instances = saved.playground['cards']
+        self.assertEqual(2, len(instances))
+        self.assertNotEqual(instances[0]['id'], instances[1]['id'])
+        linked = [edge for edge in saved.playground['links'] if edge['target']['id'] == 'O']
+        self.assertEqual(2, len(linked))
+
     def test_markdown_body_edit_preview_and_durable_return_in_actual_terminal(self):
         from application import test_graph_edits as prior
         from claimbranch.application.personal_project import PersonalProjectStore
@@ -191,7 +343,7 @@ class TerminalProcessTests(unittest.TestCase):
         source='## Limits\n\n**Rubric improvement** alone is insufficient.\n- 사람의 블라인드 평가 필요'
         self.resize(120,36)
         self.launch(personal_arguments=['open','--directory',str(helper.work)])
-        self.expect('ARGUMENT GRAPH');self.send('d','n edit card')
+        self.expect('ARGUMENT GRAPH');self.send('d','Edit card · E')
         self.send('V','EDIT RECORDED GRAPH');self.send('\r','Markdown source')
         self.send('\x1b[H'+'\x1b[3~'*len(original))
         self.send('\x1b[200~'+source+'\x1b[201~\x10','Preview · not recorded')
@@ -341,7 +493,7 @@ class TerminalProcessTests(unittest.TestCase):
                 '--manuscript','paper.tex','--title','Novel paper','--thesis','입력 잡음은 지연에 영향을 준다.',
                 '--question','어떤 입력 조건에서 지연이 바뀌는가?'])
             self.expect('Type create'); self.send('create\r','ARGUMENT GRAPH')
-            self.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
+            self.send(';?'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
             fields=['잡음에서 지연은 24 ms였다.','run-47; ten repeats','ssh://lab/run47.csv','fixed hardware',
                 'latency','elapsed input to output','24','ms','clean inputs: 20 ms','other devices unmeasured',
                 '이 환경에서는 잡음이 지연을 늘렸다.','입력 이외의 조건을 고정했다.']
@@ -351,7 +503,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('c','PERSONAL RECORD PREVIEW')
             self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved')
-            self.send(';'+'\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
+            self.send(';?'+'\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
             self.send('\n','CLAIM LEVEL'); self.send('\n','WRITE A CLAIM')
             self.send('\x1b[B\n','PARENT'); self.send('\n','WRITE A CLAIM')
             for index, value in ((2,'잡음 입력에서 지연이 늘어난다.'),(3,'Measured hardware only.')):
@@ -370,20 +522,20 @@ class TerminalProcessTests(unittest.TestCase):
                 self.send('\x1b[200~'+rationale+'\x1b[201~\x13','WRITE A SCIENTIFIC CHANGE')
                 self.send('\x13','YOUR ARGUMENT DRAFTS')
             self.send('\x1b')
-            self.send(';\x1b[F\x1b[A\x1b[A\n','PERSONAL RECORD PREVIEW')
+            self.send(';?\x1b[F\x1b[A\x1b[A\n','PERSONAL RECORD PREVIEW')
             self.send('G','PERSONAL COMPARISON'); self.send('\t\x0c','BEFORE')
             self.send('\x1b'); self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved')
-            self.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
+            self.send(';?'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
             for i,value in ((0,'보정 후 지연은 23 ms였다.'),(6,'23'),(11,'Timer offset was 1 ms.')):
                 self.send('\x1b[H'+'\x1b[B'*i+'\n','Ctrl+S keep')
                 self.send('\x1b[200~'+value+'\x1b[201~\x13','Still unconfirmed')
             self.send('a','PERSONAL RECORD PREVIEW'); self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved')
-            self.send(';\x1b[F\x1b[A\n','NEXT RESEARCH QUESTION')
+            self.send(';?\x1b[F\x1b[A\n','NEXT RESEARCH QUESTION')
             self.send('\x1b[200~다른 장치에서도 재현되는가?\x1b[201~\x13','PERSONAL RECORD PREVIEW')
             self.send('\x1b','NEXT RESEARCH QUESTION'); self.send('\x1b')
-            self.send(';\x1b[F\x1b[A\n','NEXT RESEARCH QUESTION')
+            self.send(';?\x1b[F\x1b[A\n','NEXT RESEARCH QUESTION')
             self.send('\x13','PERSONAL RECORD PREVIEW')
             self.resize(80,24); self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved'); self.send('q'); self.assert_restored(0)
@@ -424,7 +576,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.assertNotEqual(earlier, path.read_bytes())
             path.write_bytes(earlier)  # An external writer returns the earlier valid ciphertext.
             self.expect('DRAFT SAVE FAILED', after=len(self.output), timeout=8)
-            self.send(';', 'Inspect writing save status')
+            self.send(';?', 'Inspect writing save status')
             self.send('\r', 'WRITING SAVE')
             self.resize(80, 24); self.send('\x0c', 'copy newer writing')
             self.expect('Saving is blocked')
@@ -433,7 +585,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('\x1b[6~', 'work changed outside')
             self.resize(132, 38); self.send('\x0c', 'WRITING SAVE')
             self.send('\x1b')
-            self.send('\x0c', '; actions')
+            self.send('\x0c', '; ? actions')
             self.send('\x0e\x0c', '최신 글은')
             self.expect('메모리에 남는다')
             self.send('\x1b')
@@ -476,7 +628,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('\x0e', 'MY NOTE')
             self.send('\x1b[200~연결을 바꿔도 유지할 노트\x1b[201~\x13', 'Note kept')
             moved = Path(folder) / 'moved paper'; paper.rename(moved)
-            self.send(';', 'ACTIONS /')
+            self.send(';?', 'ACTIONS /')
             self.send(choose_connection, 'PAPER CONNECTION')
             self.send('r', 'New location')
             self.send('\x1b[200~' + str(moved) + '\x1b[201~\r', 'RELOCATE')
@@ -492,7 +644,7 @@ class TerminalProcessTests(unittest.TestCase):
             self.output = b''
             self.launch(project_dir=directory)
             self.expect('SOURCE AT OPEN:', timeout=30)
-            self.send(';', 'ACTIONS /')
+            self.send(';?', 'ACTIONS /')
             self.send(choose_connection, 'PAPER CONNECTION')
             self.resize(144, 42); self.send('\x0c', 'PAPER CONNECTION')
             before = (directory / 'work.cbw').read_bytes()
@@ -660,7 +812,7 @@ class TerminalProcessTests(unittest.TestCase):
                     store.save(snapshot(app))
             self.launch(navigation='graph', series=True, ai_off=True, work_dir=directory)
             self.expect('writing recovery', timeout=30)
-            self.send(';', 'ACTIONS')
+            self.send(';?', 'ACTIONS')
             self.send('j' * index + '\n', 'MANUSCRIPT DRAFTS')
             self.send('\ne', 'YOUR WORDING')
             self.send('\x1b[200~ / 미완성 문구\x1b[201~\x0f', 'SCIENTIFIC BASIS')
@@ -748,13 +900,13 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('\x0c', 'judgment + AI origin recovery')
             self.send('\x13', 'Draft kept')
             if interrupt_during_claim:
-                self.send(';' + '\x1b[B' * 5 + '\n', 'WRITE A CLAIM')
+                self.send(';?' + '\x1b[B' * 5 + '\n', 'WRITE A CLAIM')
                 self.send('\x1b[B' * 2 + '\n', 'CLAIM STATEMENT')
                 self.send('\x1b[200~미완성 주장 입력\x1b[201~\x03')
                 self.assert_restored(130)
                 self.assertNotIn(b'unfinished research editor text', self.output)
             elif interrupt_during_result:
-                self.send(';' + '\x1b[B' * 8 + '\n', 'DRAFT A RESULT')
+                self.send(';?' + '\x1b[B' * 8 + '\n', 'DRAFT A RESULT')
                 self.send('\n', 'OBSERVED CONTENT')
                 self.send('\x1b[200~미완성 결과 입력\x1b[201~\x03')
                 self.assert_restored(130)
@@ -782,7 +934,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_named_manual_actions_from_ai_off_cli_survive_resize_and_exit(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';', 'ACTIONS /')
+        self.send(';?', 'ACTIONS /')
         self.expect('Write a judgment')
         self.send('\x1b[F', 'OPTIONAL AI')
         self.send('\n\x0c', 'No request will be prepared.')
@@ -803,7 +955,7 @@ class TerminalProcessTests(unittest.TestCase):
         with patch.dict(os.environ, {'ESCDELAY': '185'}):
             self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 5 + '\n', 'WRITE A CLAIM')
+        self.send(';?' + '\x1b[B' * 5 + '\n', 'WRITE A CLAIM')
         self.send('\n\n', 'Main claim')
         self.send('\x1b[B\n\n', 'Parent in the argument')
         self.send('\x1b[B\n', 'CLAIM STATEMENT')
@@ -826,7 +978,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_unconfirmed_result_capture_and_resume_in_real_terminal(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 8 + '\n', 'DRAFT A RESULT')
+        self.send(';?' + '\x1b[B' * 8 + '\n', 'DRAFT A RESULT')
         self.send('\n', 'OBSERVED CONTENT')
         self.send('\x1b[200~새 조건에서 관찰한 미확정 결과\x1b[201~\x13', 'Kept in this session')
         self.send('\x1b[B' * 3 + '\n', 'EXPERIMENTAL CONDITIONS')
@@ -843,7 +995,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\x1b', 'UNFINISHED')
         self.send('\x1b', 'RESULT DRAFTS')
         self.send('\x1b')
-        self.send(';' + '\x1b[B' * 9 + '\n', 'RESULT DRAFTS')
+        self.send(';?' + '\x1b[B' * 9 + '\n', 'RESULT DRAFTS')
         self.send('\n', 'DRAFT A RESULT')
         self.send('\x1b[F\x1b[A\n\x0c', '해석은 아직 진행 중이다.')
         self.send('\x13', 'Kept in this session')
@@ -864,7 +1016,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_manual_follow_up_plan_measurement_in_real_terminal(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 7 + '\n', 'PLAN A FOLLOW-UP / UNRUN')
+        self.send(';?' + '\x1b[B' * 7 + '\n', 'PLAN A FOLLOW-UP / UNRUN')
         self.send('\n\n', 'Claim to test')
         for title, text in (
             ('EXPERIMENT QUESTION / OBJECTIVE', '새 mask에서도 결과가 유지되는가?'),
@@ -891,7 +1043,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_manual_interpretation_and_judgment_reuse_in_real_terminal(self):
         self.launch(navigation='graph', merge_example=True, ai_off=True)
         self.expect('AI OFF')
-        self.send(';' + '\x1b[B' * 10 + '\n', 'WRITE AN INTERPRETATION')
+        self.send(';?' + '\x1b[B' * 10 + '\n', 'WRITE AN INTERPRETATION')
         self.send('\n', 'INTERPRETATION STATEMENT')
         self.send('\x1b[200~측정한 조건 안에서 해석한다.\x1b[201~')
         self.send('\x1b', 'WRITE AN INTERPRETATION')
@@ -921,7 +1073,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\x1b')
         self.send('e', 'YOUR JUDGMENT')
         self.send('\x1b[200~직접 작성한 공유 판단\x1b[201~\tOne measured mask only.\x13', 'Draft kept')
-        self.send(';' + '\x1b[B' * 16 + '\n', 'LINK THIS JUDGMENT TO NODES')
+        self.send(';?' + '\x1b[B' * 16 + '\n', 'LINK THIS JUDGMENT TO NODES')
         self.send('\x1b[B \x1b[B \n', 'REVIEW JUDGMENT LINKS')
         self.send('\n', 'LINKED JUDGMENT / E1')
         self.resize(80, 24)
@@ -1485,7 +1637,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('*', '10/10 visible · 15 edges')
         self.send("/obs-1\n", "obs-1")
         self.send("\x1b")
-        self.send("\n", "CLAIM USES")
+        self.send("\n", "Connected claims")
         self.send("u", "CLAIM USES")
         self.send("\t", "CONNECTION")
         self.expect("SUPPORTS")

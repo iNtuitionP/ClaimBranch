@@ -1,5 +1,130 @@
 """One disposable, lazily wrapped reader per workspace; never saved science."""
+from collections import defaultdict
+from claimbranch.core.graph_vocabulary import relation_label
 from .tui_model import wrap, clip
+
+
+class ConnectionText(str):
+    def __new__(cls, text, key):
+        value = super().__new__(cls, text)
+        value.key = key
+        return value
+
+
+def observation_document(app, width):
+    from .tui_presenters import metadata
+
+    node_id = app.selected_id
+    node = app.nodes[node_id]
+    content = node['content']
+    yield app.evidence_label(node_id) + ' / Observation', 'heading'
+    title = content.get('title')
+    statement = content.get('statement')
+    if title:
+        yield title, 'lead'
+    metric = content.get('metric') or {}
+    if content.get('value') is not None:
+        value = content['value']
+        if metric.get('name') and metric.get('unit'):
+            yield f"{value} {metric['unit']} · {metric['name']}", 'accent'
+        else:
+            yield f'{value} · metric name or unit not recorded', 'accent'
+    if content.get('status'):
+        label = 'Source-reported status: ' if content.get('imported_source') else 'Status: '
+        yield label + content['status'], 'warning'
+    if node.get('draft'):
+        yield 'Draft / not accepted', 'warning'
+    yield '', 'body'
+    if statement and statement != title:
+        yield statement, 'markdown'
+    if content.get('conditions'):
+        yield '', 'body'
+        yield 'Conditions', 'heading'
+        yield content['conditions'], 'markdown'
+    if app.note().strip():
+        yield '', 'body'
+        yield 'My note · Ctrl+N to edit', 'heading'
+        yield app.note(), 'markdown'
+
+    groups = defaultdict(list)
+    for link in app.links():
+        peer = app.nodes[link.target_id]['kind']
+        section = {'claim': 'Connected claims', 'experiment-record': 'Experiments'}.get(peer, 'Other connections')
+        groups[section].append(link)
+    for section in ('Connected claims', 'Other connections', 'Experiments'):
+        if section not in groups:
+            continue
+        yield '', 'body'
+        links_in_section = groups[section]
+        common = links_in_section[0].rationale
+        shared = len(links_in_section) > 1 and common and all(link.rationale == common for link in links_in_section)
+        if shared:
+            yield 'Why this matters' if section == 'Connected claims' else 'Shared reason', 'heading'
+            yield common, 'body'
+            yield '', 'body'
+        yield section, 'heading'
+        by_reason = defaultdict(list)
+        for link in groups[section]:
+            by_reason[link.rationale].append(link)
+        for reason, links in by_reason.items():
+            for link in links:
+                title = app.title(link.target_id)
+                label = relation_label(link.kind, link.outgoing)
+                arrow = ' → ' if link.outgoing else ' ← '
+                text = label + arrow + app.node_label(link.target_id) + ' · ' + title
+                if link.draft:
+                    text += ' / Draft'
+                yield ConnectionText(text, link.key), 'accent'
+            if reason and not shared:
+                yield ('Shared reason · ' if len(links) > 1 else 'Reason · ') + reason, 'body'
+    details = (
+        ('Original label', content.get('display_label')),
+        ('Missing source fields', ', '.join(content.get('not_recorded') or ())),
+        ('Metric name', metric.get('name')),
+        ('Unit', metric.get('unit')),
+        ('Metric definition', metric.get('definition')),
+        ('Comparison', metric.get('comparison')),
+        ('Source reference (declared)', content.get('source_ref')),
+    )
+    yield '', 'body'
+    for label, text in details:
+        if text:
+            yield label, 'heading'
+            yield text, 'body'
+    yield 'Record ID', 'heading'
+    yield node_id, 'muted'
+    yield from metadata(app, width)
+
+
+def active_observation(app):
+    return (app.focus == 'detail' and app.mode == 'detail' and not app.reading_relation
+            and app.nodes[app.selected_id]['kind'] == 'observation')
+
+
+def choose_connection(app, step):
+    width, visible = getattr(app, '_reader_size', (66, 15))
+    document = reader(app, width)
+    locations = document.connection_rows()
+    if not locations:
+        return
+    keys = list(locations)
+    current = app.reader_edge_key
+    index = keys.index(current) if current in locations else (-1 if step > 0 else len(keys))
+    key = keys[max(0, min(len(keys) - 1, index + step))]
+    app.reader_edge_key = key
+    row = locations[key]
+    if row < app.scroll or row >= app.scroll + visible:
+        app.scroll = document.clamp(row, visible)
+
+
+def follow_connection(app, key):
+    if not active_observation(app) or key is None:
+        return False
+    link = next((link for link in app.links() if link.key == key), None)
+    if link:
+        app.reader_edge_key = key
+        app.follow(link)
+    return link is not None
 
 
 class Reading:
@@ -17,18 +142,18 @@ class Reading:
                 continue
             if index == 1 and style == 'body':
                 style = 'lead'
-            preview = not relation and style in ('supports','challenges','qualifies','inconclusive') and any(text.startswith(kind + ' → ') for kind in
-                          ('supports', 'challenges', 'qualifies', 'inconclusive'))
+            kinds = ('supports', 'challenges', 'qualifies', 'inconclusive')
+            if (not relation and style in kinds and not isinstance(text, ConnectionText)
+                    and any(text.startswith(kind + ' → ') for kind in kinds)):
+                yield clip(text, width), style
+                continue
             if style == 'table':
                 from .tui_model import clean
                 yield clean(text), 'body'
                 continue
-            if preview:
-                yield clip(text, width), style
-                continue
             for paragraph in text.split('\n'):
                 for line in wrap(paragraph, width):
-                    yield line, style
+                    yield (ConnectionText(line, text.key) if isinstance(text, ConnectionText) else line), style
 
     def ensure(self, count=None):
         while not self.done and (count is None or len(self.rows) < count):
@@ -36,6 +161,14 @@ class Reading:
                 self.rows.append(next(self.pending))
             except StopIteration:
                 self.done = True
+
+    def connection_rows(self):
+        self.ensure()
+        rows = {}
+        for i, (text, _) in enumerate(self.rows):
+            if isinstance(text, ConnectionText):
+                rows.setdefault(text.key, i)
+        return rows
 
     def clamp(self, offset, visible):
         self.ensure(max(0, offset) + visible + 1)

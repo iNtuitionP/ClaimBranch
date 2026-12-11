@@ -116,7 +116,7 @@ class ProjectSourceTests(unittest.TestCase):
 
     def test_named_action_and_dispatch_failure_keep_graph_and_preview_cancel(self):
         from claimbranch.application.tui_actions import actions_ui
-        self.terminal.key(';')
+        self.terminal.key(';'); self.terminal.key('?')
         ui = actions_ui(self.terminal)
         ui.index = next(i for i, item in enumerate(ui.items()) if item.title == 'Paper connection')
         self.terminal.key('enter')

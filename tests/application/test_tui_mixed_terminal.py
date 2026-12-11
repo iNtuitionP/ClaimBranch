@@ -20,7 +20,7 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
     assert_restored = terminal_helpers.TerminalProcessTests.assert_restored
 
     def action(self, index, heading):
-        self.send(';', 'ACTIONS /')
+        self.send(';?', 'ACTIONS /')
         self.send('\x1b[B' * index + '\r', heading)
 
     def paste(self, text, heading):
@@ -85,7 +85,7 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
             self.send('\x0e', 'MY NOTE')
             self.paste('개인 노트 / 판단과 구별', 'Note kept')
 
-            self.action(2, 'WRITE A CLAIM')
+            self.action(5, 'WRITE A CLAIM')
             self.send('\r\r', 'Main claim')
             self.send('\x1b[B\r\r', 'Parent in the argument')
             self.send('\x1b[B\r', 'CLAIM STATEMENT')
@@ -103,9 +103,9 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
             self.send(' \x0c', 'YOUR ARGUMENT DRAFTS')  # Omit the edge, retaining its writing.
             self.send('\x1b[H\r\x1b[B\x1b[B\r', 'CLAIM STATEMENT')
             self.send('\x7f' * len('새 조건은 아직 비교하지 않았다.') + '\x0c', '0/12000 chars')
-            self.back('WRITE A CLAIM', 'YOUR ARGUMENT DRAFTS', '; actions')
+            self.back('WRITE A CLAIM', 'YOUR ARGUMENT DRAFTS', '; ? actions')
 
-            self.action(5, 'DRAFT A RESULT')
+            self.action(8, 'DRAFT A RESULT')
             self.send('\r', 'OBSERVED CONTENT')
             self.paste('새 결과 / 미확인', 'Kept')
             self.send('\x1b[B\x1b[B\r', 'RESULT SOURCE')
@@ -114,7 +114,7 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
             self.paste('아직 잠정적인 해석', 'Kept')
             self.send('\r', 'TENTATIVE JUDGMENT')
             self.send('\x7f' * len('아직 잠정적인 해석') + '\x0c', '0/12,000')
-            self.back('DRAFT A RESULT', 'RESULT DRAFTS', '; actions')
+            self.back('DRAFT A RESULT', 'RESULT DRAFTS', '; ? actions')
 
             self.send('W', 'PENDING WORK')
             self.send('\x1b[B\re\r', 'YOUR PARTIAL EXPLANATION')
@@ -124,7 +124,7 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
             self.send('e', 'Ctrl+S keep')
             self.send('\x7f' * len('원래 판단을 설명하는 글') + '\x0c', '0/12,000 chars')
             self.back('YOUR PARTIAL EXPLANATION', 'EXPLANATION /',
-                      'PENDING WORK / READ', 'PENDING WORK', '; actions')
+                      'PENDING WORK / READ', 'PENDING WORK', '; ? actions')
 
             self.send('W\x1b[H\r', 'PENDING WORK / READ')
             self.send('m', 'MANUSCRIPT / REVIEW')
@@ -202,10 +202,10 @@ class MixedTerminalRecoveryTests(unittest.TestCase):
             self.launch(navigation='graph', merge_example=True, ai_off=True, work_dir=directory)
             self.expect('writing recovery', timeout=30)
             self.expect('AI OFF')
-            self.action(11, 'MANUSCRIPT DRAFTS')
+            self.action(14, 'MANUSCRIPT DRAFTS')
             self.send('\re', 'YOUR WORDING')
             self.paste('Resumed wording.', 'MANUSCRIPT / REVIEW')
-            self.back('MANUSCRIPT DRAFTS', '; actions')
+            self.back('MANUSCRIPT DRAFTS', '; ? actions')
             self.send('q')
             self.assert_restored(0)
             self.assert_clean_exit_output()

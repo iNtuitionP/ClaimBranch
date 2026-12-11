@@ -54,6 +54,13 @@ class Terminal:
             while time.monotonic()<deadline:
                 if select.select([self.master],[],[],.02)[0]: self.output+=os.read(self.master,65536)
 
+    def open_actions(self):
+        position = len(self.output)
+        self.send(';', 'Command prefix · ? Actions')
+        if b'ACTIONS / ' in self.output[position:]:
+            raise ValueError('Semicolon alone opened Actions')
+        self.send('?', 'ACTIONS / ')
+
     def close_app(self):
         self.send('q'); self.expect('ClaimBranch closed')
         deadline=time.monotonic()+5
@@ -92,7 +99,9 @@ def run_personal_smoke(*, profile="episode"):
         if list(work.iterdir()): raise ValueError('Dry run wrote personal work')
         with Terminal() as t:
             t.launch(*init); t.expect('Type create'); t.send('create\r','ARGUMENT GRAPH')
-            t.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
+            t.send('?', 'Shortcuts'); t.send('\x1b')
+            t.open_actions()
+            t.send('\x1b[B'*8+'\n','DRAFT A RESULT')
             fields=['잡음에서 지연은 24 ms였다.','run-47; ten repeats','ssh://lab/run47.csv','fixed hardware',
                 'latency','elapsed input to output','24','ms','clean inputs: 20 ms','other devices unmeasured',
                 '이 환경에서는 잡음이 지연을 늘렸다.','입력 이외의 조건을 고정했다.']
@@ -101,7 +110,8 @@ def run_personal_smoke(*, profile="episode"):
                 t.send('\x1b[200~'+value+'\x1b[201~\x13','Still unconfirmed')
             t.send('c','PERSONAL RECORD PREVIEW'); t.send('\x1b[F\x0c','Enter record')
             t.send('\n','Personal research recorded and saved')
-            t.send(';'+'\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
+            t.open_actions()
+            t.send('\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
             t.send('\n','CLAIM LEVEL'); t.send('\n','WRITE A CLAIM')
             t.send('\x1b[B\n','PARENT'); t.send('\n','WRITE A CLAIM')
             for i,value in ((2,'잡음 입력에서 지연이 늘어난다.'),(3,'Measured hardware only.')):
@@ -118,16 +128,17 @@ def run_personal_smoke(*, profile="episode"):
                 t.send('\x1b[H'+'\x1b[B'*3+'\n','Ctrl+S returns')
                 t.send('\x1b[200~'+reason+'\x1b[201~\x13','WRITE A SCIENTIFIC CHANGE')
                 t.send('\x13','YOUR ARGUMENT DRAFTS')
-            t.send('\x1b','ARGUMENT GRAPH'); t.send(';\x1b[F\x1b[A\x1b[A\n','PERSONAL RECORD PREVIEW')
+            t.send('\x1b','ARGUMENT GRAPH'); t.open_actions(); t.send('\x1b[F\x1b[A\x1b[A\n','PERSONAL RECORD PREVIEW')
             t.send('G','PERSONAL COMPARISON'); t.send('\t\x0c','BEFORE'); t.send('\x1b','PERSONAL RECORD PREVIEW')
             t.send('\x1b[F\x0c','Enter record'); t.send('\n','Personal research recorded and saved')
-            t.send(';'+ '\x1b[B'*8+'\n','DRAFT A RESULT')
+            t.open_actions()
+            t.send('\x1b[B'*8+'\n','DRAFT A RESULT')
             for i,value in ((0,'보정 후 지연은 23 ms였다.'),(6,'23'),(11,'Timer offset was 1 ms.')):
                 t.send('\x1b[H'+'\x1b[B'*i+'\n','Ctrl+S keep')
                 t.send('\x1b[200~'+value+'\x1b[201~\x13','Still unconfirmed')
             t.send('a','PERSONAL RECORD PREVIEW'); t.send('\x1b[F\x0c','Enter record')
             t.send('\n','Personal research recorded and saved')
-            t.send(';\x1b[F\x1b[A\n','NEXT RESEARCH QUESTION')
+            t.open_actions(); t.send('\x1b[F\x1b[A\n','NEXT RESEARCH QUESTION')
             t.send('\x1b[200~다른 장치에서도 재현되는가?\x1b[201~\x13','PERSONAL RECORD PREVIEW')
             t.resize(80,24); t.send('\x1b[F\x0c','Enter record')
             t.send('\n','Personal research recorded and saved'); t.close_app()
