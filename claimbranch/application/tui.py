@@ -11,7 +11,7 @@ from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, e
 from .tui_graph import graph, graph_scene, move_graph
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
-from .tui_input import Mouse, PrimaryButton, Wheel, sgr_mouse
+from .tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
 from .tui_help import READ_VIEWS, ENTRY_VIEWS, help_ui
 from .tui_reading import ConnectionText, active_observation, choose_connection, follow_connection
 
@@ -1580,6 +1580,10 @@ class Terminal:
             break
 
     def key(self, event):
+        if isinstance(event, PrimaryClick):
+            # Use the usual hit and context checks for the complete pair.
+            self.key(PrimaryButton(event.x, event.y, True))
+            return self.key(PrimaryButton(event.x, event.y, False))
         if isinstance(event, PrimaryButton):
             self._command_prefix = False
             if self.modal in ('graph-edit-text', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
@@ -2052,7 +2056,7 @@ class Terminal:
                 for _ in range(32):
                     if self.stopping is not None: return self.stopping
                     embedded = getattr(self.app, 'embedded_terminal', None)
-                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, Wheel)):
+                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, Wheel)):
                         self.key(event)
                         if _ == 31 or time.monotonic() >= deadline:
                             break

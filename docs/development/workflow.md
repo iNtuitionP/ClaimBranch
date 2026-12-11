@@ -5746,7 +5746,9 @@ for unavailable ones. `,` also exposes **Trackpad / wheel**: App scroll captures
 wheel reports for graph panning or the reader under the pointer; Host / copy
 turns capture off for host selection/copy. Keyboard focus does not move with the
 pointer. Supported ncurses/terminfo combinations enable capture; unknown ones
-leave it off. Modal input stays inside its modal. Quit, interrupts, handled
+leave it off. A primary click reported by ncurses as one matched press and
+release uses the same visible-target checks as separate mouse reports. Modal
+input stays inside its modal. Quit, interrupts, handled
 TERM/HUP and job-control suspend restore mouse modes. Physical trackpad and
 outer-emulator behavior still require user observation. Large changed personal
 checkpoints can still pause input, including automatic saves while editing;

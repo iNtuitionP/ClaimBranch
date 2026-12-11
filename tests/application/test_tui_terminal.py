@@ -109,26 +109,29 @@ class TerminalProcessTests(unittest.TestCase):
         self.resize(84, 30)
         self.launch(navigation='graph', ai_off=True, monochrome=True)
         self.expect('ARGUMENT GRAPH')
-        self.send('*', 'All records unfolded')
+        self.send('*\x0c', 'All records unfolded')
         self.send('/obs-1\n', 'obs-1')
         self.send('\x1b')
         self.send('\n\x0c', 'Connected claims')
         self.expect('0.4 percentage points')
+        # Match the launched process's layout when computing painted targets.
+        app = TerminalWorkspace(replay_example('manual', paper=True), layout='three', ai_off=True)
+        app.select('obs-1')
+        app.open_view()
+        # Left clamps at the first connection, even after another size's test.
+        first_connection = '\x1b[D' * len(app.links())
         for width, height in ((84, 30), (120, 38), (200, 59)):
             with self.subTest(width=width, height=height):
                 self.resize(width, height)
                 self.send('\x1b[H\x0c', 'Connected claims')
-                self.send('\x1b[C\n\x0c', 'Followed the same node')
+                self.send(first_connection+'\n\x0c', 'C1 / MAIN')
                 self.send('\x1b')
                 self.send('\x1b[H\x0c', 'Connected claims')
 
-                app = TerminalWorkspace(replay_example('manual', paper=True), ai_off=True)
-                app.select('obs-1')
-                app.open_view()
                 rendered = compose(app, width, height)
                 y, (_, x, _) = next(iter(rendered.reader_hits.items()))
                 press = f'\x1b[<0;{x+1};{y+1}'
-                self.send(press+'M'+press+'m'+'\x0c', 'Followed the same node')
+                self.send(press+'M'+press+'m', 'C1 / MAIN')
                 self.send('\x1b')
                 self.send('\x1b[H\x0c', '0.4 percentage points')
         self.send('q')

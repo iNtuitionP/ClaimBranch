@@ -3,7 +3,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 from claimbranch.application.tui import Terminal, compose, panes
-from claimbranch.application.tui_input import PrimaryButton
+from claimbranch.application.tui_input import PrimaryButton, PrimaryClick
 from claimbranch.application.tui_model import TerminalWorkspace
 from claimbranch.application.tui_reading import reader
 from claimbranch.fixtures import replay_example
@@ -88,6 +88,41 @@ class ObservationReaderTests(unittest.TestCase):
         self.assertIn('RATIONALE', text)
         self.assertIn(link.rationale, text)
         self.assertNotIn('Connected claims', text)
+
+    def test_combined_click_follows_once_and_requires_a_current_reader_target(self):
+        terminal, app = self.terminal, self.app
+        width, height = 120, 38
+        terminal.screen = SimpleNamespace(getmaxyx=lambda: (height, width))
+        frame = compose(app, width, height)
+        terminal._paint_layout = width, height, tuple(panes(app, width, height)), None
+        terminal._paint_reader = terminal.reader_click_context(), frame.reader_hits, frame.reader_edit_hit
+        row, (key, left, _) = next(iter(frame.reader_hits.items()))
+        click = PrimaryClick(left, row)
+        before = app._navigation()
+
+        terminal.key(PrimaryClick(0, 0))
+        self.assertEqual(before, app._navigation())
+        terminal.modal = 'note'
+        terminal.key(click)
+        self.assertEqual(before, app._navigation())
+        self.assertEqual('note', terminal.modal)
+        terminal.modal = None
+        app.scroll += 1
+        terminal.key(click)
+        self.assertEqual('obs-1', app.selected_id)
+        self.assertEqual(before['scroll'] + 1, app.scroll)
+        app.scroll = before['scroll']
+
+        target = next(link.target_id for link in app.links() if link.key == key)
+        trail_length = len(app.trail)
+        manifest = self.history.manifest()
+        terminal.key(click)
+        self.assertEqual(target, app.selected_id)
+        self.assertEqual(trail_length + 1, len(app.trail))
+        self.assertEqual(manifest, self.history.manifest())
+        terminal.key('escape')
+        self.assertEqual('obs-1', app.selected_id)
+        self.assertEqual(before['scroll'], app.scroll)
 
     def test_split_keeps_reader_links_on_the_graph_side_and_rejects_a_stale_click(self):
         def child(frame, x, y, width, height, **_):

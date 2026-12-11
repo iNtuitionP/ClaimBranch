@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from claimbranch.application.tui import Terminal, compose, panes
 from claimbranch.application.tui_model import TerminalWorkspace
 from claimbranch.fixtures import replay_example
-from claimbranch.application.tui_input import Mouse, PrimaryButton, Wheel, sgr_mouse
+from claimbranch.application.tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
 from claimbranch.application.tui_graph import graph_scene
 
 
@@ -80,6 +80,8 @@ class ResponsiveReadingTests(unittest.TestCase):
             for state, expected in (
                     (curses.BUTTON1_PRESSED, PrimaryButton(9, 19, True)),
                     (curses.BUTTON1_RELEASED, PrimaryButton(9, 19, False)),
+                    (curses.BUTTON1_CLICKED, PrimaryClick(9, 19)),
+                    (curses.BUTTON1_CLICKED | curses.BUTTON_SHIFT, None),
                     (curses.BUTTON1_PRESSED | curses.BUTTON_SHIFT, None),
                     (curses.BUTTON4_PRESSED, Wheel(9, 19, dy=-1))):
                 event.return_value = (0, 9, 19, 0, state)

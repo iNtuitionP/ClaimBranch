@@ -541,6 +541,23 @@ base `e9757bc` and no candidate branch or run. The owner authorized
 committing and pushing `codex/visible-graph-controls` to run candidate CI.
 Qualification follows the checks on that exact candidate commit.
 
+**Candidate PTY correction, 2026-12-11.** The
+[first hosted run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/48722855587)
+on `b6b34fc` passed docs, Windows validation and relay regression. The
+publication subset stopped both portable jobs. The observation assertion
+expected a whole message in ncurses' incremental paint. The Ubuntu graph
+button check also reproduced a product defect on Debian 13. On a quick
+press and release at the same coordinates, ncurses delivered one
+`BUTTON1_CLICKED` event, which the app ignored. The fix runs that pair
+through the existing painted-target checks. The observation PTY test
+redraws the unfold message, verifies the actual peer in both input paths,
+and checks the return to the original result at all three screen sizes.
+The final 9 focused Debian tests and 42 focused Mac tests passed. Opus 5.5
+requested typed event separation and direct positive and negative dispatch
+checks, then passed the revised change. A separate cold Debian paper
+journey passed with registration, open, backup and restore at 32.14,
+31.81, 33.39 and 34.30 seconds under the existing 60-second limit.
+
 #### Implementation goals
 
 After working with their usual LLM, the researcher should be able to reopen

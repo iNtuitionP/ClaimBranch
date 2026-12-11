@@ -19,6 +19,13 @@ class PrimaryButton:
     pressed: bool
 
 
+@dataclass(frozen=True)
+class PrimaryClick:
+    """A single ncurses report for a matched press and release."""
+    x: int
+    y: int
+
+
 def sgr_mouse(suffix):
     match = re.fullmatch(r'\[<(\d{1,3});(\d{1,5});(\d{1,5})([Mm])', suffix)
     if not match:
@@ -45,8 +52,8 @@ class Mouse:
                 self.owner = 'sgr'
             elif prefix == b'\x1b[<' and hasattr(curses, 'BUTTON5_PRESSED'):
                 self.owner = 'curses'
-                # Preserve independent press/release coordinates and avoid
-                # ncurses waiting to combine events before returning input.
+                # Bound the wait for independent releases. ncurses may still
+                # combine a pair already buffered at the same coordinates.
                 curses.mouseinterval(0)
         except (AttributeError, curses.error):
             pass
@@ -77,4 +84,6 @@ class Mouse:
             return PrimaryButton(x, y, True)
         if state == c.BUTTON1_RELEASED:
             return PrimaryButton(x, y, False)
+        if state == c.BUTTON1_CLICKED:
+            return PrimaryClick(x, y)
         return None
