@@ -1,5 +1,5 @@
 """Edit one field inside the same reading card; other bodies remain documents."""
-from .tui_model import wrap
+from .tui_model import wrap, cell_width
 from .tui_sections import document_label, PROSE_FIELDS
 from .tui_markdown import render, paint
 
@@ -46,6 +46,17 @@ class CardDocument:
         _,x,y,w,h=candidates[-1] if candidates else panes(app,frame.width,frame.height)[-1]
         heading=('CARD PREVIEW' if preview else 'EDIT CARD')+' · '+ui.fields[0][1].text
         x,y,w,h=frame.panel(x,y,w,h,heading,True)
+        if ui.terminal.modal == 'graph-edit-text':
+            left = x + 2
+            for label, event, style in (
+                ('[Back · Esc]', 'escape', 'muted'),
+                ('[Review · Ctrl+S]', 'keep', 'selected_meta'),
+            ):
+                right = left + cell_width(label)
+                if right <= x + w - 2:
+                    frame.put(y+1,left,label,style)
+                    frame.card_actions.append((y+1,left,right,event))
+                left = right + 2
         measure=min(72,w-8);self.measure=measure
         inset=max(3,(w-measure)//2)
         body_x=x+inset

@@ -1302,6 +1302,7 @@ remain separate from production authority and the full paper-workspace gates.
 | Read an inline edge | Its exact type and direction appear beside the connector: `↑` is node to parent, `↓` is parent to node. `Enter` on an outline node inspects its connecting edge, preserving complete endpoints and rationale |
 | Follow shared references in outline | Evidence uses the same `E1`/`E2` label across occurrences/views with a distinct direct-claim count; `↪` marks a reference and `↔` marks another visible occurrence of the selected evidence. Other shared records retain `[shared]`/`[same]`. Selection is specific to an occurrence, `g` jumps to its primary location, and `Esc` restores the previous path. Its branch-bound draft stays identical |
 | Fold and search outline paths | Left folds or goes to a parent, right unfolds, and search retains matching ancestors. The match is selected rather than its ancestor; search does not silently toggle stored fold state. Cycles terminate as references and unlinked records acquire no fabricated parent |
+| Read and follow observation connections | The recorded value and authored Markdown precede connected claims. Exact same reasons are grouped while different reasons, edge direction, and duplicate peer titles remain distinguishable by relation and record identity. Click or select a connection with Left/Right and Enter in a real terminal. Esc restores the original card, chosen edge and reader position. Verify imported status remains attributed to its source. Reopen the fixture and compare the accepted history and saved note. |
 | Inspect shared evidence | The pruning observation has one identity and names both the comparison and pruning-detail claims with explicit relationship types. `u` selects a scientific use; parallel types keep their own rationale but count one target claim. Incoming relations and structural/experiment links do not inflate the use count; `r` still exposes all connections |
 | Switch reading view | `1` selects Argument, `2` selects Evidence uses, and `[`/`]` changes the focused observation. The evidence graph shows recorded claim paths together; its outline starts with direct claims and unfolds further paths, never inventing direct support. `Esc` restores the prior view/occurrence, fold state and pane; branch-bound drafts and hypothetical state survive. No-evidence/zero-use cases remain explicit |
 | Inspect a connection without repeated prose | `r` selects a relation; `Tab` reaches its complete FROM/TO statements and rationale, retaining the recorded direction for incoming as well as outgoing links; `Enter` follows the same node and `d` returns to node reading |
@@ -2114,7 +2115,12 @@ with your own Korean text before saving.
 
 For the linked-terminal proposal intake, submit a synthetic question from
 claim A and move to claim B before the CLI proposes an unrun experiment.
-The graph review shows A and its proposed `tests` link. Retry the same delivery
+The graph review shows A and its proposed `tests` link. At a wide viewport
+the annotation or its badge stays on A when B is focused. When A is hidden,
+the Proposals button still reaches the same exact citation. A dense anchor
+with several proposals has a count and Tab selects the next entry. A
+connection from the cited observation to a claim shows the proposed direction
+from that observation. Retry the same delivery
 and inspect one pending proposal. Try to override the claim in the payload,
 send a different plan for the same turn, or submit after the next question.
 Those attempts are refused. After the CLI exits, dismiss the pending plan

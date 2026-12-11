@@ -27,7 +27,7 @@ class LinkedJudgmentTests(unittest.TestCase):
         self.owner = self.app.context_key()
 
     def action(self, title):
-        self.t.key(';')
+        self.t.key(';'); self.t.key('?')
         ui = actions_ui(self.t)
         ui.index = next(i for i, item in enumerate(ui.items()) if item.title == title)
         self.t.key('enter')

@@ -96,7 +96,7 @@ def measurement(table, width):
         if row.get('conditions'): yield '  ' + conditions(row['conditions']), 'muted'
     yield 'ARTIFACT REFERENCES / declared, not opened or verified', 'heading'
     yield from fields(table.get('artifact_refs', []))
-    yield 'Original record / audit in ; actions shows cell identities and retained history.', 'muted'
+    yield 'Original record / audit in ; ? actions shows cell identities and retained history.', 'muted'
 
 
 BASE_FIELDS = {'id', 'title', 'statement', 'objective', 'question', 'conditions',
@@ -178,7 +178,7 @@ def metadata(app, width, *, detailed=False, content=None, kind=None):
                 for path in paths: yield path or '(whole source record)', 'warning'
             else:
                 yield from fields({key: value})
-        yield 'Original mapped content and retained ledger: ; actions → Original record / audit.', 'muted'
+        yield 'Original mapped content and retained ledger: ; ? actions → Original record / audit.', 'muted'
     if content.get('protocol_context'):
         yield 'REGISTERED RULES / original results and amendments', 'heading'
         yield 'Chronology is source-claimed or unknown; record order does not prove results were unseen.', 'warning'
@@ -198,7 +198,7 @@ def metadata(app, width, *, detailed=False, content=None, kind=None):
         if key in CAPTIONS: yield CAPTIONS[key], 'warning'
         if key in AUDIT_FIELDS:
             count = len(value) if isinstance(value, list) else 1
-            yield label(key) + f': {count} retained · ; actions → Original record / audit', 'muted'
+            yield label(key) + f': {count} retained · ; ? actions → Original record / audit', 'muted'
         elif key == 'block':
             from .manuscript_anchors import inspect_anchor
             yield 'REGISTERED MANUSCRIPT / READ ONLY', 'heading'

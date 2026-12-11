@@ -168,7 +168,7 @@ def restore(app, work):
     app.notes, app.drafts, app.unfinished = notes, drafts, unfinished
     app.card_edits = {(row['episode_id'], row['id']): row for row in value.get('card_edits', ())}
     app.open_context_key(value['selection'])
-    app.message = 'Writing restored. U resumes review input; W explains; actions resume manuscript drafts. Prepare reviews again.'
+    app.message = 'Writing restored. U resumes review input; W explains; ? actions resume manuscript drafts. Prepare reviews again.'
 
 
 class JudgmentRecovery:

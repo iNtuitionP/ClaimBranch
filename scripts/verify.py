@@ -29,6 +29,7 @@ TEST_ROOTS = ("tests", "tests/contract", "tests/probes", "tests/validation",
 # Selected tests still report unexpected skips as incomplete (exit 3).
 ALPHA_APPLICATION_TARGETS = (
     'application.test_graph_edits',
+    'application.test_playground',
     'application.test_graph_edit_proposals',
     'application.test_tui_view_state',
     'application.test_metadata_batch',
@@ -83,6 +84,7 @@ ALPHA_APPLICATION_TARGETS = (
     'application.test_graph_vocabulary',
     'application.test_tui_folding',
     'application.test_tui_focus',
+    'application.test_tui_observation_reader',
     'application.test_tui_markdown',
     'application.test_tui_card_edit',
     'application.test_tui_graph',

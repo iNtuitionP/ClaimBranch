@@ -26,7 +26,7 @@ class ProposalTerminalTests(unittest.TestCase):
 
     def open_proposal_picker(self, *, connected=False):
         # From End, pass Compare and, on configured projects, the three connection actions.
-        self.send(';\x1b[F' + '\x1b[A' * (4 if connected else 1) + '\n', 'SELECT EXACT AI CONTEXT')
+        self.send(';?\x1b[F' + '\x1b[A' * (4 if connected else 1) + '\n', 'SELECT EXACT AI CONTEXT')
 
     def request(self):
         self.open_proposal_picker()
@@ -62,7 +62,7 @@ class ProposalTerminalTests(unittest.TestCase):
             self.send('\x1b'); self.send('e','YOUR JUDGMENT')
             self.send('\x1b[200~CPU-B remains untested.\x1b[201~\tOnly CPU-A was measured.\x13','Draft kept')
             # Menu personal reasoning precedes next/ask/current/history/origins.
-            self.send(';\x1b[F'+'\x1b[A'*5+'\n','PERSONAL RECORD PREVIEW')
+            self.send(';?\x1b[F'+'\x1b[A'*5+'\n','PERSONAL RECORD PREVIEW')
             self.send('\x1b[F\x0c','1 explain')
             self.send('1','PERSONAL EXPLANATION')
             self.send('\n','PARTIAL TEXT')
@@ -88,7 +88,7 @@ class ProposalTerminalTests(unittest.TestCase):
             self.launch('project','open','--directory',str(restored))
             self.expect('AI OFF', timeout=30); self.expect('ARGUMENT GRAPH')
             # End is personal explanation; one up = item origins, another = response history.
-            self.send(';\x1b[F\x1b[A\x1b[A\n','AI RESPONSE HISTORY')
+            self.send(';?\x1b[F\x1b[A\x1b[A\n','AI RESPONSE HISTORY')
             self.send('\n','HISTORICAL AI RESPONSE')
             self.send('\x1b[F\x0c','staging_available')
             self.send('\x1b','AI RESPONSE HISTORY'); self.send('\x1b','ARGUMENT GRAPH'); self.send('q'); self.assert_restored(0)
@@ -127,7 +127,7 @@ class ProposalTerminalTests(unittest.TestCase):
         _, _, _, _, keys = case.candidates()
         case.app.recovery.save(case.app); case.store.close()
         self.launch('project','open','--directory',str(case.directory)); self.expect('AI OFF', timeout=30)
-        self.send(';\x1b[F'+'\x1b[A'*4+'\n','PERSONAL RECORD PREVIEW')
+        self.send(';?\x1b[F'+'\x1b[A'*4+'\n','PERSONAL RECORD PREVIEW')
         self.send('G','PERSONAL COMPARISON')
         self.resize(80,24); self.send('\t\x0c','BEFORE')
         self.send('\x1b','PERSONAL RECORD PREVIEW')
@@ -150,13 +150,13 @@ class ProposalTerminalTests(unittest.TestCase):
         restored = case.directory.parent/'pty-restored'; restored.mkdir(mode=0o700)
         PersonalProjectStore.restore_backup(backup,restored)
         self.launch('project','open','--directory',str(restored)); self.expect('AI OFF', timeout=30)
-        self.send(';\x1b[F\x1b[A\n','SAVED AI ORIGIN')
+        self.send(';?\x1b[F\x1b[A\n','SAVED AI ORIGIN')
         # The heading may arrive in an earlier PTY read than the source details.
         # Wait for those visible details instead of inspecting an undrained buffer.
         self.expect('REQUESTED MODEL / gpt-6-sol')
         self.expect('ORIGINAL QUESTION')
         self.send('\x1b','ARGUMENT GRAPH')
-        self.send(';\x1b[F\n','PERSONAL EXPLANATION'); self.send('\n','PERSONAL EXPLANATION')
+        self.send(';?\x1b[F\n','PERSONAL EXPLANATION'); self.send('\n','PERSONAL EXPLANATION')
         self.send('\n','PARTIAL TEXT'); self.expect('다른 장치')
         self.send('\x1b','PERSONAL EXPLANATION')
         self.send('\x1b','RETURN TO PERSONAL EXPLANATIONS')
@@ -213,7 +213,7 @@ with patch.object(PersonalProviderConnection, 'require_qualification'):
             self.send('\n','PERSONAL API REQUEST PENDING'); self.send('m','Request still pending')
             self.send('e','YOUR JUDGMENT'); self.send('\x1b[200~내가 직접 해석하는 중이다.\x1b[201~\x13','Draft kept')
             peer.release.set(); self.expect('API response ready')
-            self.send(';\x1b[F\x1b[A\x1b[A\n','SELECT AI ITEMS')
+            self.send(';?\x1b[F\x1b[A\x1b[A\n','SELECT AI ITEMS')
             self.send('\x1b[H\x1b[B c','COMPARE SELECTED AI ITEMS')
             self.send('\x1b[F\x0c','Enter stages only this batch'); self.send('\n','Selected batch staged')
             self.send('e','YOUR ARGUMENT DRAFTS'); self.send('\n','WRITE A SCIENTIFIC CHANGE')
@@ -235,7 +235,7 @@ with patch.object(PersonalProviderConnection, 'require_qualification'):
             restored=root/'restored'; restored.mkdir(mode=0o700)
             PersonalProjectStore.restore_backup(backup,restored)
             self.launch('project','open','--directory',str(restored)); self.expect('AI OFF', timeout=30)
-            self.send(';\x1b[F\x1b[A\n','AI RESPONSE HISTORY')
+            self.send(';?\x1b[F\x1b[A\n','AI RESPONSE HISTORY')
             self.send('\n','HISTORICAL AI RESPONSE'); self.send('\x1b[F\x0c','staging_available')
             self.send('\x1b','AI RESPONSE HISTORY'); self.send('\x1b','ARGUMENT GRAPH')
             self.send('q'); self.assert_restored(0)
@@ -291,11 +291,11 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 env={**os.environ,'TERM':'xterm-256color','PYTHONUTF8':'1'},
                 stdin=self.slave,stdout=self.slave,stderr=self.slave,process_group=0)
             self.expect('ARGUMENT GRAPH', timeout=30)
-            self.send(';A', 'Chat · local draft')
+            self.send(';?A', 'Chat · local draft')
             self.send('\x1b[200~CPU-B에서 무엇을 더 확인해야 하나요?\x1b[201~', 'CPU-B')
             self.send('\x1b')
             self.send('2\x0c', 'EVIDENCE GRAPH')
-            self.send(';A\x0c', 'Citations (2)')
+            self.send(';?A\x0c', 'Citations (2)')
             self.send('\x1b')
             self.send('1\x0c', 'ARGUMENT GRAPH')
             self.send('\t\x13', 'SELECT EXACT AI CONTEXT')
@@ -336,7 +336,7 @@ with patch.object(PersonalProviderConnection,'require_codex_qualification'),patc
                 self.assertFalse(app.paper.ai_available);backup=store.backup()
             restored=root/'restored';restored.mkdir(mode=0o700);PersonalProjectStore.restore_backup(backup,restored)
             self.launch('project','open','--directory',str(restored));self.expect('AI OFF', timeout=30)
-            self.send(';\x1b[F\x1b[A\n','AI RESPONSE HISTORY');self.send('\n','READ AI ADVICE')
+            self.send(';?\x1b[F\x1b[A\n','AI RESPONSE HISTORY');self.send('\n','READ AI ADVICE')
             self.expect('CPU-B는 미측정입니다')
             self.send('\x1b','ARGUMENT GRAPH');self.send('q');self.assert_restored(0)
             self.assertEqual(SOURCE,(paper/'paper.tex').read_bytes())

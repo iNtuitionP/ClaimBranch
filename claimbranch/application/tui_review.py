@@ -294,7 +294,7 @@ class TerminalReview:
         if state['attempt']:
             lines.append(('OFFLINE AI / ' + state['attempt']['state'].upper() + ' · fixed example', 'muted'))
         if self.amendments.get(self.key) or self.candidate_inputs.get(self.key):
-            lines.append(('ARGUMENT DRAFTS / ' + (recovery_copy(self.app, 'encrypted recovery') if saved_origin else 'session only') + ' · ; → Open argument drafts', 'accent'))
+            lines.append(('ARGUMENT DRAFTS / ' + (recovery_copy(self.app, 'encrypted recovery') if saved_origin else 'session only') + ' · ; ? → Open argument drafts', 'accent'))
         if self.candidate_inputs.get(self.key):
             lines.append(('UNKEPT CANDIDATE FIELDS / excluded from graph and review', 'warning'))
         if len(self.app.paper.work_nodes(self.app.full_context(self.key))) > 1:
@@ -307,10 +307,10 @@ class TerminalReview:
         work = self.candidate_works.get(self.key)
         if work and any(origin.ai_influenced for origin in work.origins.values()):
             section('AI ITEM ORIGIN / separate from your judgment',
-                'Chosen draft items retain AI source after human edits. ; → Inspect AI item origins reads full history. '
+                'Chosen draft items retain AI source after human edits. ; ? → Inspect AI item origins reads full history. '
                 'Personal recording reuses this judgment/reason and asks an explicit explanation choice.', 'warning')
         section('WORK / ' + self.app.node_label(self.key[-1]),
-                '; opens named actions · e write · c changes · R review', 'accent')
+                '; ? opens Actions · e write · c changes · R review', 'accent')
         section('OPTIONAL ASSISTANCE',
                 'A chooses context for a fixed offline example; no live model.' if state['ai_available'] or getattr(self.app,'offline_assistance',lambda:False)()
                 else 'AI OFF. Manual writing and review remain available.', 'muted')

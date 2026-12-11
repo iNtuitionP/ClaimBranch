@@ -9,12 +9,33 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from claimbranch.application.tui import Terminal, compose, panes
-from claimbranch.application.tui_embedded_terminal import EmbeddedTerminal, emulator
+from claimbranch.application.tui import Frame, Terminal, compose, panes
+from claimbranch.application.tui_embedded_terminal import EmbeddedTerminal, TerminalContext, emulator
 from claimbranch.application.tui_llm_terminal import LiveTerminal
 from claimbranch.application.tui_model import TerminalWorkspace
 from claimbranch.fixtures import replay_example
 from tests.application import test_tui_terminal as helper
+
+
+class EmbeddedCitationLayoutTests(unittest.TestCase):
+    def test_wrapped_title_leaves_client_input_and_cursor_on_its_own_row(self):
+        pane = EmbeddedTerminal.__new__(EmbeddedTerminal)
+        pane.focused, pane.notice = True, ''
+        pane.screens = SimpleNamespace(screen=SimpleNamespace(
+            buffer={0: {0: SimpleNamespace(data='>', reverse=False, bold=False)}},
+            cursor=SimpleNamespace(x=1, y=0, hidden=False)))
+        sizes = []
+        pane.resize = lambda columns, rows: sizes.append((columns, rows))
+        frame = Frame(52, 20)
+        pane.draw(frame, 0, 0, 52, 20, context=TerminalContext(
+            'claim-a', 'Rubric scores improved while independent writing quality remained unmeasured.',
+            False, True))
+        shown = frame.plain().splitlines()
+        self.assertIn('Rubric scores improved while independent', shown[3])
+        self.assertIn('quality remained unmeasured.', shown[4])
+        self.assertEqual('>', shown[5][2])
+        self.assertEqual((5, 3), frame.cursor)
+        self.assertEqual([(48, 14)], sizes)
 
 
 @unittest.skipUnless(importlib.util.find_spec('pyte'), 'optional embedded terminal emulator')
@@ -111,11 +132,11 @@ class EmbeddedClickTerminalTests(unittest.TestCase):
         self.resize(120, 38)
         self.launch(navigation='graph', ai_off=True, monochrome=True)
         self.expect('ARGUMENT GRAPH')
-        self.send(';', 'Add node')
+        self.send(';?', 'Add node')
         self.send('\x1b[<0;25;7M\x1b[<0;25;7m', 'ADD NODE')
         self.expect('Unrun experiment')
         self.send('\x1b', 'ARGUMENT GRAPH')
-        self.send(';', 'Add branch')
+        self.send(';?', 'Add branch')
         self.send('\x1b[<0;25;8M\x1b[<0;25;8m', 'WRITE A CLAIM')
         self.send('\x1b', 'YOUR ARGUMENT DRAFTS')
         self.send('\x1b', 'ARGUMENT GRAPH')

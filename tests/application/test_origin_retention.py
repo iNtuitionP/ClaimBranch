@@ -221,7 +221,7 @@ class OriginRetentionTests(unittest.TestCase):
         index=next(i for i,a in enumerate(ActionsUI(SimpleNamespace(app=app)).items()) if a.key=='personal:reasoning')
         tty=TerminalProcessTests();tty.setUp();self.addCleanup(tty.tearDown)
         tty.launch(personal_arguments=['open','--directory',str(self.work)])
-        tty.expect('ARGUMENT GRAPH');tty.send(';'+('\x1b[B'*index)+'\r','PERSONAL RECORD PREVIEW')
+        tty.expect('ARGUMENT GRAPH');tty.send(';?'+('\x1b[B'*index)+'\r','PERSONAL RECORD PREVIEW')
         tty.send('\x1b[F\x0c','uncertainty retained');tty.resize(80,24);tty.send('\x0c','2 later')
         tty.send('\x1b[F','STORAGE / AUTHORITY')
         # Wait for the newly prepared comparison's first-page footer before

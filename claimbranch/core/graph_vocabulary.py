@@ -71,6 +71,8 @@ def scientific_choices(source_kind=None, target_kind=None):
 
 
 def relation_label(kind, outgoing=True):
+    if kind == 'related-to':
+        return 'related to'  # Exploratory TUI projection only.
     item = EDGE_KINDS.get(kind)
     if item is None:
         return 'unrecognized type: ' + str(kind)

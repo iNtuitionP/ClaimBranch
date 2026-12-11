@@ -1,7 +1,7 @@
 """A cell-based graph canvas over the existing read-only paper projection."""
 from dataclasses import dataclass
 
-from .tui_model import cell_width, char_width, clip, wrap
+from .tui_model import cell_width, char_width, clip, excerpt, wrap
 from .tui_cards import overview_copy
 
 
@@ -477,15 +477,95 @@ def visible_stroke(contributions, focused_edges, selected_edge, shared=()):
     return key, stroke_glyph(contributions[key])
 
 
-def graph(frame, app, x, y, width, height):
+def draw_authoring_controls(frame, app, x, y, width):
+    from .tui_actions import graph_authoring_actions
+    buttons = [(action.key, action.title, action.unavailable) for action in graph_authoring_actions(app)]
+    pending = getattr(app, 'native_plan_count', 0)
+    if pending:
+        buttons.append(('llm-review', f'Proposals {pending}', ''))
+    row, col = y, x
+    frame.fill(row, x, width, 'body')
+    for action, title, unavailable in buttons:
+        label = f'[{title}]'
+        if col + len(label) > x + width:
+            row, col = row + 1, x
+            frame.fill(row, x, width, 'body')
+        frame.put(row, col, label, 'muted' if unavailable else 'warning' if action == 'llm-review' else 'accent')
+        frame.graph_control_hits.append((action, label, col, row, len(label)))
+        col += len(label) + 1
+    return row - y
+
+
+def draw_proposal_cards(frame, app, x, y, width, height):
+    """Only paint in empty graph cells. The annotation never enters the graph scene."""
+    occupied = list(frame.graph_hits.values())
+    overflow = {}
+    for card in getattr(app, 'native_proposal_cards', ()):
+        anchor = frame.graph_hits.get(card.anchor)
+        if anchor is None:
+            continue
+        ax, ay, aw, ah = anchor
+        card_width = 26
+        card_height = 5
+        choices = ((ax + aw + 4, ay), (ax - card_width - 4, ay),
+                   (ax, ay + ah + 1), (ax, ay - card_height - 1))
+        for left, top in choices:
+            right, bottom = left + card_width, top + card_height
+            if left < x or right > x + width or top < y or bottom > y + height:
+                continue
+            if any(left < ox + ow and right > ox and top < oy + oh and bottom > oy
+                   for ox, oy, ow, oh in occupied):
+                continue
+            if any(char != ' ' for row in frame.cells[top:bottom] for char, _ in row[left:right]):
+                continue
+            label = clip(card.heading, card_width - 4)
+            title = ' '.join(card.title.split())
+            lines = excerpt(title, card_width - 4, 2)
+            citation = app.node_label(card.anchor)
+            info = ('Citation · ' + citation if not card.relation else
+                    citation + ' → ' + card.relation if card.from_anchor else
+                    card.relation + ' → ' + citation)
+            frame.put(top, left, '┌' + '┄' * (card_width - 2) + '┐', 'warning')
+            frame.put(top, left + 2, label, 'warning', card_width - 4)
+            for offset, line in enumerate([*lines, *([''] * (2 - len(lines))), info], 1):
+                frame.put(top + offset, left, '┆', 'warning')
+                frame.put(top + offset, right - 1, '┆', 'warning')
+                frame.put(top + offset, left + 2, line, 'body' if offset < 3 else 'warning', card_width - 4)
+            frame.put(bottom - 1, left, '└' + '┄' * (card_width - 2) + '┘', 'warning')
+            frame.proposal_hits[card.id] = left, top, card_width, card_height
+            occupied.append((left, top, card_width, card_height))
+            break
+        else:
+            overflow.setdefault(card.anchor, []).append(card)
+    for anchor, cards in overflow.items():
+        # A dense map can keep an action on the cited card's border.
+        # Preserve its heading, fold summary and any routed edges.
+        ax, ay, aw, _ = frame.graph_hits[anchor]
+        card = cards[0]
+        if len(cards) > 1:
+            label = f'AI {len(cards)} proposals'
+        elif not card.relation:
+            label = 'AI proposal'
+        else:
+            label = 'AI → ' + card.relation if card.from_anchor else 'AI ' + card.relation + ' →'
+        edge = ax + aw - 1
+        left = edge - cell_width(label) - 1
+        if (left > ax and frame.cells[ay][edge][0] == '╮'
+                and all(char == '─' for char, _ in frame.cells[ay][left:edge])):
+            frame.put(ay, left, ' ' + label, 'warning')
+            frame.proposal_hits[card.id] = left, ay, edge - left, 1
+
+
+def graph(frame, app, x, y, width, height, *, authoring=False):
     title = ("EVIDENCE" if app.lens == "evidence" else "ARGUMENT") + " GRAPH"
     title += f' · Local {app.node_label(app.graph_root)} ({app.graph_depth})' if app.graph_root else ' · All'
     x, y, width, height = frame.panel(x, y, width, height, title, app.focus == "outline" and not getattr(getattr(app, "graph_chat", None), "focus", None))
-    left, top, visible_w, visible_h = x + 2, y + 2, width - 4, height - 5
+    extra_rows = draw_authoring_controls(frame, app, x + 2, y + 1, width - 4) if authoring else 0
+    left, top, visible_w, visible_h = x + 2, y + 2 + extra_rows, width - 4, height - 5 - extra_rows
     app.graph_size = (visible_w, visible_h)
     scene = graph_scene(app)
     if app.selected_id not in scene.boxes:
-        frame.put(y + 2, x + 2, 'No matching records in this scope. Esc returns; / changes search.', 'muted', width - 4)
+        frame.put(top, left, 'No matching records in this scope. Esc returns; / changes search.', 'muted', width - 4)
         return
     chosen = scene.boxes[app.selected_id]
     px, py = app.graph_pan
@@ -658,6 +738,7 @@ def graph(frame, app, x, y, width, height):
     context = app.node_label(app.selected_id) + ' / ' + app.kind(app.selected_id) + ' · ' + app.title(app.selected_id)
     if app.selected_row().unlinked:
         context = 'UNLINKED · ' + context
+    draw_proposal_cards(frame, app, left, top, visible_w, visible_h)
     frame.put(y + height - 3, x + 2, clip(context, width - 4), 'body', width - 4)
     grouped = {}
     for link in app.links():

@@ -394,7 +394,7 @@ class ConciseHelpTests(unittest.TestCase):
         for value in ('Shortcuts', 'Enter', 'Thesis / experiment views', 'Edit card title, content and properties', 'Tab Topics'):
             self.assertIn(value, frame)
         self.assertNotIn('Help topics', frame)
-        term.key(';'); self.assertEqual('actions', term.modal)
+        term.key(';'); term.key('?'); self.assertEqual('actions', term.modal)
         term.key('escape'); term.key('?')
         term.key('tab'); self.assertIn('Help topics', term.draw_modal(Frame(80, 24)).plain())
         term.key('enter'); term.draw_modal(Frame(80, 24))

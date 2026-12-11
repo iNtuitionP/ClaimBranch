@@ -68,6 +68,65 @@ class CardEditTests(unittest.TestCase):
             term.key('n');term.key('tab');self.assertTrue(ui.fields[ui.field][1].text.endswith('**Visible emphasis**'))
             self.assertEqual(self.project.work.history.commands,store.load().work.history.commands)
 
+    def test_reading_card_opens_the_body_editor_and_returns_with_input_intact(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        with PersonalProjectStore.create(self.work, project_id=self.project.project_id) as store:
+            store.save(self.project, preview=self.preview)
+            term = self.terminal(store)
+            app = term.app
+            app.open_view()
+            app.scroll = 2
+            frame = compose(app, 160, 42)
+            self.assertIn('Edit card · E', frame.plain())
+            before = app._navigation()
+            term.key('e')
+            ui = graph_edit_ui(term)
+            self.assertEqual('graph-edit-text', term.modal)
+            self.assertEqual('statement', ui.fields[ui.field][0])
+            buffer = ui.fields[ui.field][1]
+            term.key(('paste', '\n\n**범위를 다시 확인한다.**'))
+            pending = buffer.text, buffer.cursor
+            term.key('source')
+            term.key('escape')
+            self.assertEqual('graph-edit-text', term.modal)
+            self.assertEqual(pending, (buffer.text, buffer.cursor))
+            term.key('escape')
+            self.assertEqual(before, app._navigation())
+            self.assertEqual(self.project.work.history.manifest(), store.load().work.history.manifest())
+
+    def test_edit_and_back_buttons_use_the_same_record_as_the_reader(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryButton
+
+        with PersonalProjectStore.create(self.work, project_id=self.project.project_id) as store:
+            store.save(self.project, preview=self.preview)
+            term = self.terminal(store, size=(30, 84))
+            app = term.app
+            app.open_view()
+            frame = compose(app, 84, 30)
+            def click(x, y):
+                term.key(PrimaryButton(x, y, True))
+                term.key(PrimaryButton(x, y, False))
+            term._paint_layout = 84, 30, tuple(panes(app, 84, 30)), None
+            term._paint_reader = term.reader_click_context(), frame.reader_hits, frame.reader_edit_hit
+            y, x, _ = frame.reader_edit_hit
+            click(x, y)
+            ui = graph_edit_ui(term)
+            self.assertEqual('C', ui.record['id'])
+            self.assertEqual('statement', ui.fields[ui.field][0])
+            term.key(('paste', '\n\nKorean text: **측정 한계**'))
+            frame = ui.draw(compose(app, 84, 30))
+            self.assertIn('[Review · Ctrl+S]', frame.plain())
+            term._paint_card_actions = ((84, 30, tuple(panes(app, 84, 30)), term.modal),
+                                        term.reader_click_context(), frame.card_actions)
+            y, x, _, _ = next(action for action in frame.card_actions if action[-1] == 'escape')
+            click(x, y)
+            self.assertIsNone(term.modal)
+            self.assertEqual(('C', 'detail'), (app.selected_id, app.focus))
+            self.assertTrue(ui.has_unrecorded())
+            self.assertEqual(self.project.work.history.manifest(), store.load().work.history.manifest())
+
     def test_context_round_trip_wheel_resize_and_preview_preserve_input(self):
         from claimbranch.application.personal_project import PersonalProjectStore
         from claimbranch.application.tui_input import Wheel

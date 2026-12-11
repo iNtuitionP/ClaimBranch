@@ -10,6 +10,7 @@ import struct
 import termios
 
 from claimbranch.core.canonical import ContractError
+from .tui_model import excerpt
 
 
 KEYS = {
@@ -174,6 +175,7 @@ class EmbeddedTerminal:
     def draw(self, frame, x, y, width, height, *, context=None):
         x, y, width, height = frame.panel(x, y, width, height, 'LLM TERMINAL', self.focused, terminal=True)
         columns = max(1, width - 4)
+        body_start = 4
         if context:
             hook = 'Hook active' if context.hook_seen else 'Hook pending'
             mode = 'Pinned' if context.pinned else 'Following'
@@ -185,8 +187,11 @@ class EmbeddedTerminal:
             if status_room:
                 frame.put(y + 2, x + width - 2 - len(hook), hook,
                           'muted' if context.hook_seen else 'warning')
-            frame.put(y + 3, x + 2, context.title, 'muted', columns)
-        rows = max(1, height - 5)
+            title = excerpt(context.title, columns, 2 if height >= 18 else 1)
+            for index, line in enumerate(title):
+                frame.put(y + 3 + index, x + 2, line, 'muted', columns)
+            body_start = 3 + max(1, len(title))
+        rows = max(1, height - body_start - 1)
         self.resize(columns, rows)
         screen = self.screens.screen
         for row in range(rows):
@@ -195,11 +200,11 @@ class EmbeddedTerminal:
                 for column, cell in line.items():
                     if 0 <= column < columns and cell.data:
                         style = 'selected' if cell.reverse else 'lead' if cell.bold else 'body'
-                        frame.put(y + 4 + row, x + 2 + column, cell.data, style, columns - column)
+                        frame.put(y + body_start + row, x + 2 + column, cell.data, style, columns - column)
         if self.notice:
             frame.put(y + height - 1, x + 2, self.notice, 'warning', columns)
         if self.focused and not screen.cursor.hidden:
-            frame.cursor = (y + 4 + min(rows - 1, max(0, screen.cursor.y)),
+            frame.cursor = (y + body_start + min(rows - 1, max(0, screen.cursor.y)),
                             x + 2 + min(columns - 1, max(0, screen.cursor.x)))
 
     def close(self):

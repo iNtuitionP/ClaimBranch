@@ -661,6 +661,13 @@ original request, the human reason and the change to the same record. See the
 [record revision decision](../architecture/decisions/0039-reviewed-native-record-revisions.md).
 
 
+The private [Playground](../architecture/decisions/0040-private-playground-templates.md)
+lets a researcher keep a question, create their own card types and Markdown
+templates, and reuse branches around the same evidence. Drafts take new IDs
+when reused. Native AI proposals have separate annotations that open review
+from the originally cited card, with a queue entry when it is folded or
+off-screen. See the [terminal workflow](../development/workflow.md#terminal-paper-prototype).
+
 AI is an explicit action inside the current episode, not a mandatory onboarding
 step or chat home.
 
