@@ -558,6 +558,19 @@ checks, then passed the revised change. A separate cold Debian paper
 journey passed with registration, open, backup and restore at 32.14,
 31.81, 33.39 and 34.30 seconds under the existing 60-second limit.
 
+**Ubuntu input timing, 2026-12-11.** The
+[second hosted run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/48725090468)
+on `c02f000` advanced the Mac job to the full alpha suite. Its Ubuntu job
+still stopped at the focused publication subset. A local Ubuntu 26.04.1
+x64 container using the runner's CPython 3.13.18 build and ncurses 6.6
+reproduced both tests. The event trace showed an isolated press at a zero
+click interval, with a release arriving on later input. Set a 1 ms interval
+after enabling the driver. This leaves the same coordinate, context and
+modal checks in place and keeps the raw SGR path on older terminals.
+The nine focused tests passed three times in the Ubuntu reproduction.
+The 42 focused Mac tests and Opus 5.5 review passed. The mouse driver
+unit check also verifies enable order and disable behavior.
+
 #### Implementation goals
 
 After working with their usual LLM, the researcher should be able to reopen

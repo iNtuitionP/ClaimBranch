@@ -52,16 +52,18 @@ class Mouse:
                 self.owner = 'sgr'
             elif prefix == b'\x1b[<' and hasattr(curses, 'BUTTON5_PRESSED'):
                 self.owner = 'curses'
-                # Bound the wait for independent releases. ncurses may still
-                # combine a pair already buffered at the same coordinates.
-                curses.mouseinterval(0)
         except (AttributeError, curses.error):
             pass
 
     def set(self, enabled):
         self.enabled = bool(enabled and self.owner)
         c = self.curses
-        c.mousemask(c.ALL_MOUSE_EVENTS if self.enabled and self.owner == 'curses' else 0)
+        native = self.enabled and self.owner == 'curses'
+        c.mousemask(c.ALL_MOUSE_EVENTS if native else 0)
+        if native:
+            # ncurses 6.6 can strand a buffered release with a zero interval.
+            # Arm its shortest positive wait after enabling the mouse driver.
+            c.mouseinterval(1)
         sys.stdout.write('\x1b[?1000h\x1b[?1006h' if self.enabled else
                          '\x1b[?1006l\x1b[?1000l')
         sys.stdout.flush()
