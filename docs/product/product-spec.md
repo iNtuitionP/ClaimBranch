@@ -844,6 +844,13 @@ selection adapts their presentation while preserving scientific meaning:
 | PG-4 | Focusing a node reveals its typed connections and related content, with keyboard access to those nodes and a return path. Emphasis must preserve readable scientific content and orientation. A graphical view may additionally provide hover/touch behavior. |
 | PG-5 | Show the possible reach of a follow-up experiment and the affected/outside-path parts of a judgment alongside the argument structure. Marks and relationship paths must remain inspectable without relying only on a separate prose report, and must not imply that reach determines scientific truth. |
 
+The default workspace keeps All beside the selected argument and Nearby. A
+shared observation has one identity and multiple uses. Selecting a use keeps
+its displayed parent and its particular evidence relation. Tree nesting alone
+makes no scientific claim. A folded branch must disclose how many distinct
+challenges and qualifications it hides.
+
+
 The 2026-11-10 UI feedback refines these existing goals:
 use available terminal width for readable cards and connection spacing, keep
 node content compact without empty relationship bands, provide responsive

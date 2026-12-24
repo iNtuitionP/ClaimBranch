@@ -536,6 +536,16 @@ The implementation should make technical defects reproducible on owned data,
 then collect one short actual Herdr reading/scrolling observation. Human
 comprehension and host behavior remain separate from frame timings and CI.
 
+### Centered argument and shared paths
+
+The default wide terminal keeps All on the left. The central node has space
+for its representative statement. The graph places targets on the left and
+sources on the right, with arrows pointing to targets. Nearby shows siblings
+of this occurrence. The All column marks support, challenge and qualification
+independently from indentation. A mixed group uses ± and the relation reader
+exposes individual connections. Count hidden edges by key, including those at
+reference leaves. A shared record can still be visible on a different path.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

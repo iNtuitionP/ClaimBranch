@@ -730,6 +730,15 @@ EOF at the creation prompt cancels before writing. Interrupted/failed setup may
 retain incomplete disposable children: preserve them and retry in a fresh private
 folder with working Git. The command does not delete or overwrite those children.
 
+At 80×24 or larger, start in Argument. Press **g** to focus All. Up and Down
+stay under the displayed parent. Left folds or goes to the parent. Right
+expands or enters a child. **↗** marks a shared reference. Right stays there.
+Use **g** on a reference in All to visit its original and **Esc** to return.
+In Argument, browse the connections with **[** and **]**. Press **r** to read
+individual relations, including parallel links. **+** indicates supports,
+**!** challenges and **~** qualifies. **Space** folds the selected branch.
+**\*** expands the tree. Scroll All without changing the selected record.
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.

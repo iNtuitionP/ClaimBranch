@@ -700,6 +700,16 @@ are references, not new scientific inference. Passing this suite does not
 implement SelectedMerge, validate the original private research, establish
 user comprehension, or meet the full demo's time and onboarding gates.
 
+### Shared argument navigation
+
+Give one shared observation two uses under different parents. Change one test
+projection to challenges and the other to qualifies. Check the marks, the
+named endpoints and the exact return path after visiting the primary
+occurrence. Fold the branch containing the reference and count the hidden
+challenge once. The other use stays visible. Exercise the same parent
+boundaries with keyboard, mouse and wheel, including a stale release after a
+fold. Check that the recorded history is unchanged.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,

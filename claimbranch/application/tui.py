@@ -9,6 +9,7 @@ import time
 from claimbranch.core.canonical import ContractError
 from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, excerpt, wrap
 from .tui_graph import graph, graph_scene, move_graph
+from .tui_argument import Argument, workspace as argument_workspace
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
 from .tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
@@ -23,6 +24,7 @@ class Frame:
         self.cursor = None
         self.terminal_focused = False
         self.graph_hits = {}
+        self.argument_hits = []
         self.proposal_hits = {}
         self.reader_hits = {}
         self.reader_edit_hit = None
@@ -317,7 +319,7 @@ def compose(app, width, height, *, cli_context=None):
     cli_pane = next((pane for pane in layout if pane[0] == 'embedded'), None)
     embedded = getattr(app, 'embedded_terminal', None)
     frame.terminal_focused = bool(cli_pane and embedded.focused)
-    actual_panes = len(layout)
+    actual_panes = 3 if argument_workspace(app, width, height) else len(layout)
     density = app.density
     from .tui_proposals import available
     connection = getattr(app,'provider_connection',None)
@@ -363,6 +365,10 @@ def compose(app, width, height, *, cli_context=None):
         resize_hint = ('F6 switches focus to the graph.' if frame.terminal_focused
                        else 'Resize to continue. Ctrl+C exits to the shell.')
         frame.put(6, 2, resize_hint, "top_muted", width - 4)
+        return frame
+    argument = argument_workspace(app, width, height)
+    if argument:
+        argument.draw(frame, app)
         return frame
     context = " › ".join(app.kind(key) for key in app.selected_path) if len(app.selected_path) > 1 else app.view["title"]
     if app.lens == "evidence":
@@ -589,6 +595,7 @@ HELP = [
 class Terminal:
     def __init__(self, screen, app, curses):
         self.screen, self.app, self.curses = screen, app, curses
+        app.argument = Argument()
         self.modal, self.buffers, self.field = None, [], 0
         self.pending = deque()
         self.discard_sequence = False
@@ -1109,6 +1116,7 @@ class Terminal:
         self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
         self._paint_proposal_hits = frame.proposal_hits if not self.modal else {}
+        self._argument_hits = frame.argument_hits if not self.modal else ()
         self._paint_reader = ((self.reader_click_context(), frame.reader_hits, frame.reader_edit_hit)
                               if not self.modal else None)
         self._paint_graph_controls = frame.graph_control_hits if not self.modal else ()
@@ -1409,7 +1417,8 @@ class Terminal:
 
     def graph_click_context(self):
         app = self.app
-        return (app.navigation, app.lens, app.evidence_root, app.graph_revision, app.graph_pan,
+        ui = getattr(app, "argument", None)
+        return (ui.context(app) if ui else None, app.navigation, app.lens, app.evidence_root, app.graph_revision, app.graph_pan,
                 app.selected_id, app.search, frozenset(app.collapsed), app.graph_root,
                 app.graph_depth, app.density, app.graph_spacing, app.graph_view)
 
@@ -1476,6 +1485,8 @@ class Terminal:
                 return
         context = self.graph_click_context()
         current = context == getattr(self, '_paint_graph_context', None)
+        if not current and getattr(self, '_argument_hits', ()):
+            return
         if current:
             for key, (left, top, width, height) in getattr(self, '_paint_proposal_hits', {}).items():
                 if left <= event.x < left + width and top <= event.y < top + height:
@@ -1507,6 +1518,21 @@ class Terminal:
                         self.app.focus = 'outline'
                         self.activate_graph_control(action)
                     return
+        ui = argument_workspace(self.app, *reversed(self.screen.getmaxyx())) if current else None
+        if ui:
+            for x, y, w, h, action in reversed(getattr(self, '_argument_hits', ())):
+                if x <= event.x < x+w and y <= event.y < y+h:
+                    target = (event.x, event.y, action, layout, context)
+                    now = time.monotonic()
+                    if event.pressed:
+                        self._focus_press = target, now
+                    elif previous and previous[0] == target and now - previous[1] <= .5:
+                        self._graph_control = None
+                        ui.act(self.app, action)
+                        if getattr(self, '_graph_connection', None) and action[0] in ('tree','peer','node'):
+                            self.graph_connection_key('enter')
+                    return
+            return
         hits = getattr(self, '_paint_graph_hits', {}) if current else {}
         split = embedded is not None and len(layout) > 1 and any(pane[0] == 'embedded' for pane in layout)
         for kind, x, y, w, h in layout:
@@ -1564,6 +1590,10 @@ class Terminal:
                 graph_edit_ui(self).dispatch('down' if event.dy>0 else 'up')
             return
         height, width = self.screen.getmaxyx()
+        ui = argument_workspace(self.app, width, height)
+        if ui:
+            ui.wheel(self.app, event, width, height)
+            return
         for pane, x, y, w, h in panes(self.app, width, height):
             if not (x <= event.x < x + w and y <= event.y < y + h):
                 continue
@@ -1689,7 +1719,7 @@ class Terminal:
             if self.graph_connection_key(event):
                 return None
             if event not in ('up', 'down', 'left', 'right', 'j', 'k', '/', ' ', '*', 'l', 'a', 'f',
-                             'H', 'J', 'K', 'L', 'page-up', 'page-down', 'home', 'end'):
+                             'H', 'J', 'K', 'L', 'page-up', 'page-down', 'home', 'end', 'g', '[', ']'):
                 self._graph_connection = None
         if (event == 'tab' and app.navigation == 'graph' and app.focus == 'outline'
                 and chat and chat.current and chat.current.pane_open):
@@ -1713,6 +1743,10 @@ class Terminal:
                 return None
             self._graph_control = None
             if active and event == 'escape':
+                return None
+        if getattr(app, 'argument', None):
+            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            if ui and ui.key(app, event):
                 return None
         if event == 'h':
             from .tui_record_info import record_info
