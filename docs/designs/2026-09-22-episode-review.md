@@ -575,6 +575,11 @@ CLI controls its prompt and renders its own text. App chat keeps its separate
 question buffer. An active editor keeps its input until the researcher leaves
 it.
 
+All and Card each offer a width adjustment in four-column steps. The 80 × 24
+split keeps minimum widths of 22, 29 and 29. Keep preferences when the window
+shrinks. Esc cancels the preview. Restore validated tree position, never a
+hidden editor or active assistant.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

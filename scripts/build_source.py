@@ -8,7 +8,7 @@ import zipfile
 
 from scripts.export_runtime_resources import ROOT, check_resources, require_unlinked
 
-MAX_SOURCE_MEMBERS = 184
+MAX_SOURCE_MEMBERS = 188
 
 README = """ClaimBranch experimental personal terminal alpha
 
@@ -64,8 +64,9 @@ Init asks for your title, thesis and unresolved question; type create only after
 reading its preview. For --dry-run, supply --title, --thesis and --question.
 The app reads the paper and never adds markers, changes wording or compiles it.
 Press ; then t to open or return to the workspace LLM terminal. With optional pyte==0.8.2
-in this Python environment, the CLI appears inside ClaimBranch and F6 moves focus
-between the graph and the CLI. Choose Claude Code, Codex or Gemini CLI. The CLI's
+in this Python environment, the CLI appears inside ClaimBranch beside All. F6
+switches Argument and Assistant. Click All to navigate. A pins a citation and
+D detaches it. Choose Claude Code, Codex or Gemini CLI. The CLI's
 enabled prompt hook cites the selected node when you submit a question.
 From a cited claim in Claude Code or Codex, ask for an unrun experiment and
 open Proposals in the graph or press ; then ? for Actions. Review the original
@@ -73,9 +74,10 @@ citation, edit, save as a draft or dismiss there.
 
 ; then ? opens Actions. Press ? alone for help. Graph controls include Add node,
 Add branch and Connect. Tab focuses them, and Enter or a click opens them. In a
-recorded card, E opens its Markdown revision editor. Draft-only writing and
+personal paper, Enter opens an editable card when the record supports it.
+Use comma for All and card widths. Draft-only writing and
 project-local Templates remain private. Recording a scientific change still
-uses its explicit review. Graph n writes a note and e writes a judgment.
+uses its explicit review. Ctrl+N writes a note and e writes a judgment.
 Draft a result and source, keep its measurement fields, then c previews personal
 confirmation. End/PgDn reads the preview, Enter records, Esc cancels. Source
 references are not opened or verified automatically. Typed relationships state
@@ -148,8 +150,8 @@ Both argument and experiment views fold explicitly. In personal paper profiles,
 End reads the whole preview, r and literal record confirm. Ctrl+K prepares a
 fresh reasoning-kind replacement; Ctrl+R explicitly selects scientific re-links.
 Original evidence stays append-only. Private ui-view.json remembers graph views
-and is excluded from research backups. Unrecorded direct-editor input is retained
-only in this session. Existing checked AI edit items open the same editor with v;
+and is excluded from research backups. Check the editor status for the
+retention boundary of unfinished input. Existing checked AI edit items open the same editor with v;
 new AI transmissions still require their separate exact consent.
 Multiple text/figure/table/caption anchors remain read-only. Wording restrictions,
 co-reported interpretations, typed measurement tables, protocol/outcome/gate events

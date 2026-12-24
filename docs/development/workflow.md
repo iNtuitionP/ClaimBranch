@@ -764,6 +764,12 @@ private selection alone supplies no citation. A separate pin stays visible. F6
 returns to Argument with the process alive. While editing, leave the editor
 first.
 
+Press comma, then select All width or Card width with the arrow keys. Left and
+Right adjust the preview. Enter keeps the widths and Esc cancels. Personal
+projects remember the widths in the private graph-view/v2 sidecar. Prior view
+files remain readable. A saved experiment view returns to a reachable record
+in Argument. Reopen with no active CLI or review.
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.

@@ -603,6 +603,8 @@ class Terminal:
     def __init__(self, screen, app, curses):
         self.screen, self.app, self.curses = screen, app, curses
         app.argument = Argument()
+        from .tui_view_state import resume_workspace
+        resume_workspace(app)
         self.modal, self.buffers, self.field = None, [], 0
         self.pending = deque()
         self.discard_sequence = False

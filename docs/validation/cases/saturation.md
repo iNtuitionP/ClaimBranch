@@ -743,6 +743,12 @@ return a proposal. It still belongs to A. After submitting again or replacing
 the client the earlier turn cannot add anything. Check literal prefix input
 and editor ownership.
 
+Change both widths, cancel once and then keep. Resize from 187 × 52 to 80 × 24
+and back. Interrupt cache replacement and check the previous view file. Reopen
+a valid v1 evidence selection and a v2 private draft. Reject extra fields and
+foreign caches. In an extracted ZIP, reopen a populated paper and verify that
+restoring a backup brings back research without the presentation file.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,

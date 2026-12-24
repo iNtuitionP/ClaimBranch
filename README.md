@@ -139,10 +139,14 @@ python3.13 -m claimbranch project open --directory "$HOME/claimbranch-work"
 
 | In the terminal | What it does |
 |---|---|
-| Arrow keys / `Enter` | Move through the graph / read a record |
+| Arrow keys / `Enter` | Navigate / open a card for editing where available |
+| `g` / `d` | Move to All / open the reader |
+| `,` | Adjust All and card widths |
+| `F6` | Switch between Argument and Assistant |
+| `p` on a private idea | Prepare a claim candidate for review |
 | `r` | Follow a recorded relationship |
 | `;t` | Open or return to the LLM terminal. Select a node in either graph, then ask in the same conversation. The enabled hook attaches its `@id` and excerpt on submission. |
-| `A` in a connected graph | Pin the current reference while browsing, or press again to follow selection. |
+| `A` / `D` in a connected graph | Pin / detach the next citation. Press again to follow selection. |
 | `; ?` / `?` | Open Actions / show help |
 | `Tab` / click | Focus or open Add node, Add branch and Connect |
 | `n` / `e` | Edit a saved paper card / write your judgment and reason |
@@ -279,12 +283,15 @@ Without a provider profile, manual work and saved AI origins remain available.
 There is no automatic retry, fallback, background request or manuscript write.
 
 **Prefer your own LLM terminal?** With optional `pyte==0.8.2` installed in the
-Python environment running ClaimBranch, **;t** opens the CLI beside the graph inside
-the app. Press **F6** to switch focus. Choose an installed **Claude Code**,
+Python environment running ClaimBranch, press **;** then **t** for the CLI
+beside **All**. **F6** switches between Argument and Assistant. Click All to
+navigate while the CLI stays visible. Choose an installed **Claude Code**,
 **Codex** or **Gemini CLI** and use its usual login or API credentials. Review
 the session hook when prompted (`/hooks` in Codex). Move
 from a claim to an experiment on the left: your next submitted question on
-the right cites that experiment. The graph shows whether the hook has connected.
+the right cites that experiment when the hook is active. Press **A** in All to
+pin or release a record, **D** to detach or resume following. Following a
+private draft supplies no citation.
 [Terminal workflow](docs/development/workflow.md#personal-project-writing-in-the-terminal)
 
 The current checkout also offers **Discuss this argument with AI** in `; ?` actions:

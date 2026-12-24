@@ -85,6 +85,8 @@ class Argument:
     def __init__(self):
         self.assistant = False
         self.return_tree_focus = False
+        self.tree_adjust = self.card_adjust = 0
+        self.saved_widths = None
         self.tree_focus = False
         self.overlay = Overlay()
         self.top = self.page = self.line = 0
@@ -94,8 +96,12 @@ class Argument:
         self.jump = None
 
     def layout(self, width, height, card=False):
-        tree = max(22, min(47, round(width * 0.232)))
-        end = width - (width - tree) // 2 if card else width
+        if width < 80 or height < 24:
+            return Layout(0, width, max(0, height - 3), 0)
+        preferred = min(47, round(width * 0.232)) + self.tree_adjust
+        tree = max(22, min(width - 58, preferred))
+        right = min(width - tree - 29, max(29, (width - tree) // 2 + self.card_adjust))
+        end = width - right if card else width
         return Layout(tree, end, height - 3, 8 if height >= 39 else 6 if height >= 33 else 4)
 
     def panes(self, app, width, height):
@@ -123,6 +129,7 @@ class Argument:
             self.line,
             self.tree_focus,
             self.assistant,
+            self.tree_adjust, self.card_adjust,
             self.overlay.selection,
             frozenset(self.overlay.folded),
             id(getattr(getattr(app, "recovery", None), "project", None)),

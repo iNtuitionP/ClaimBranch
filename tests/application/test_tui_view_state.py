@@ -13,6 +13,83 @@ from claimbranch.application.personal_archive import personal_backup,split_perso
 class ViewStateTests(unittest.TestCase):
     setUp=prior.GraphEditTests.setUp
 
+    def test_private_layout_roundtrip_clamp_v1_upgrade_and_failed_replace(self):
+        from unittest.mock import patch
+        from claimbranch.application.tui import Terminal
+        from types import SimpleNamespace
+        def start(app):
+            with patch.object(Terminal,'setup_styles'):
+                return Terminal(SimpleNamespace(getmaxyx=lambda:(38,120)),app,None)
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            app=project_workspace(self.project)
+            app.switch_lens('evidence',evidence_id='O')
+            app.select('C')
+            prior=save(store,app)
+            fresh=project_workspace(self.project)
+            self.assertEqual(prior,load(store,fresh))
+            terminal=start(fresh)
+            self.assertEqual(('argument','C'),(fresh.lens,fresh.selected_id))
+            ui=fresh.argument
+            self.assertFalse(ui.assistant)
+            old_entry=next(item for item in snapshot(fresh)['entries'] if item['lens']=='evidence')
+            self.assertEqual('O',old_entry['root'])
+            self.assertEqual(json.loads(prior)['entries'][-1]['folds'],old_entry['folds'])
+            for width in range(40,80):
+                layout=ui.layout(width,24,True)
+                self.assertEqual((0,width),(layout.tree,layout.end))
+            old=ui.layout(120,38,True)
+            for event in (',','down','down','down','down','right','down','right'):
+                terminal.key(event)
+            self.assertNotEqual(old,ui.layout(120,38,True))
+            self.assertEqual(0,snapshot(fresh)['workspace']['tree_adjust'])
+            terminal.key('escape')
+            self.assertEqual(old,ui.layout(120,38,True))
+            for event in (',','down','down','down','down','right','down','right','enter'):
+                terminal.key(event)
+            wide=ui.layout(120,38,True)
+            self.assertGreater(wide.tree,old.tree)
+            self.assertLess(wide.end,old.end)
+            self.assertEqual((22,51),(ui.layout(80,24,True).tree,ui.layout(80,24,True).end))
+            self.assertEqual(wide,ui.layout(120,38,True))
+            ui.tree_focus=True
+            ui.switch(fresh,True)
+            with patch('os.replace',side_effect=OSError):
+                with self.assertRaises(OSError):save(store,fresh,prior)
+            self.assertEqual(prior,(self.work/NAME).read_bytes())
+            saved=save(store,fresh,prior)
+            self.assertEqual('claimbranch.graph-view/v2',json.loads(saved)['schema'])
+            reopened=project_workspace(self.project)
+            self.assertEqual(saved,load(store,reopened))
+            start(reopened)
+            self.assertEqual(wide,reopened.argument.layout(120,38,True))
+            self.assertFalse(reopened.argument.assistant)
+            self.assertTrue(reopened.argument.tree_focus)
+            self.assertFalse(getattr(reopened,'embedded_terminal',None))
+            self.assertEqual(self.project.payload,store.load().payload)
+            cache=json.loads(saved)
+            cache['workspace'].update(draft='gone',top=1000000,scrolled=True)
+            target=project_workspace(self.project)
+            apply(target,cache)
+            start(target)
+            self.assertLess(target.argument.top,len(target.rows()))
+            self.assertIsNone(target.argument.overlay.selection)
+            self.assertEqual('C',target.selected_id)
+
+    def test_invalid_layout_discarded_before_applying_selection(self):
+        from claimbranch.application.tui_argument import Argument
+        from claimbranch.core.canonical import ContractError
+        app=project_workspace(self.project)
+        app.argument=Argument()
+        app.select('C')
+        for field,value in [('tree_adjust',99),('assistant','launch'),('top',-1)]:
+            cache=snapshot(app)
+            cache['workspace'][field]=value
+            other=project_workspace(self.project)
+            before=other._navigation()
+            with self.assertRaises(ContractError):apply(other,cache)
+            self.assertEqual(before,other._navigation())
+
     def test_two_entry_roots_restore_independently_without_writing_or_consent(self):
         app=project_workspace(self.project);run=app.view['nodes'][0]['id']
         run=next(n['id'] for n in app.view['nodes'] if n['kind']=='experiment-record')

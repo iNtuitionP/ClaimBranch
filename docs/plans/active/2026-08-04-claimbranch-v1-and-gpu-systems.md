@@ -226,7 +226,7 @@ A preview, screen change or background response cannot authorize a write.
   client exit behavior. Inspect actual client rendering separately from
   app-owned prompt alignment. Never replay a question to test a resize.
 
-- [ ] **W6. Resume and qualify the packaged workspace.** Make pane widths
+- [x] **W6. Resume and qualify the packaged workspace.** Make pane widths
   adjustable and extend the bounded private view cache compatibly for
   layout and tree position. Restore valid selection, folds and widths
   after restart. Constrain widths after resize. Ignore stale or foreign
@@ -5848,6 +5848,20 @@ U01's eventual report must distinguish synthetic/PTY or isolated Herdr protocol
 qualification from any still-unobserved physical trackpad/outer-emulator behavior.
 
 ## Progress
+
+- [x] 2026-12-24 22:25 UTC — W6
+  [#41](https://github.com/iNtuitionP/ClaimBranch/issues/41). Built from
+  36ce0b7. Implemented pane preferences and the v1 reader. Red cache and
+  inventory tests exposed the missing schema and four new modules. The first
+  implementation used an unsupported boolean keyword. Switched to exact
+  true/false enums. Reran 13, then 12 and 23 focused tests successfully. The
+  claude-opus-5-5 review dba4aaf70ede prompted tighter scroll and owner bounds,
+  subminimum geometry and verification that evidence folds survive mapping back
+  to Argument. Herdr reopened a populated synthetic paper at +4 columns for both
+  widths from an extracted ZIP. The final local ZIP a90149452e6d passed all 12
+  extraction checks including fresh and populated personal profiles and restore.
+  Security passed 23 tests. Full local alpha and branch CI qualification are
+  tracked separately and still pending at commit time.
 
 - [x] 2026-12-24 22:20 UTC — W5
   [#40](https://github.com/iNtuitionP/ClaimBranch/issues/40). Built from
@@ -12615,6 +12629,11 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- W6. The six workspace implementation units now have separate commits. The
+  private disposable view can be replaced without restoring authority. Current
+  work-branch checks must finish before calling the candidate qualified.
+  Publication and main integration remain separate decisions.
 
 - W5. A researcher can revisit the same native process, navigate All and
   separately control the next citation. Controlled hooks exercised late

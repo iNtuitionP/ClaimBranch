@@ -344,6 +344,10 @@ class TerminalProcessTests(unittest.TestCase):
             saved=store.load()
             self.assertEqual(saved.payload,split_personal_backup(store.backup()).payload)
         draft,=saved.playground['cards']
+        import json
+        cache=json.loads((helper.work/'ui-view.json').read_bytes())
+        self.assertEqual(draft['id'],cache['workspace']['draft'])
+        self.assertNotIn('Test both readings',str(cache))
         self.assertEqual('## Limits\n두 주장 검토',draft['markdown'])
         link,=saved.playground['links']
         self.assertEqual(draft['id'],link['source']['id'])
@@ -351,6 +355,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.output=b''
         self.launch(personal_arguments=arguments)
         self.expect('ARGUMENT GRAPH')
+        self.expect('Draft · Enter Edit')
         self.send('*\x0c','Test both readings')
         self.send('q')
         self.assert_restored(0)
