@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from claimbranch.core.graph_vocabulary import relation_label
 from .tui_graph import draw_authoring_controls, draw_proposal_cards
+from .tui_private_graph import Overlay
 from .tui_model import excerpt, wrap
 
 ICONS = {
@@ -84,6 +85,7 @@ def badge(edges):
 class Argument:
     def __init__(self):
         self.tree_focus = False
+        self.overlay = Overlay()
         self.top = self.page = self.line = 0
         self.tree_scroll = False
         self.previous = None
@@ -116,10 +118,15 @@ class Argument:
             self.page,
             self.line,
             self.tree_focus,
+            self.overlay.selection,
+            frozenset(self.overlay.folded),
+            id(getattr(getattr(app, "recovery", None), "project", None)),
         )
 
     def draw(self, frame, app):
         layout = self.layout(frame.width, frame.height, split_card(app))
+        recorded = app
+        app = self.overlay.view(app)
         rows = app.rows()
         current = (app.selected_path, app.graph_revision, app.ref, app.episode_id)
         if self.previous and current[1:] != self.previous[1:]:
@@ -135,13 +142,15 @@ class Argument:
         frame.put(2, 2, app.view["title"], "top_muted", frame.width - len(count) - 6)
         frame.put(2, frame.width - len(count) - 2, count, "top_muted")
         self.draw_tree(frame, app, layout, rows)
-        self.draw_graph(frame, app, layout)
+        self.draw_graph(frame, app, layout, recorded)
         self.draw_nearby(frame, app, layout, rows)
         hints = (
             "↑↓ Siblings   ← Parent   → Child   Space Fold   Esc Graph"
             if self.tree_focus
             else "↑↓ Nearby   ←→ Follow   Enter Open   g All   Space Fold   / Find"
         )
+        if self.overlay.selected(recorded):
+            hints = "Private · Enter Edit  c Link  r Links  t/b Template  Del Remove  Esc Back"
         frame.put(layout.bottom, 2, hints, "top_accent", frame.width - 4)
         frame.put(
             layout.bottom + 1,
@@ -181,6 +190,8 @@ class Argument:
             if not row.reference and app.children(k):
                 f.put(y, x, "▶" if k in app.collapsed else "▼", "accent")
             icon = "📌" if k == app.view["thesis_id"] else ICONS.get(app.nodes[k]["kind"], "📝")
+            if app.nodes[k].get("draft"):
+                icon = "📝"
             f.put(y, x + 2, icon)
             f.put(y, x + 5, app.title(k), "selected" if selected else "body", end - x - 6)
             f.put(y, end, label, "selected_meta" if selected else "muted")
@@ -252,7 +263,7 @@ class Argument:
             hidden,
         )
 
-    def draw_graph(self, f, app, layout):
+    def draw_graph(self, f, app, layout, recorded):
         x = layout.tree
         w = layout.end - x
         end = layout.bottom - layout.nearby
@@ -266,7 +277,7 @@ class Argument:
             at += len(kind) + 5
         if w >= 69:
             f.put(5, at, "↗ Shared reference", "muted")
-        top = 7 + draw_authoring_controls(f, app, x + 2, 6, w - 4)
+        top = 7 + draw_authoring_controls(f, recorded, x + 2, 6, w - 4)
         k = app.selected_id
         groups, hidden = self.groups(app)
         narrow = w < 74 or end - top < 11
@@ -403,6 +414,11 @@ class Argument:
         app.select(peer, path=path)
 
     def act(self, app, action):
+        graph = self.overlay.view(app)
+        self._act(graph, action)
+        self.overlay.sync(app, graph)
+
+    def _act(self, app, action):
         kind, value = action
         self.tree_scroll = False
         self.tree_focus = kind in ("tree", "all", "fold")
@@ -416,6 +432,13 @@ class Argument:
                 app.toggle_collapsed()
 
     def key(self, app, event):
+        graph = self.overlay.view(app)
+        result = self._key(graph, event)
+        if result:
+            self.overlay.sync(app, graph)
+        return result
+
+    def _key(self, app, event):
         if event == "g" and self.tree_focus and app.selected_row().reference:
             app.jump_to_original()
             self.jump = app.trail[-1] if app.trail else None
@@ -470,6 +493,7 @@ class Argument:
         return True
 
     def wheel(self, app, event, width, height):
+        app = self.overlay.view(app)
         layout = self.layout(width, height)
         if event.x < layout.tree:
             self.tree_scroll = True

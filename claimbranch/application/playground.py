@@ -210,3 +210,33 @@ def rename_branch(value, key, name):
         raise ContractError('Choose an existing branch template.')
     branch['name'] = name.strip()
     return validate_playground(draft)
+
+
+def link_key(project_id, link):
+    return (project_id, link['episode'], link['ref'],
+            link['source']['kind'],link['source']['id'],link['target']['kind'],link['target']['id'])
+
+
+def detach(value, key, *, project_id, replacement=None, record_ids=()):
+    draft = deepcopy(value)
+    row = next((r for r in draft['links'] if link_key(project_id,r)==key),None)
+    if row is None:
+        raise ContractError('The selected link changed. Choose it again.')
+    if replacement:
+        if replacement['kind']=='record' and replacement['id'] not in record_ids:
+            raise ContractError('Choose an available record.')
+        row['target']=deepcopy(replacement)
+    else:
+        draft['links'].remove(row)
+    return validate_playground(draft)
+
+
+def remove_card(value, key, *, episode, ref):
+    draft=deepcopy(value)
+    card=_index(draft['cards']).get(key)
+    if not card or (card['episode'],card['ref']) != (episode,ref):
+        raise ContractError('Choose a private card in this graph.')
+    draft['cards'].remove(card)
+    draft['links']=[link for link in draft['links'] if _card_reference(key) not in
+                    (link['source'],link['target'])]
+    return validate_playground(draft)

@@ -292,22 +292,72 @@ class TerminalProcessTests(unittest.TestCase):
         self.launch(personal_arguments=['open', '--directory', str(fixture.work)])
         self.expect('ARGUMENT GRAPH')
         self.send('\t\r', 'Enter Keep draft')
-        self.send('\x1b[200~What did the rubric miss?\x1b[201~\x14', 'CHOOSE TYPE')
-        self.send('\x1b', 'What did the rubric miss?')
-        self.send('\r', 'DRAFT CARD')
-        self.send('\x1b', 'YOUR ARGUMENT DRAFTS')
-        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('\x1b[200~What did the rubric miss?\x1b[201~\r', 'Private draft saved')
+        self.send('\x0c', 'What did the rubric miss?')
         self.send('q')
         self.assert_restored(0)
         with PersonalProjectStore(fixture.work) as store:
             saved = store.load()
-        app = project_workspace(saved)
-        work = next(iter(app.review.candidate_works.values()))
-        record = next(iter(work.records.values()))
-        self.assertEqual('What did the rubric miss?', record['body']['statement'])
-        self.assertEqual('', record['body']['role'])
-        self.assertNotIn(record['id'], work.selected)
+        card, = saved.playground['cards']
+        self.assertEqual('What did the rubric miss?', card['title'])
+        self.assertIsNone(card['type_id'])
+        self.assertFalse(project_workspace(saved).review.candidate_works)
         self.assertEqual(fixture.project.work.history.manifest(), saved.work.history.manifest())
+
+    def test_private_thought_on_shared_reference_survives_restart(self):
+        from copy import deepcopy
+        from application.test_argument_registration import ImportedProjectTests
+        from application.test_argument_import import fixture
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.personal_archive import split_personal_backup
+        value=fixture()
+        claim,edge=deepcopy(value['records'][1]),deepcopy(value['records'][4])
+        claim['id']='K'
+        claim['body']['basis_ids']=['F']
+        claim['mappings'][-1]['transformation']='Renamed edge'
+        edge['id']='F'
+        edge['body']['target_id']='K'
+        for mapping in edge['mappings']:
+            if mapping['target']=='/target_id':
+                mapping['transformation']='Renamed claim'
+        value['records'].extend((claim,edge))
+        value['selected_ids'].append('K')
+        helper=ImportedProjectTests()
+        with patch('application.test_argument_registration.fixture',return_value=value):
+            helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        self.resize(187,52)
+        arguments=['open','--directory',str(helper.work)]
+        self.launch(personal_arguments=arguments)
+        self.expect('AI OFF')
+        self.send('*g\x1b[C\x1b[B\x1b[C\x0c','g Original · E1 supports C2')
+        self.send('g\x0c','E1 supports C1')
+        self.send('\x1b')
+        self.send('\x0c','g Original · E1 supports C2')
+        self.send('\t\r','Enter Keep draft')
+        self.send('Test both readings\t\x1b[200~## Limits\n두 주장 검토\x1b[201~\x13','Private draft saved')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            saved=store.load()
+            self.assertEqual(saved.payload,split_personal_backup(store.backup()).payload)
+        draft,=saved.playground['cards']
+        self.assertEqual('## Limits\n두 주장 검토',draft['markdown'])
+        link,=saved.playground['links']
+        self.assertEqual(draft['id'],link['source']['id'])
+        self.assertEqual({'kind':'record','id':'O'},link['target'])
+        self.output=b''
+        self.launch(personal_arguments=arguments)
+        self.expect('ARGUMENT GRAPH')
+        self.send('*\x0c','Test both readings')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            reopened=store.load()
+        self.assertEqual(saved.playground,reopened.playground)
+        self.assertEqual(helper.project.work.history.manifest(),reopened.work.history.manifest())
 
     def test_playground_library_inserts_the_reviewed_branch_in_a_real_terminal(self):
         from application.test_argument_registration import ImportedProjectTests
@@ -330,9 +380,8 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\t\t\t\t\r', '[Branch templates]')
         self.send('2\r', 'Add branch')
         self.expect('Repeatable follow-up')
-        self.send('\r', 'Playground drafts')
-        self.send('\x1b', '[Branch templates]')
-        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('\r', 'Private draft saved')
+        self.send('\x0c', 'ARGUMENT GRAPH')
         self.send('q')
         self.assert_restored(0)
         with PersonalProjectStore(fixture.work) as store:

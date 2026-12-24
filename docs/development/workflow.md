@@ -745,19 +745,26 @@ empty line for Markdown and **Ctrl+P** for a preview. **Esc** goes back one
 step. The footer distinguishes temporary input from a saved private draft. A
 saved draft still needs **Ctrl+S** and separate review to change the record.
 
+Private links do not establish support. When a target is missing, open **r**
+on its draft and choose a new target. Detach with **x** to keep the draft
+unlinked.
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.
-**Add node** opens on the title in a saved personal paper. Press **Enter**
-to keep a draft card without selecting a type. **Ctrl+T** opens the built-in
-types. **Esc** returns to the title and keeps the text typed so far.
-Use **Open argument drafts** in Actions to return to a kept card after
-reopening the project. A new title is left outside selected scientific
-changes. Write a claim or unrun experiment and
-keep it before choosing its connection. In the draft list, **g** opens the
-graph and **c Connect** on the disconnected card chooses its claim.
-Keep the form to reuse that card's identity. **Add branch** fills the parent
-from the selected claim. **Connect** starts an edge from an eligible card
+In Argument, **Add node** starts a private idea beside the selected record.
+Write a title and press **Enter**, or use **Tab** to write Markdown and
+**Ctrl+S** to keep both fields. Select a project type, template or built-in
+scientific draft below the title. **Add branch** includes branch templates.
+Use **Ctrl+O** for the template library. **Esc** returns to the title.
+
+A private card is marked **DRAFT**. Press **Enter** to edit it, **c** to
+link it, **r** to reconnect or detach a link and **Delete** to review
+removal. **t** saves a card template and **b** a branch template. On the
+graph **Ctrl+_** undoes a private action and **Ctrl+Y** redoes it. These
+stacks are local to the current session and graph. **Esc** returns to the
+recorded argument. Scientific drafts remain available from **Open argument
+drafts** in Actions. **Connect** on a recorded card starts a scientific edge
 and asks for the other endpoint, direction and relationship. On the graph,
 click the other card or select it with the arrows and press **Enter**.
 **Tab** opens the endpoint list, which also includes eligible cards outside
@@ -800,7 +807,7 @@ path.
 Open **Templates** while adding a card. Choose a card or branch template or
 create a named type for this project. Existing template names and Markdown
 can be edited from the library. The **Playground** control appears after the
-first save and reopens the draft graph. From this graph, a researcher can edit
+first save and reopens the library. From the argument, a researcher can edit
 a draft card, connect it to another draft or to an existing record, and save
 the card or its branch as a template. Branch templates keep titles, Markdown
 headings and linked record references. Check the card and link preview before

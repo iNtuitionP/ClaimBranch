@@ -1372,6 +1372,14 @@ class Terminal:
 
         self._graph_control = None
         options = {item.key: item for item in graph_authoring_actions(self.app)}
+        ui=argument_workspace(self.app,*reversed(self.screen.getmaxyx())) if getattr(self.app,'argument',None) else None
+        if ui:
+            from .tui_playground import available,playground_ui
+            if available(self.app) and (action in ('candidate:new-kind','candidate:branch') or
+                    action=='candidate:connect' and ui.overlay.selected(self.app)):
+                self._graph_connection=None
+                playground_ui(self).start(action)
+                return
         if action == 'candidate:branch':
             from .tui_playground import available, playground_ui
             app = self.app
@@ -1565,6 +1573,8 @@ class Terminal:
                     elif previous and previous[0] == target and now - previous[1] <= .5:
                         self._graph_control = None
                         ui.act(self.app, action)
+                        if ui.overlay.selected(self.app):
+                            self._graph_connection=None
                         if getattr(self, '_graph_connection', None) and action[0] in ('tree','peer','node'):
                             self.graph_connection_key('enter')
                     return
@@ -1732,6 +1742,46 @@ class Terminal:
             else:
                 chat.key(event)
             return None
+        if getattr(app,'argument',None) and app.focus=='outline':
+            from .tui_playground import available,playground_ui
+            ui=argument_workspace(app,*reversed(self.screen.getmaxyx()))
+            if not ui and app.argument.overlay.selected(app) and not embedded:
+                app.argument.overlay.choose(None)
+            if ui and available(app):
+                key=ui.overlay.selected(app)
+                if event in ('undo','redo'):
+                    try:
+                        playground_ui(self).undo(redo=event=='redo')
+                        ui.overlay.view(app)
+                    except (ContractError,ValueError,OSError) as exc:
+                        app.message=str(exc)
+                    return None
+                if key and getattr(self,'_command_prefix',False) and event=='?':
+                    self._command_prefix=False
+                    playground_ui(self).start('links')
+                    return None
+                if key and not getattr(self,'_command_prefix',False):
+                    if getattr(self,'_graph_control',None):
+                        if event in ('tab','backtab','enter','escape'):
+                            if event=='enter':
+                                self.activate_graph_control(self._graph_control)
+                                return None
+                            if event=='escape':
+                                self._graph_control=None
+                                return None
+                        self._graph_control=None
+                    if event=='escape':
+                        ui.overlay.choose(None)
+                        return None
+                    if not isinstance(event,str):return None
+                    commands={'enter':'edit','r':'links','c':'candidate:connect','delete':'delete','t':'template','b':'branch-template'}
+                    if event in commands:
+                        playground_ui(self).start(commands[event])
+                        return None
+                    if event not in (';','q','?','tab','backtab'):
+                        if not ui.key(app,event):
+                            app.message='Private draft · Esc returns to the recorded argument.'
+                        return None
         if getattr(self, '_command_prefix', False):
             self._command_prefix = False
             if event == '?':

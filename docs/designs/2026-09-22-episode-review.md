@@ -554,6 +554,13 @@ three panes use 22, 29 and 29 columns. Smaller supported sizes use a full
 editor. Scrolling or resizing retains the field and owner. A click on a
 different node closes the card and selects that occurrence.
 
+### Private ideas in the same graph
+
+Project cards have distinct draft aliases and related-to connections. Retain
+the recorded occurrence under a private selection. Template choices expand
+below the new title. A branch is one reversible action. A missing target
+remains visible for repair, with no manufactured record.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

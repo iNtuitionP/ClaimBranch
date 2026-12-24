@@ -719,6 +719,15 @@ Reopen after saving and again after reverting to the original. Check the
 private draft disappears, the original history survives, and a failed
 checkpoint never appears saved.
 
+### Shared evidence to private idea
+
+Show two claims with the same statement and different uses of one observation.
+Visit its primary path and return to the second path. Add a private thought
+and restart with AI disabled. Compare the card, typed target and backup. Undo
+a branch insertion or reconnect without changing any scientific record. Refuse
+mismatched targets and stale input. Inject a failed undo and check the last
+saved state.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,

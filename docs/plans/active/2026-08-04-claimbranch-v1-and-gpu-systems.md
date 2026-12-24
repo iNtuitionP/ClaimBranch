@@ -118,7 +118,7 @@ A preview, screen change or background response cannot authorize a write.
   and above when the three panes cannot fit, use compact navigation and
   a full reader with one-step return. Keep the guard below 48×18.
 
-- [ ] **W3. Capture and rearrange thoughts.** Keep Add node, Branch and
+- [x] **W3. Capture and rearrange thoughts.** Keep Add node, Branch and
   Connect visible. Expand choices in place using project-local types,
   editable Markdown templates and branch templates. Add reversible private
   draft operations for creation, attachment, detachment, removal and
@@ -5848,6 +5848,17 @@ U01's eventual report must distinguish synthetic/PTY or isolated Herdr protocol
 qualification from any still-unobserved physical trackpad/outer-emulator behavior.
 
 ## Progress
+
+- [x] 2026-12-24 22:07 UTC — W3
+  [#38](https://github.com/iNtuitionP/ClaimBranch/issues/38). Built from
+  1a9ba1f. Passed 35 project and backup cases and 25 focused navigation, card
+  and private graph cases including three PTYs. Reran 20 after template shortcut
+  changes and the title regression after finding a leftover label in Herdr. The
+  claude-opus-5-5 review 2c2be1f808f9 identified a library detour and questioned
+  record paths, reconnect checks and undo. Returned to Argument after library
+  insertion, checked exact paths, rejected foreign and self targets, and guarded
+  private keyboard shortcuts. Scientific changes still require reviewed
+  revisions. Next add explicit promotion.
 
 - [x] 2026-12-24 21:59 UTC — W2
   [#37](https://github.com/iNtuitionP/ClaimBranch/issues/37). Built from
@@ -12582,6 +12593,11 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- W3. AI-off PTY visited two uses of the same observation, returned to the exact
+  second path, saved a bilingual draft and reopened it. Its typed link retains
+  the observation ID. The private backup matched and scientific history was
+  unchanged. Undo and redo cover private project changes within a session.
 
 - W2. Enter starts editing the body beside the graph. No writing revision occurs
   for an unchanged card on the four editable paper versions. Unfinished text and
