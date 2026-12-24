@@ -20,9 +20,14 @@ def flatten(body,prefix=''):
 
 class GraphEditUI:
     def __init__(self,terminal):
-        self.terminal=terminal;self.sessions={};self.notice='';self.scroll=0;self.field=0;self.candidate=None
+        self.terminal=terminal;self._projects={};self.notice='';self.scroll=0;self.field=0;self.candidate=None
         self.inline=False
         self.source_commands = None
+
+    @property
+    def sessions(self):
+        app=self.terminal.app
+        return self._projects.setdefault((getattr(app,'recovery',None), getattr(app,'ref',None)), {})
 
     def open(self,record_id=None,*,proposal=None,proposal_source=None,body_first=False,inline=False):
         from .personal_project import PersonalProjectRecovery
@@ -60,7 +65,7 @@ class GraphEditUI:
             self.notice = 'The graph changed since these edits began. Ctrl+F updates unchanged fields; review your edits again.'
         self.terminal.modal='graph-edit-fields'
         self.inline=inline
-        self.card_notice=''
+        self.card_notice=self.notice if self.base_history != app.history_digest else ''
         if inline:
             from .tui_card_document import CardDocument
             self.card=CardDocument(self)
@@ -108,7 +113,10 @@ class GraphEditUI:
     def retain(self):
         session = (deepcopy(self.record), self.fields, self.origin, deepcopy(self.relinks), self.base_history,
                    deepcopy(self.proposed), deepcopy(self.proposal_source), self.source_commands)
-        self.sessions[self.key] = session
+        if self.origin != 'human' or self._session_has_edits(session):
+            self.sessions[self.key] = session
+        else:
+            self.sessions.pop(self.key,None)
         if self.source_commands is None or self.origin != 'human' or self.record['replaces'] or self.relinks:
             return
         app = self.terminal.app

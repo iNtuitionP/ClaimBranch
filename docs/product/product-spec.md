@@ -844,6 +844,12 @@ selection adapts their presentation while preserving scientific meaning:
 | PG-4 | Focusing a node reveals its typed connections and related content, with keyboard access to those nodes and a return path. Emphasis must preserve readable scientific content and orientation. A graphical view may additionally provide hover/touch behavior. |
 | PG-5 | Show the possible reach of a follow-up experiment and the affected/outside-path parts of a judgment alongside the argument structure. Marks and relationship paths must remain inspectable without relying only on a separate prose report, and must not imply that reach determines scientific truth. |
 
+Opening an editable record puts the caret in the main text. Fixed fields keep
+their meanings and choices. Opening or leaving an unchanged card creates no
+writing revision. The editor must distinguish session input, a privately saved
+draft and a reviewed change.
+
+
 The default workspace keeps All beside the selected argument and Nearby. A
 shared observation has one identity and multiple uses. Selecting a use keeps
 its displayed parent and its particular evidence relation. Tree nesting alone

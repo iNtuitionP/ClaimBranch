@@ -739,6 +739,12 @@ individual relations, including parallel links. **+** indicates supports,
 **!** challenges and **~** qualifies. **Space** folds the selected branch.
 **\*** expands the tree. Scroll All without changing the selected record.
 
+On a saved active main paper, **Enter** opens the selected card at the
+statement, question or objective. **Tab** changes fields. Use **/** on an
+empty line for Markdown and **Ctrl+P** for a preview. **Esc** goes back one
+step. The footer distinguishes temporary input from a saved private draft. A
+saved draft still needs **Ctrl+S** and separate review to change the record.
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.
@@ -773,9 +779,10 @@ unrun plan. The comparison lists its affected links. The action may ask
 you to reassign a dependent claim or plan first. **; ? → Removed nodes**
 shows the original card, the reason and writing saved with its owner.
 
-Read a selected observation with **Enter** or **d**, or click the selected
-observation in the graph. When a folded card has children, Enter expands it
-first. The reader shows the recorded value and authored Markdown, then the
+Press **d** for the full reader. In the main workspace a click selects a
+node. Use the disclosure triangle to expand or fold it. For a read-only
+record, **Enter** opens the reader beside the argument. The full reader
+shows the recorded value and authored Markdown, then the
 connections. Use **Left/Right** to choose a connection and **Enter** to follow
 it, or click the connection text. **Esc** restores the prior reader location.
 **r** opens the exact connection inspector. When connected claims share

@@ -260,6 +260,9 @@ class PersonalProjectRecovery(ProjectRecovery):
         super().__init__(store,app,project)
         from .tui_view_state import load
         self._previous_view=load(store,app)
+        loaded = app.__dict__.pop('_loaded_writing', None)
+        if loaded and loaded[0] == project.payload:
+            self.previous_input = (self._checkpoint_basis(app), loaded[1])
 
     def save(self,app,active=None):
         super().save(app,active)

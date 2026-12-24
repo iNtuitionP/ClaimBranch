@@ -710,6 +710,15 @@ challenge once. The other use stays visible. Exercise the same parent
 boundaries with keyboard, mouse and wheel, including a stale release after a
 fold. Check that the recorded history is unchanged.
 
+### Split card ownership
+
+Open an editable claim and type a multilingual paragraph. Resize between
+79×24, 80×23, 80×24 and 120×38. Verify the caret remains in the editable pane.
+Click another node and reopen each card. Only the original contains the text.
+Reopen after saving and again after reverting to the original. Check the
+private draft disappears, the original history survives, and a failed
+checkpoint never appears saved.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,

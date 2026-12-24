@@ -79,7 +79,7 @@ A preview, screen change or background response cannot authorize a write.
   [existing measurements](#checkpoint-and-graph-responsiveness-implementation-plan)
   on the same host, dimensions and fixture. Record measured differences.
 
-- [ ] **W2. Open and edit in place.** Click selects. Enter on a graph node
+- [x] **W2. Open and edit in place.** Click selects. Enter on a graph node
   opens its card in the right half of the area beside All. Keep Argument
   and Nearby visible. Compose the existing Markdown document and editor
   within pane bounds. Place the caret in editable content. Keep fixed
@@ -5848,6 +5848,18 @@ U01's eventual report must distinguish synthetic/PTY or isolated Herdr protocol
 qualification from any still-unobserved physical trackpad/outer-emulator behavior.
 
 ## Progress
+
+- [x] 2026-12-24 21:59 UTC — W2
+  [#37](https://github.com/iNtuitionP/ClaimBranch/issues/37). Built from
+  649108f. Verified 46 card, recovery and view checks, 27 graph edit checks and
+  nine real PTY cases across the focused runs and targeted reruns. Opened an
+  imported paper in Herdr and confirmed one Esc returned to the graph. The
+  claude-opus-5-5 review ac38df9d9224 raised restoration, ownership and
+  checkpoint display concerns. Confirmed the baseline is taken after restore,
+  the snapshot holds a list and the nested key includes episode and record.
+  Added reopen, revert, second recovery and failed-save regressions. Real PTY
+  assertions now handle narrow line wraps and use the explicit full reader to
+  inspect observation links. Next implement reversible private work.
 
 - [x] 2026-12-24 21:53 UTC — W1
   [#36](https://github.com/iNtuitionP/ClaimBranch/issues/36). Built from
@@ -12570,6 +12582,11 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- W2. Enter starts editing the body beside the graph. No writing revision occurs
+  for an unchanged card on the four editable paper versions. Unfinished text and
+  recorded science remain distinct after restart. A failed save keeps the input
+  available and never displays a saved badge.
 
 - W1. Selection retains the exact occurrence and hidden objections remain
   countable. The expanded 673-node, 928-edge fixture at 160×42 took 2.83 ms

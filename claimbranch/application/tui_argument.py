@@ -26,6 +26,19 @@ class Layout:
     nearby: int
 
 
+def split_card(app):
+    return (
+        app.focus == "detail"
+        and app.mode == "detail"
+        and not app.reading_relation
+        and (
+            getattr(app, "_card_edit_navigation", {}).get("focus") == "outline"
+            or getattr(app, "_argument_reader", None)
+            == (app.episode_id, app.ref, app.selected_path)
+        )
+    )
+
+
 def workspace(app, width, height):
     ui = getattr(app, "argument", None)
     chat = getattr(app, "graph_chat", None)
@@ -35,7 +48,7 @@ def workspace(app, width, height):
         and height >= 24
         and app.navigation == "graph"
         and app.lens == "argument"
-        and app.focus == "outline"
+        and (app.focus == "outline" or split_card(app))
         and not (
             app.graph_root
             or app.graph_fullscreen
@@ -82,6 +95,16 @@ class Argument:
         end = width - (width - tree) // 2 if card else width
         return Layout(tree, end, height - 3, 8 if height >= 39 else 6 if height >= 33 else 4)
 
+    def panes(self, app, width, height):
+        layout = self.layout(width, height, split_card(app))
+        result = [
+            ("all", 0, 3, layout.tree, layout.bottom - 3),
+            ("outline", layout.tree, 3, layout.end - layout.tree, layout.bottom - 3),
+        ]
+        if layout.end < width:
+            result.append(("detail", layout.end, 3, width - layout.end, layout.bottom - 3))
+        return result
+
     def context(self, app):
         return (
             app.selected_path,
@@ -96,7 +119,7 @@ class Argument:
         )
 
     def draw(self, frame, app):
-        layout = self.layout(frame.width, frame.height)
+        layout = self.layout(frame.width, frame.height, split_card(app))
         rows = app.rows()
         current = (app.selected_path, app.graph_revision, app.ref, app.episode_id)
         if self.previous and current[1:] != self.previous[1:]:
@@ -207,11 +230,36 @@ class Argument:
             groups[incoming][peer].append(edge)
         return groups, hidden
 
+    def draw_compact(self, f, app, x, w, end):
+        groups, hidden = self.groups(app)
+        for group, y in zip(groups, (4, end - 2)):
+            if group:
+                peer, edges = next(iter(group.items()))
+                text = relation(app, edges[0])
+                total = sum(map(len, group.values()))
+                if total > 1:
+                    text += f" +{total - 1}"
+                f.put(y, x + 2, text, "accent", w - 4)
+                f.argument_hits.append((x + 1, y, w - 2, 1, ("node", peer)))
+        self.center(
+            f,
+            app,
+            x + 2,
+            (end + 3) // 2,
+            w - 4,
+            end - 7,
+            sum(len(v) for group in groups for v in group.values()),
+            hidden,
+        )
+
     def draw_graph(self, f, app, layout):
         x = layout.tree
         w = layout.end - x
         end = layout.bottom - layout.nearby
         f.box(x, 3, w, end - 3, "ARGUMENT GRAPH", not self.tree_focus)
+        if split_card(app):
+            self.draw_compact(f, app, x, w, end)
+            return
         at = x + 2
         for kind, mark in MARKS.items():
             f.put(5, at, mark + " " + kind, kind)

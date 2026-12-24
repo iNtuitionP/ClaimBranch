@@ -122,7 +122,8 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('*\x0c', 'All records unfolded')
         self.send('/obs-1\n', 'obs-1')
         self.send('\x1b')
-        self.send('\n\x0c', 'Connected claims')
+        self.send('\n\x0c', 'Read only')
+        self.send('d\x0c', 'Connected claims')
         self.expect('0.4 percentage points')
         # Match the launched process's layout when computing painted targets.
         app = TerminalWorkspace(replay_example('manual', paper=True), layout='three', ai_off=True)
@@ -371,6 +372,34 @@ class TerminalProcessTests(unittest.TestCase):
         self.expect('ARGUMENT GRAPH');self.send('d\x0c','Thesis')
         self.expect('Rubric improvement');self.send('q');self.assert_restored(0)
 
+    def test_personal_argument_enter_and_unfinished_return_in_real_terminal(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectStore
+        helper=ImportedProjectTests()
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        for attempt in range(2):
+            self.output=b''
+            self.resize(120,38)
+            self.launch(personal_arguments=['open','--directory',str(helper.work)])
+            self.expect('ARGUMENT GRAPH')
+            self.send('\r\x0c','EDIT CARD')
+            self.expect('Nearby')
+            if not attempt:
+                self.send('\x1b[200~\n**계속 작성**\x1b[201~','계속 작성')
+                self.resize(79,24)
+                self.send('\x0c','계속 작성')
+                self.resize(80,24)
+                self.send('\x0c','Nearby')
+            self.send('\x0c','계속 작성')
+            self.send('\x1b')
+            self.send('q')
+            self.assert_restored(0)
+            with PersonalProjectStore(helper.work) as store:
+                self.assertEqual(helper.project.work.history.manifest(),store.load().work.history.manifest())
+
     def test_n_card_slash_scope_help_and_record_return_in_actual_terminal(self):
         from application import test_graph_edits as prior
         from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
@@ -404,7 +433,9 @@ class TerminalProcessTests(unittest.TestCase):
         self.output=b'';self.launch(personal_arguments=['open','--directory',str(helper.work)])
         self.expect('ARGUMENT GRAPH');self.send('n','EDIT CARD')
         self.send('\t\x0c','Statement');self.expect('## 추가 단서');self.send('\t\x0c','Scope')
-        self.expect('이번에 측정한 조건');self.send('\x1b');self.send('\x1b');self.send('q');self.assert_restored(0)
+        # The narrower split wraps the original scope. Read it again on a wide terminal.
+        self.resize(187,52)
+        self.send('\x0c','이번에 측정한 조건');self.send('\x1b');self.send('\x1b');self.send('q');self.assert_restored(0)
 
     def test_personal_init_writing_resize_restart_without_device_keys(self):
         from claimbranch.application.personal_project import PersonalProjectStore

@@ -546,6 +546,14 @@ independently from indentation. A mixed group uses ± and the relation reader
 exposes individual connections. Count hidden edges by key, including those at
 reference leaves. A shared record can still be visible on a different path.
 
+### Card beside the graph
+
+Enter on an editable record keeps the tree, focus and Nearby in place and
+gives the right half of the argument area to the Markdown editor. At 80×24 the
+three panes use 22, 29 and 29 columns. Smaller supported sizes use a full
+editor. Scrolling or resizing retains the field and owner. A click on a
+different node closes the card and selects that occurrence.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

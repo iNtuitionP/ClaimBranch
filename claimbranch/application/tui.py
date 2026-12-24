@@ -89,6 +89,9 @@ class Frame:
 
 
 def panes(app, width, height, *, embedded_allowed=True, margin=None):
+    argument = argument_workspace(app, width, height)
+    if argument:
+        return argument.panes(app, width, height)
     if margin is None:
         margin = 3 if width >= 100 else 1
     gap = 3 if width >= 100 else 2
@@ -319,7 +322,7 @@ def compose(app, width, height, *, cli_context=None):
     cli_pane = next((pane for pane in layout if pane[0] == 'embedded'), None)
     embedded = getattr(app, 'embedded_terminal', None)
     frame.terminal_focused = bool(cli_pane and embedded.focused)
-    actual_panes = 3 if argument_workspace(app, width, height) else len(layout)
+    actual_panes = len(layout)
     density = app.density
     from .tui_proposals import available
     connection = getattr(app,'provider_connection',None)
@@ -369,6 +372,10 @@ def compose(app, width, height, *, cli_context=None):
     argument = argument_workspace(app, width, height)
     if argument:
         argument.draw(frame, app)
+        if layout[-1][0]=='detail' and not getattr(app, '_card_edit_navigation', None):
+            inspector(frame, app, *layout[-1][1:])
+            frame.fill(height-3,0,width,'canvas')
+            frame.put(height-3, 2, 'Read only · ↑↓ Scroll   d Full reader   Esc Back', 'top_accent', width-4)
         return frame
     context = " › ".join(app.kind(key) for key in app.selected_path) if len(app.selected_path) > 1 else app.view["title"]
     if app.lens == "evidence":
@@ -1116,7 +1123,7 @@ class Terminal:
         self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
         self._paint_proposal_hits = frame.proposal_hits if not self.modal else {}
-        self._argument_hits = frame.argument_hits if not self.modal else ()
+        self._argument_hits = frame.argument_hits if self.modal in (None,'graph-edit-text') else ()
         self._paint_reader = ((self.reader_click_context(), frame.reader_hits, frame.reader_edit_hit)
                               if not self.modal else None)
         self._paint_graph_controls = frame.graph_control_hits if not self.modal else ()
@@ -1434,6 +1441,30 @@ class Terminal:
         return (app.episode_id, app.ref, app.selected_id, app.graph_revision, app.focus,
                 app.mode, app.reading_relation, app.scroll)
 
+    def select_from_card(self, event, previous, layout):
+        context = self.graph_click_context()
+        if context != getattr(self, '_paint_graph_context', None):
+            return
+        ui = argument_workspace(self.app, *layout[:2])
+        if not ui:
+            return
+        for x,y,w,h,action in reversed(getattr(self,'_argument_hits',())):
+            if x <= event.x < x+w and y <= event.y < y+h:
+                if action[0] not in ('tree', 'peer', 'node', 'fold'):
+                    return
+                target = event.x, event.y, action, layout, context
+                now = time.monotonic()
+                if event.pressed:
+                    self._focus_press = target, now
+                elif previous and previous[0]==target and now-previous[1]<=.5:
+                    if self.modal == 'graph-edit-text':
+                        self.modal_key('escape')
+                    else:
+                        self.app.back()
+                    if not self.modal and self.app.focus=='outline':
+                        ui.act(self.app,action)
+                return
+
     def click_card_editor(self, event):
         previous = getattr(self, '_focus_press', None)
         self._focus_press = None
@@ -1446,6 +1477,8 @@ class Terminal:
         action = next((key for y, left, right, key in painted[2]
                        if event.y == y and left <= event.x < right), None)
         if action is None:
+            if self.modal == 'graph-edit-text':
+                self.select_from_card(event, previous, layout)
             return
         target = event.x, event.y, action, layout, context
         now = time.monotonic()
@@ -1519,6 +1552,9 @@ class Terminal:
                         self.activate_graph_control(action)
                     return
         ui = argument_workspace(self.app, *reversed(self.screen.getmaxyx())) if current else None
+        if ui and self.app.focus == 'detail':
+            self.select_from_card(event, previous, (width,height,layout,None))
+            return
         if ui:
             for x, y, w, h, action in reversed(getattr(self, '_argument_hits', ())):
                 if x <= event.x < x+w and y <= event.y < y+h:
@@ -1591,7 +1627,7 @@ class Terminal:
             return
         height, width = self.screen.getmaxyx()
         ui = argument_workspace(self.app, width, height)
-        if ui:
+        if ui and self.app.focus=='outline':
             ui.wheel(self.app, event, width, height)
             return
         for pane, x, y, w, h in panes(self.app, width, height):
@@ -1746,7 +1782,18 @@ class Terminal:
                 return None
         if getattr(app, 'argument', None):
             ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
-            if ui and ui.key(app, event):
+            if ui and app.focus=='outline' and event=='enter':
+                if personal(app):
+                    self.edit_from_reader()
+                    if self.modal:
+                        return None
+                else:
+                    app.message = 'Read only · Open an active personal paper to edit recorded cards.'
+                app._argument_reader = (app.episode_id, app.ref, app.selected_path)
+                app.open_view()
+                app.reading_relation = False
+                return None
+            if ui and app.focus=='outline' and ui.key(app, event):
                 return None
         if event == 'h':
             from .tui_record_info import record_info
@@ -1952,6 +1999,7 @@ class Terminal:
             app.open_view(mode='raw')
             app.reading_relation = relation
         elif event in READ_VIEWS:
+            app.__dict__.pop('_argument_reader', None)
             app.open_view(mode=READ_VIEWS[event][1])
             app.reading_relation = False
         elif event == "s":
