@@ -844,6 +844,13 @@ selection adapts their presentation while preserving scientific meaning:
 | PG-4 | Focusing a node reveals its typed connections and related content, with keyboard access to those nodes and a return path. Emphasis must preserve readable scientific content and orientation. A graphical view may additionally provide hover/touch behavior. |
 | PG-5 | Show the possible reach of a follow-up experiment and the affected/outside-path parts of a judgment alongside the argument structure. Marks and relationship paths must remain inspectable without relying only on a separate prose report, and must not imply that reach determines scientific truth. |
 
+Keep All visible when switching between Argument and a native Assistant. The
+client owns sign-in, submission and history. Following a private idea supplies
+no citation. A visible pin has its own verified target. A detached session
+supplies none. Navigation never submits a question or transfers authority to
+the client.
+
+
 A private idea may inspire a new claim. The researcher supplies the sentence
 and scope, chooses the parent and may propose a separate scientific
 connection. Keep the source, prior contributions and unavailable authorship

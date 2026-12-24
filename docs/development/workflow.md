@@ -757,6 +757,13 @@ the candidate list to select the changes you want reviewed. The original draft
 remains private. See [ADR
 0041](../architecture/decisions/0041-private-candidate-bindings.md).
 
+Use F6 or click Assistant to switch the right pane without starting a client.
+Use ; then t to choose or return to a CLI. Click All for graph keys. A pins a
+recorded citation or resumes following, D detaches or resumes following. A
+private selection alone supplies no citation. A separate pin stays visible. F6
+returns to Argument with the process alive. While editing, leave the editor
+first.
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.
@@ -828,8 +835,8 @@ kind. You can also begin with an empty field or choose a single format.
 
 Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
-inside the ClaimBranch screen. At 112 columns or wider the graph and CLI are
-side by side. Click either visible panel to give it keyboard focus when mouse
+inside the ClaimBranch screen. The Argument workspace keeps All next to the CLI
+at 80 × 24 and above. Other graph layouts split at 112 columns. Click either visible panel to give it keyboard focus when mouse
 input is enabled. Click a visible graph card to select it and focus the
 graph in the same action. This also works in the graph without a CLI.
 Clicking an empty part of the graph or the CLI panel preserves selection.

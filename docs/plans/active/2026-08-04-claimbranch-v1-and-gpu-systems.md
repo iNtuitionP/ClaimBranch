@@ -190,7 +190,7 @@ A preview, screen change or background response cannot authorize a write.
   schema checks, lossless private restore and a decision record before
   writing the new form. Keep private draft text out of scientific exports.
 
-- [ ] **W5. Work with a real assistant.** Switch the right workspace with
+- [x] **W5. Work with a real assistant.** Switch the right workspace with
   visible Argument and Assistant tabs, F6 or the existing semicolon then t
   action from the graph. Keep All visible. Reuse the native terminal,
   citation and proposal paths. The CLI owns its authentication and text.
@@ -5848,6 +5848,18 @@ U01's eventual report must distinguish synthetic/PTY or isolated Herdr protocol
 qualification from any still-unobserved physical trackpad/outer-emulator behavior.
 
 ## Progress
+
+- [x] 2026-12-24 22:20 UTC — W5
+  [#40](https://github.com/iNtuitionP/ClaimBranch/issues/40). Built from
+  245d5de. The new tab and private-hook tests failed first. Passed 49 focus,
+  embedded and proposal tests and 50 rerun cases including split-editor and help
+  checks. In Herdr at 187 × 52, switched between the graph and the same picker,
+  then closed it. With temporary pyte 0.8.2 and empty client homes, Claude Code
+  reached setup and Codex reached sign-in. A missing temporary CODEX_HOME was
+  created before retry. Neither received a question. The claude-opus-5-5 review
+  4db45a0cc88c flagged hidden keyboard ownership and lost tree focus. Guarded
+  editors and restored focus. Clicks transfer focus only. Next qualify layout
+  return and packaging.
 
 - [x] 2026-12-24 22:15 UTC — W4
   [#39](https://github.com/iNtuitionP/ClaimBranch/issues/39). Built from
@@ -12603,6 +12615,11 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- W5. A researcher can revisit the same native process, navigate All and
+  separately control the next citation. Controlled hooks exercised late
+  proposals. Actual client startup does not establish authentication, live
+  replies or provider behavior.
 
 - W4. A researcher can recover the original thought, compare a claim and
   optional observation relation, and keep both for separate review. The binding

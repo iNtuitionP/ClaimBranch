@@ -742,6 +742,64 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         self.t.screen = SimpleNamespace(getmaxyx=lambda: (38, 120))
         self.app.mouse_scroll = True
 
+    def test_assistant_tabs_are_presentation_only_and_bound_to_mouse_focus(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryClick
+        app,t=self.app,self.t
+        before=app.paper.history.manifest()
+        t.key('g')
+        t.key('terminal-focus')
+        self.assertEqual(['all','assistant'], [p[0] for p in panes(app,120,38)])
+        self.assertFalse(getattr(t,'live_terminal',None))
+        self.assertIn('Choose a CLI',compose(app,120,38).plain())
+        sent=[]
+        pane=app.embedded_terminal=SimpleNamespace(focused=False,key=sent.append,draw=lambda *a,**kw:None)
+        for tab in (True,False,True):
+            frame=compose(app,120,38)
+            t._paint_layout=(120,38,tuple(panes(app,120,38)),None)
+            t._paint_graph_context=t.graph_click_context()
+            t._argument_hits=frame.argument_hits
+            x,y,*_=next(hit for hit in frame.argument_hits if hit[-1]==('tab',tab))
+            t.key(PrimaryClick(x,y))
+            self.assertEqual(tab,pane.focused)
+            if tab:
+                t.key(';')
+                t.key('t')
+        self.assertEqual([';','t']*2,sent)
+        t.key('terminal-focus')
+        self.assertIn('ARGUMENT GRAPH',compose(app,120,38).plain())
+        self.assertIs(pane,app.embedded_terminal)
+        self.assertTrue(app.argument.tree_focus)
+        t.key('enter')
+        self.assertEqual('detail',app.focus)
+        t.key('terminal-focus')
+        self.assertEqual(['all','embedded'], [p[0] for p in panes(app,120,38)])
+        self.assertEqual(before,app.paper.history.manifest())
+
+    def test_private_selection_clears_the_actual_hook_except_a_deliberate_pin(self):
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        live=self.t.live_terminal=LiveTerminal(self.t)
+        self.addCleanup(live.close)
+        self.app.select('obs-1')
+        key=live.client_request(dict(action='begin',client='Claude Code',key=live.picker_key))['key']
+        def cite():
+            return live.client_request(dict(action='cite',key=key))
+        self.assertIn('edit_turn',cite())
+        self.app.argument.overlay.choose('private')
+        self.assertIsNone(live.caption().node_id)
+        self.assertIsNone(cite())
+        self.assertIsNone(live.turn)
+        self.app.argument.overlay.choose(None)
+        self.t.key('A')
+        self.app.argument.overlay.choose('private')
+        self.assertEqual('obs-1',cite()['id'])
+        self.t.key('D')
+        self.app.argument.overlay.choose(None)
+        self.assertIsNone(cite())
+        self.assertIsNone(live.turn)
+        self.t.key('D')
+        self.assertEqual('obs-1',cite()['id'])
+
     def test_siblings_stay_under_the_displayed_parent(self):
         app = self.app
         path = ('thesis','claim-comparison','obs-1')

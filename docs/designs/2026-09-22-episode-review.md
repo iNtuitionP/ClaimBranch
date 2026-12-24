@@ -569,6 +569,12 @@ observation source, relation and rationale. The preview ends with a separate
 keep action. The existing scientific review remains responsible for recording
 any selected change.
 
+The Argument and Assistant tabs switch the right pane. F6 preserves tree focus
+across a round trip. A click in the native pane transfers keyboard focus. The
+CLI controls its prompt and renders its own text. App chat keeps its separate
+question buffer. An active editor keeps its input until the researcher leaves
+it.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

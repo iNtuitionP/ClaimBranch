@@ -156,8 +156,13 @@ class EmbeddedClickTerminalTests(unittest.TestCase):
         self.send(';t', 'Choose a CLI (q to close)')
         graph = TerminalWorkspace(replay_example('manual', paper=True), layout='three',
                                   navigation='graph', ai_off=True)
+        from claimbranch.application.tui_argument import Argument
+        graph.argument = Argument()
         graph.embedded_terminal = SimpleNamespace(focused=True, draw=lambda *_args, **_kwargs: None)
-        x, y, _, _ = compose(graph, 160, 42).graph_hits['claim-pruning']
+        graph.argument.switch(graph, True)
+        x, y, width, *_ = next(hit for hit in compose(graph, 160, 42).argument_hits
+                        if hit[-1][0] == 'tree' and hit[-1][1][-1] == 'claim-pruning')
+        x += width // 2
         self.send(click(x + 1, y + 1) + '\x0c', '@claim-pruning')
         self.send(click(20, 12) + '2\x0c', '@run-accuracy')
         self.expect('EVIDENCE GRAPH')

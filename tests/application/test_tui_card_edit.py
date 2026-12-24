@@ -482,6 +482,18 @@ class ArgumentSplitEditorTests(unittest.TestCase):
         term.app.argument = Argument()
         return store,term
 
+    def test_f6_cannot_transfer_input_from_an_active_editor(self):
+        store,t = self.start()
+        t.key('enter')
+        ui=graph_edit_ui(t)
+        t.key(('paste','source still open'))
+        buf=ui.fields[ui.field][1]
+        pending=buf.text,buf.cursor
+        t.key('terminal-focus')
+        self.assertEqual('graph-edit-text',t.modal)
+        self.assertFalse(t.app.argument.assistant)
+        self.assertEqual(pending,(buf.text,buf.cursor))
+
     def test_enter_opens_statement_with_safe_caret_and_one_step_return(self):
         from claimbranch.application.tui import panes
         store,t = self.start()

@@ -56,7 +56,6 @@ def workspace(app, width, height):
             or app.graph_pinned
             or app.scenario
             or app.search
-            or getattr(app, "embedded_terminal", None)
             or (chat and chat.current and chat.current.pane_open)
         )
     ):
@@ -84,6 +83,8 @@ def badge(edges):
 
 class Argument:
     def __init__(self):
+        self.assistant = False
+        self.return_tree_focus = False
         self.tree_focus = False
         self.overlay = Overlay()
         self.top = self.page = self.line = 0
@@ -103,6 +104,9 @@ class Argument:
             ("all", 0, 3, layout.tree, layout.bottom - 3),
             ("outline", layout.tree, 3, layout.end - layout.tree, layout.bottom - 3),
         ]
+        if self.assistant and not split_card(app):
+            kind = "embedded" if getattr(app, "embedded_terminal", None) else "assistant"
+            result[1] = (kind, *result[1][1:])
         if layout.end < width:
             result.append(("detail", layout.end, 3, width - layout.end, layout.bottom - 3))
         return result
@@ -118,12 +122,29 @@ class Argument:
             self.page,
             self.line,
             self.tree_focus,
+            self.assistant,
             self.overlay.selection,
             frozenset(self.overlay.folded),
             id(getattr(getattr(app, "recovery", None), "project", None)),
         )
 
-    def draw(self, frame, app):
+    def switch(self, app, assistant):
+        pane = getattr(app, "embedded_terminal", None)
+        if assistant and split_card(app):
+            if getattr(app, "_card_edit_navigation", None):
+                if pane:
+                    pane.focused = False
+                return
+            app.back()
+        if assistant != self.assistant:
+            if assistant:
+                self.return_tree_focus = self.tree_focus
+            self.tree_focus = True if assistant else self.return_tree_focus
+            self.assistant = assistant
+        if pane:
+            pane.focused = assistant
+
+    def draw(self, frame, app, cli_context=None):
         layout = self.layout(frame.width, frame.height, split_card(app))
         recorded = app
         app = self.overlay.view(app)
@@ -139,9 +160,16 @@ class Argument:
             self.tree_scroll = False
         visible = len({r.node_id for r in rows})
         count = f"{visible}/{len(app.nodes)} visible · {len(app.view['relations'])} edges"
-        frame.put(2, 2, app.view["title"], "top_muted", frame.width - len(count) - 6)
+        assistant = self.assistant and not split_card(app)
+        for x, label, tab in ((2, "[ Argument ]", False), (16, "[ Assistant ]", True)):
+            frame.put(2, x, label, "top_accent" if assistant == tab else "top_muted")
+            frame.argument_hits.append((x, 2, len(label), 1, ("tab", tab)))
+        frame.put(2, 31, app.view["title"], "top_muted", max(0, frame.width - len(count) - 35))
         frame.put(2, frame.width - len(count) - 2, count, "top_muted")
         self.draw_tree(frame, app, layout, rows)
+        if assistant:
+            self.draw_assistant(frame, recorded, layout, cli_context)
+            return
         self.draw_graph(frame, app, layout, recorded)
         self.draw_nearby(frame, app, layout, rows)
         hints = (
@@ -155,7 +183,7 @@ class Argument:
         frame.put(
             layout.bottom + 1,
             2,
-            "; t LLM terminal   Tab Controls   r Connections   ? Help   q Quit",
+            "F6 Assistant   ; t CLI   Tab Controls   r Connections   ? Help   q Quit",
             "top_muted",
             frame.width - 4,
         )
@@ -167,13 +195,34 @@ class Argument:
             frame.width - 4,
         )
 
+    def draw_assistant(self, f, app, layout, context):
+        pane = getattr(app, "embedded_terminal", None)
+        x, w, h = layout.tree, f.width - layout.tree, layout.bottom - 3
+        if pane:
+            pane.draw(f, x, 3, w, h, context=context)
+            f.argument_hits.append((x, 3, w, h, ("tab", True)))
+            focus = "LLM terminal" if pane.focused else "All"
+            hints = f"Keyboard: {focus}   F6 Argument   Click All to navigate"
+            detail = "All · A Pin / follow   D Detach / follow   ; t Return to CLI"
+        else:
+            f.box(x, 3, w, h, "Assistant", False)
+            f.put(6, x + 3, "Choose a CLI with ; t", "accent", w - 6)
+            f.put(8, x + 3, "Your CLI manages sign-in, tools and history.", "body", w - 6)
+            f.put(9, x + 3, "The enabled hook cites on submit.", "body", w - 6)
+            f.put(11, x + 3, "App chat is separate. Find it in ; ? actions.", "muted", w - 6)
+            hints = "F6 Argument   ; t LLM terminal   ↑↓ Siblings"
+            detail = "Switching tabs sends nothing."
+        f.put(layout.bottom, 2, hints, "top_accent", f.width - 4)
+        f.put(layout.bottom + 1, 2, detail, "top_muted", f.width - 4)
+        f.put(layout.bottom + 2, 2, app.message, "top_muted", f.width - 4)
+
     def draw_tree(self, f, app, layout, rows):
         w = layout.tree
-        f.box(0, 3, w, layout.bottom - 3, "All", self.tree_focus)
+        f.box(0, 3, w, layout.bottom - 3, "All", self.tree_focus and not f.terminal_focused)
         if app.collapsed:
             f.put(4, 2, f"{len(app.collapsed)} folded · * All", "muted", w - 4)
         f.put(3, w - 5, " g ", "muted")
-        f.argument_hits.append((0, 3, w, 1, ("all", None)))
+        f.argument_hits.append((0, 3, w, layout.bottom - 3, ("all", None)))
         cap = layout.bottom - 8
         pos = next((i for i, row in enumerate(rows) if row.path == app.selected_path), 0)
         if not self.tree_scroll:
@@ -414,6 +463,11 @@ class Argument:
         app.select(peer, path=path)
 
     def act(self, app, action):
+        if action[0] == "tab":
+            self.switch(app, action[1])
+            return
+        if self.assistant and getattr(app, "embedded_terminal", None):
+            app.embedded_terminal.focused = False
         graph = self.overlay.view(app)
         self._act(graph, action)
         self.overlay.sync(app, graph)
@@ -439,7 +493,9 @@ class Argument:
         return result
 
     def _key(self, app, event):
-        if event == "g" and self.tree_focus and app.selected_row().reference:
+        if self.assistant and event in ("escape", "g"):
+            self.switch(app, False)
+        elif event == "g" and self.tree_focus and app.selected_row().reference:
             app.jump_to_original()
             self.jump = app.trail[-1] if app.trail else None
         elif event == "g":

@@ -736,6 +736,13 @@ same IDs. Change the source or candidate to force a conflict. Revert to a
 private backup and verify the binding, original source, unverified attribution
 and recorded history.
 
+Start an embedded local client. Switch tabs twice with the same process,
+select a private idea, submit through the hook and expect no citation or edit
+turn. Repeat with a verified explicit pin, then detach. Cite A, move to B and
+return a proposal. It still belongs to A. After submitting again or replacing
+the client the earlier turn cannot add anything. Check literal prefix input
+and editor ownership.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,

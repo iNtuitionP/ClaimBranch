@@ -371,7 +371,7 @@ def compose(app, width, height, *, cli_context=None):
         return frame
     argument = argument_workspace(app, width, height)
     if argument:
-        argument.draw(frame, app)
+        argument.draw(frame, app, cli_context)
         if layout[-1][0]=='detail' and not getattr(app, '_card_edit_navigation', None):
             inspector(frame, app, *layout[-1][1:])
             frame.fill(height-3,0,width,'canvas')
@@ -1458,7 +1458,7 @@ class Terminal:
             return
         for x,y,w,h,action in reversed(getattr(self,'_argument_hits',())):
             if x <= event.x < x+w and y <= event.y < y+h:
-                if action[0] not in ('tree', 'peer', 'node', 'fold'):
+                if action[0] not in ('tree', 'peer', 'node', 'fold', 'tab'):
                     return
                 target = event.x, event.y, action, layout, context
                 now = time.monotonic()
@@ -1674,6 +1674,15 @@ class Terminal:
             self._focus_press = None
         app = self.app
         embedded = getattr(app, 'embedded_terminal', None)
+        if event == 'terminal-focus' and self.modal:
+            return None
+        if event == 'terminal-focus' and getattr(app, 'argument', None):
+            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            if ui:
+                self._command_prefix = False
+                self._graph_control = self._graph_connection = None
+                ui.switch(app, not ui.assistant)
+                return None
         if embedded and not self.modal:
             if event == 'terminal-focus':
                 self._command_prefix = False
@@ -1742,6 +1751,14 @@ class Terminal:
             else:
                 chat.key(event)
             return None
+        if event in ('A', 'D') and app.navigation == 'graph' and app.focus == 'outline' and not getattr(self, '_command_prefix', False):
+            session = getattr(self, 'live_terminal', None)
+            if session and session.active():
+                if event == 'A':
+                    session.toggle_pin()
+                else:
+                    session.toggle_detach()
+                return None
         if getattr(app,'argument',None) and app.focus=='outline':
             from .tui_playground import available,playground_ui
             ui=argument_workspace(app,*reversed(self.screen.getmaxyx()))
@@ -1833,6 +1850,7 @@ class Terminal:
         if getattr(app, 'argument', None):
             ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
             if ui and app.focus=='outline' and event=='enter':
+                ui.switch(app, False)
                 if personal(app):
                     self.edit_from_reader()
                     if self.modal:
@@ -1859,11 +1877,7 @@ class Terminal:
             except (ContractError,OSError,ValueError) as error:app.message=str(error)
             return None
         if event == 'A' and app.navigation == 'graph' and app.focus == 'outline':
-            session = getattr(self, 'live_terminal', None)
-            if session and session.active():
-                session.toggle_pin()
-            else:
-                app.message = 'Open LLM terminal from actions (;t). Your conversation will follow the graph selection.'
+            app.message = 'Open LLM terminal from actions (;t). Your conversation will follow the graph selection.'
             return None
         if event == 'A':
             from .tui_proposals import available, proposals_ui
