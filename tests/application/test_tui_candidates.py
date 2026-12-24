@@ -466,3 +466,128 @@ class AuthoringTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PrivateAdoptionTests(unittest.TestCase):
+    def setUp(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application import playground
+        f=ImportedProjectTests()
+        f.setUp()
+        self.addCleanup(f.doCleanups)
+        self.store=self.enterContext(PersonalProjectStore.create(f.work,project_id=f.project.project_id))
+        state,self.key=playground.add_card(playground.empty_playground(),episode='local',ref='main',
+            title='A possible claim',markdown='Private working notes')
+        state=playground.attach_card(state,self.key,playground.record_reference('O'),record_ids={'O'})
+        self.original=f.project.with_playground(state)
+        self.store.save(self.original,preview=f.preview)
+        self.open()
+
+    def open(self):
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        p=self.store.load()
+        self.app=project_workspace(p)
+        self.app.recovery=PersonalProjectRecovery(self.store,self.app,p)
+
+    def plan(self, **args):
+        from claimbranch.application.private_adoption import prepare
+        values=dict(parent='C',statement='The effect depends on evaluation',scope='This task',observation='O',
+                    relation='qualifies',reason='Preference and rubric disagree.')
+        return prepare(self.app,self.key,**{**values,**args})
+
+    def test_preview_cancel_retry_and_exact_restore(self):
+        from claimbranch.application.private_adoption import keep
+        from claimbranch.application.personal_archive import split_personal_backup
+        from claimbranch.core.canonical import ContractError
+        plan=self.plan()
+        self.assertEqual(self.original.payload,self.store.load().payload)
+        self.assertIn('Private working notes',plan.preview)
+        self.assertIn('qualifies',plan.preview)
+        self.assertIn('unknown',plan.preview.lower())
+        claim=keep(self.app,plan)
+        self.assertEqual(claim,keep(self.app,plan))
+        self.assertFalse(self.app.review.candidates().selected)
+        saved=self.store.load()
+        self.assertEqual('unknown', saved.playground['bindings'][0]['private_origin'])
+        self.assertEqual(saved.payload,split_personal_backup(self.store.backup()).payload)
+        self.assertEqual(self.original.work.history.manifest(),saved.work.history.manifest())
+        self.open()
+        work=self.app.review.candidate_works[('local','main','C')]
+        self.assertEqual(2,len(work.records))
+        self.assertFalse(work.selected)
+        self.assertEqual(claim,keep(self.app,self.plan()))
+        self.assertEqual(saved.payload,self.store.load().payload)
+        with self.assertRaises(ContractError):
+            keep(self.app,self.plan(scope='Different'))
+
+    def test_refuse_wrong_source_or_missing_rationale_and_stale_review(self):
+        from claimbranch.application.private_adoption import keep
+        from claimbranch.core.canonical import ContractError
+        for change in (dict(parent='O'),dict(observation='C'),dict(reason=''),dict(relation='part-of')):
+            with self.assertRaises(ContractError):
+                self.plan(**change)
+        prior=self.plan()
+        self.app.keep_note('Changed since preview')
+        with self.assertRaises(ContractError):
+            keep(self.app,prior)
+        self.assertEqual(self.original.work.history.manifest(),self.store.load().work.history.manifest())
+
+    def test_ui_can_cancel_and_keep_only_after_exact_preview(self):
+        from claimbranch.application.tui_argument import Argument
+        from claimbranch.application.tui_playground import playground_ui
+        t=Terminal.__new__(Terminal)
+        t.app,t.buffers,t.modal=self.app,[],None
+        t.screen=SimpleNamespace(getmaxyx=lambda:(38,120))
+        t.app.argument=Argument()
+        pg=playground_ui(t)
+        pg.finish(self.key)
+        t.key('p')
+        for event in ('right','right','tab',('paste','My claim'),'tab',('paste','Task only'),'keep'):
+            t.key(event)
+        self.assertIsNotNone(pg.adoption.plan,pg.notice)
+        t.key('escape')
+        self.assertEqual(self.original.payload,self.store.load().payload)
+        t.key('keep')
+        t.key('k')
+        self.assertEqual('playground-adopt',t.modal)
+        self.assertIn('Private working notes',pg.draw(Frame(120,38)).plain())
+        t.key('k')
+        self.assertEqual('candidate-list',t.modal,pg.notice)
+        self.assertEqual(1,len(self.store.load().playground['bindings']))
+
+    def test_candidate_edit_or_failed_write_does_not_duplicate_a_claim(self):
+        from claimbranch.application.private_adoption import keep
+        from claimbranch.core.canonical import ContractError
+        from unittest.mock import patch
+        plan=self.plan()
+        self.assertIn('AI-assisted',plan.preview)
+        with patch.object(self.store,'save',side_effect=OSError('synthetic')):
+            with self.assertRaises((ContractError,OSError)):
+                keep(self.app,plan)
+        self.assertEqual(self.original.payload,self.store.load().payload)
+        self.assertFalse(self.app.review.candidate_works)
+        self.assertEqual(self.original.playground,self.app.recovery.project.playground)
+        self.open()
+        claim=keep(self.app,self.plan())
+        work=self.app.review.candidates()
+        record=work.records[claim]
+        record['body']['scope']='Changed after mapping'
+        work.put(record)
+        with self.assertRaises(ContractError):
+            keep(self.app,self.plan())
+        self.assertEqual(2,len(work.records))
+
+    def test_removed_idea_keeps_original_binding_and_retry_identity(self):
+        from claimbranch.application.private_adoption import keep
+        from claimbranch.application.playground import remove_card
+        plan=self.plan()
+        claim=keep(self.app,plan)
+        p=self.app.recovery.project
+        after=p.with_playground(remove_card(p.playground,self.key,episode='local',ref='main'))
+        self.store.save(after)
+        self.open()
+        self.assertEqual(claim,keep(self.app,plan))
+        self.assertEqual(after.payload,self.store.load().payload)
+        self.assertEqual('Private working notes',after.playground['bindings'][0]['original']['markdown'])

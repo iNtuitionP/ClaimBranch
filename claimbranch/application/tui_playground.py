@@ -193,6 +193,10 @@ class PlaygroundUI:
             self.buffer_key=(self.scope, self.anchor['kind'], self.anchor['id'],self.branch_mode)
             if self.buffer_key in self.buffers:
                 self.terminal.buffers,self.type_id=self.buffers[self.buffer_key]
+        elif action=='promote':
+            from .tui_adoption import Adoption
+            self.adoption=Adoption(self.terminal,key)
+            self.terminal.modal='playground-adopt'
         elif action=='edit':
             card=next(c for c in self.state['cards'] if c['id']==key)
             self.card_form(title=card['title'],markdown=card['markdown'],type_id=card['type_id'],key=key)
@@ -329,7 +333,10 @@ class PlaygroundUI:
 
     def dispatch(self, event):
         try:
-            if self.integrated:self.private_key(event)
+            if self.terminal.modal=='playground-adopt':
+                self.notice=''
+                self.adoption.dispatch(event)
+            elif self.integrated:self.private_key(event)
             else:self.key(event)
         except (ContractError, OSError, ValueError) as error:
             self.notice = str(error)
@@ -487,6 +494,8 @@ class PlaygroundUI:
             out = Frame(w, h)
             out.put(1, 2, 'Resize to continue. Esc returns.', 'muted', w - 4)
             return out
+        if mode=='playground-adopt':
+            return self.adoption.draw(Frame(w,h),self.notice)
         if mode == 'playground-graph':
             out = compose(self.graph, w, h)
             out.fill(h - 3, 0, w, 'canvas')

@@ -1774,7 +1774,7 @@ class Terminal:
                         ui.overlay.choose(None)
                         return None
                     if not isinstance(event,str):return None
-                    commands={'enter':'edit','r':'links','c':'candidate:connect','delete':'delete','t':'template','b':'branch-template'}
+                    commands={'enter':'edit','p':'promote','r':'links','c':'candidate:connect','delete':'delete','t':'template','b':'branch-template'}
                     if event in commands:
                         playground_ui(self).start(commands[event])
                         return None

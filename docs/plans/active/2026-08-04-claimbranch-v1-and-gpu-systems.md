@@ -158,7 +158,7 @@ A preview, screen change or background response cannot authorize a write.
   Keep freeform capture available without declaring evidence or authoring
   a rationale. Use existing limits and show the actual rule on refusal.
 
-- [ ] **W4. Turn a draft into a reviewed record.** Map a selected freeform
+- [x] **W4. Turn a draft into a reviewed record.** Map a selected freeform
   idea to a typed candidate with the original text, source links and known
   AI influence available for comparison. Keep the draft recoverable.
   Require the researcher to choose a legal scientific relation, direction
@@ -5848,6 +5848,16 @@ U01's eventual report must distinguish synthetic/PTY or isolated Herdr protocol
 qualification from any still-unobserved physical trackpad/outer-emulator behavior.
 
 ## Progress
+
+- [x] 2026-12-24 22:15 UTC — W4
+  [#39](https://github.com/iNtuitionP/ClaimBranch/issues/39). Built from
+  5b579b8. Passed 36 candidate and Playground cases, 71 proposal and recovery
+  regressions, and six final checks including the PTY retry. Generated schemas
+  and docs pass. The claude-opus-5-5 review f5d54560cde5 identified attribution,
+  mutation during preview, accidental selection and retry hazards. Marked
+  private source authorship unknown, preserved omitted candidates and checked
+  the current work snapshot across autosave. Herdr showed the form. Next
+  exercise Assistant.
 
 - [x] 2026-12-24 22:07 UTC — W3
   [#38](https://github.com/iNtuitionP/ClaimBranch/issues/38). Built from
@@ -12593,6 +12603,10 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- W4. A researcher can recover the original thought, compare a claim and
+  optional observation relation, and keep both for separate review. The binding
+  survives retry. No evidence is confirmed by promotion.
 
 - W3. AI-off PTY visited two uses of the same observation, returned to the exact
   second path, saved a bilingual draft and reopened it. Its typed link retains

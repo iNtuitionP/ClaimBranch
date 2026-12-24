@@ -359,6 +359,35 @@ class TerminalProcessTests(unittest.TestCase):
         self.assertEqual(saved.playground,reopened.playground)
         self.assertEqual(helper.project.work.history.manifest(),reopened.work.history.manifest())
 
+    def test_private_thought_claim_requires_manual_selection_in_real_terminal(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui_project import project_workspace
+        helper=ImportedProjectTests()
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        self.resize(120,38)
+        self.launch(personal_arguments=['open','--directory',str(helper.work)])
+        self.expect('ARGUMENT GRAPH')
+        self.send('\t\r','Enter Keep draft')
+        self.send('Compare the two readings\r','Private draft saved')
+        self.send('p','Draft a claim')
+        self.send('\x1b[C\tThe rubric has limits\tThis task\x13','Compare private source')
+        self.send('\x1b[F\x0c','Keep outside selection')
+        self.send('k','YOUR ARGUMENT DRAFTS')
+        self.expect('Author unknown')
+        self.send('\x1b')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            saved=store.load()
+            work,=project_workspace(saved).review.candidate_works.values()
+            self.assertFalse(work.selected)
+            self.assertEqual('The rubric has limits',next(iter(work.records.values()))['body']['statement'])
+            self.assertEqual(helper.project.work.history.manifest(),saved.work.history.manifest())
+
     def test_playground_library_inserts_the_reviewed_branch_in_a_real_terminal(self):
         from application.test_argument_registration import ImportedProjectTests
         from claimbranch.application import playground

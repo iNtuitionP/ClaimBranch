@@ -179,6 +179,10 @@ class PersonalResearch:
                 operation_id='record-'+secrets.token_hex(12), created_at=stamp, source_node_id=work.owner[2] if history.schema_version in (5, 14, 18) else None)
             recorded = history.view('alternative',episode_id=episode)
             selected = [a['id'] for a in science['preview']['amendments'] if a['disposition']!='omitted']
+            from .private_adoption import private_origins
+            private=private_origins(app)
+            if any(k in private for k in selected):
+                display['private_source_authorship']={k:private[k] for k in selected if k in private}
             from .paper_proposal_work import record_provenance, explanation_topics, validate_explanation
             from .paper_branch import judgment_value
             cause, lineages, inherited_ai = record_provenance(app.paper, work, science['preview'], request,

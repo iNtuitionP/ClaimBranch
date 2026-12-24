@@ -561,6 +561,14 @@ the recorded occurrence under a private selection. Template choices expand
 below the new title. A branch is one reversible action. A missing target
 remains visible for repair, with no manufactured record.
 
+### From private writing to a claim
+
+Show the original private title, Markdown and reference IDs alongside the
+separate candidate sentence, scope and parent. A connection has an explicit
+observation source, relation and rationale. The preview ends with a separate
+keep action. The existing scientific review remains responsible for recording
+any selected change.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

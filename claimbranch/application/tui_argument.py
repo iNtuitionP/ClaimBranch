@@ -150,7 +150,7 @@ class Argument:
             else "↑↓ Nearby   ←→ Follow   Enter Open   g All   Space Fold   / Find"
         )
         if self.overlay.selected(recorded):
-            hints = "Private · Enter Edit  c Link  r Links  t/b Template  Del Remove  Esc Back"
+            hints = "Draft · Enter Edit  p Claim  c Link  r Links  t/b Template  Del Remove  Esc"
         frame.put(layout.bottom, 2, hints, "top_accent", frame.width - 4)
         frame.put(
             layout.bottom + 1,

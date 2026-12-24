@@ -728,6 +728,14 @@ a branch insertion or reconnect without changing any scientific record. Refuse
 mismatched targets and stale input. Inject a failed undo and check the last
 saved state.
 
+### Private candidate return
+
+Cancel the comparison, then keep a claim and a qualification. Confirm both are
+omitted on screen and after reopening. Verify a repeated submission finds the
+same IDs. Change the source or candidate to force a conflict. Revert to a
+private backup and verify the binding, original source, unverified attribution
+and recorded history.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,

@@ -133,7 +133,7 @@ class PaperCandidates:
     def allocate_id():
         return 'draft-' + secrets.token_hex(16)
 
-    def put(self, record):
+    def put(self, record, *, select_new=True):
         # Bound incomplete editor input without silently normalizing its meaning.
         if not isinstance(record, dict) or set(record) != {'id', 'kind', 'body'}:
             raise ContractError('A candidate requires an id, kind and body.')
@@ -166,7 +166,9 @@ class PaperCandidates:
         if key not in self._aliases:
             self._aliases[key] = 'D' + str(self._next_alias)
             self._next_alias += 1
-        if new and key not in self._omitted:
+        if new and not select_new:
+            self._omitted.add(key)
+        elif new and key not in self._omitted:
             self._selected.add(key)
         self._changed()
 

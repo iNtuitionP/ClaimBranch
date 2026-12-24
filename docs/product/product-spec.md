@@ -844,6 +844,13 @@ selection adapts their presentation while preserving scientific meaning:
 | PG-4 | Focusing a node reveals its typed connections and related content, with keyboard access to those nodes and a return path. Emphasis must preserve readable scientific content and orientation. A graphical view may additionally provide hover/touch behavior. |
 | PG-5 | Show the possible reach of a follow-up experiment and the affected/outside-path parts of a judgment alongside the argument structure. Marks and relationship paths must remain inspectable without relying only on a separate prose report, and must not imply that reach determines scientific truth. |
 
+A private idea may inspire a new claim. The researcher supplies the sentence
+and scope, chooses the parent and may propose a separate scientific
+connection. Keep the source, prior contributions and unavailable authorship
+visible. Omit new candidates from the selected set until the researcher
+chooses them.
+
+
 Private ideas stay visible in the argument where they were captured. A related
 link carries no scientific weight. Private undo and redo must preserve
 unrelated work and never reverse an accepted scientific judgment.

@@ -5,7 +5,7 @@ import re
 from uuid import uuid4
 
 from claimbranch.core.canonical import ContractError
-from claimbranch.core.research_schema import ID, TEXT, array, normalize, nullable, obj
+from claimbranch.core.research_schema import HASH, ID, TEXT, array, normalize, nullable, obj
 
 
 VERSION = 'claimbranch.playground/v1'
@@ -27,6 +27,14 @@ SCHEMA = obj(
 )
 
 
+BOUND_VERSION = 'claimbranch.playground/v2'
+BINDING = obj(private_origin={"const":"unknown"}, draft_id=ID, episode=ID, ref=BRANCH, owner=ID, parent=ID,
+              original=MEMBER, links=array(EDGE,512), history=HASH, mapping=HASH,
+              claim=ID, connection=nullable(ID), candidates=HASH)
+BOUND_SCHEMA = obj(**{**SCHEMA['properties'], 'schema':{'const':BOUND_VERSION}},
+                   bindings=array(BINDING,256,1))
+
+
 def empty_playground():
     return dict(schema=VERSION, types=[], templates=[], branches=[], cards=[], links=[])
 
@@ -41,7 +49,20 @@ def _index(items, *, names=False):
 
 
 def validate_playground(value):
-    checked = normalize(value, SCHEMA, profile='paper')
+    bound=isinstance(value,dict) and value.get('schema')==BOUND_VERSION
+    checked = normalize(value, BOUND_SCHEMA if bound else SCHEMA, profile='paper')
+    seen_drafts,seen_candidates=set(),set()
+    for binding in checked.get('bindings',()):
+        key=binding['draft_id']
+        if key in seen_drafts or key!=binding['original']['id'] or any(
+                link['source']!=_card_reference(key) for link in binding['links']):
+            raise ContractError('Private source identity changed or was mapped twice.')
+        seen_drafts.add(key)
+        for candidate in (binding['claim'],binding['connection']):
+            if candidate is not None:
+                if candidate in seen_candidates:
+                    raise ContractError('Candidate belongs to another private binding.')
+                seen_candidates.add(candidate)
     types = _index(checked['types'], names=True)
     _index(checked['templates'], names=True)
     _index(checked['branches'], names=True)

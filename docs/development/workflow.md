@@ -749,6 +749,14 @@ Private links do not establish support. When a target is missing, open **r**
 on its draft and choose a new target. Detach with **x** to keep the draft
 unlinked.
 
+Select a private draft and press **p**. Choose a parent with Left or Right and
+use Tab to write your own claim sentence and scope. To propose an edge, choose
+an observation, a relation and a reason. **Ctrl+S** opens comparison. Read to
+the end and press **k** to keep the candidates outside selection. Use Space in
+the candidate list to select the changes you want reviewed. The original draft
+remains private. See [ADR
+0041](../architecture/decisions/0041-private-candidate-bindings.md).
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.
