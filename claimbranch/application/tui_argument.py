@@ -4,9 +4,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from claimbranch.core.graph_vocabulary import relation_label
-from .tui_graph import draw_authoring_controls, draw_proposal_cards
+from .tui_graph import draw_authoring_controls, draw_proposal_cards, graph_scene, paint_scene
 from .tui_private_graph import Overlay
-from .tui_model import excerpt, wrap
 
 ICONS = {
     "claim": "💡",
@@ -89,10 +88,11 @@ class Argument:
         self.saved_widths = None
         self.tree_focus = False
         self.overlay = Overlay()
-        self.top = self.page = self.line = 0
+        self.top = 0
+        self.pan = (0, 0)
+        self.follow = True
         self.tree_scroll = False
         self.previous = None
-        self.page_count = 1
         self.jump = None
 
     def layout(self, width, height, card=False):
@@ -125,8 +125,8 @@ class Argument:
             app.episode_id,
             frozenset(app.collapsed),
             self.top,
-            self.page,
-            self.line,
+            self.pan,
+            self.follow,
             self.tree_focus,
             self.assistant,
             self.tree_adjust, self.card_adjust,
@@ -163,7 +163,7 @@ class Argument:
             self.tree_focus = False
         if current != self.previous:
             self.previous = current
-            self.page = self.line = 0
+            self.follow = True
             self.tree_scroll = False
         visible = len({r.node_id for r in rows})
         count = f"{visible}/{len(app.nodes)} visible · {len(app.view['relations'])} edges"
@@ -297,157 +297,69 @@ class Argument:
             groups[incoming][peer].append(edge)
         return groups, hidden
 
-    def draw_compact(self, f, app, x, w, end):
-        groups, hidden = self.groups(app)
-        for group, y in zip(groups, (4, end - 2)):
-            if group:
-                peer, edges = next(iter(group.items()))
-                text = relation(app, edges[0])
-                total = sum(map(len, group.values()))
-                if total > 1:
-                    text += f" +{total - 1}"
-                f.put(y, x + 2, text, "accent", w - 4)
-                f.argument_hits.append((x + 1, y, w - 2, 1, ("node", peer)))
-        self.center(
-            f,
-            app,
-            x + 2,
-            (end + 3) // 2,
-            w - 4,
-            end - 7,
-            sum(len(v) for group in groups for v in group.values()),
-            hidden,
-        )
-
     def draw_graph(self, f, app, layout, recorded):
         x = layout.tree
         w = layout.end - x
         end = layout.bottom - layout.nearby
         f.box(x, 3, w, end - 3, "ARGUMENT GRAPH", not self.tree_focus)
-        if split_card(app):
-            self.draw_compact(f, app, x, w, end)
+        editing = split_card(recorded)
+        top = 4
+        if not editing:
+            at = x + 2
+            for kind, mark in MARKS.items():
+                f.put(5, at, mark + " " + kind, kind)
+                at += len(kind) + 5
+            if w >= 69:
+                f.put(5, at, "↗ Shared reference", "muted")
+            top = 7 + draw_authoring_controls(f, recorded, x + 2, 6, w - 4)
+
+        # The editor crops the same scene. Do not rank, wrap or route again
+        # using only the selected neighbors or the narrower editor width.
+        width, height = w - 2, end - top - 2
+        full_width = f.width - x - 2
+        app.graph_size = full_width, end - 9
+        scene = graph_scene(app)
+        chosen = scene.boxes.get(app.selected_id)
+        if not chosen:
+            f.put(top, x + 1, "No visible selection", "muted", width)
             return
-        at = x + 2
-        for kind, mark in MARKS.items():
-            f.put(5, at, mark + " " + kind, kind)
-            at += len(kind) + 5
-        if w >= 69:
-            f.put(5, at, "↗ Shared reference", "muted")
-        top = 7 + draw_authoring_controls(f, recorded, x + 2, 6, w - 4)
-        k = app.selected_id
+        px, py = self.pan
+        if self.follow or editing:
+            cx, cy = chosen.center
+            px, py = cx - width // 2, cy - height // 2
+            if chosen.width > width:
+                px = chosen.x
+        px = max(0, min(px, scene.width - width))
+        py = max(0, min(py, scene.height - height))
+        if not editing:
+            self.pan = px, py
+        left = x + 1
+        paint_scene(f, app, scene, left, top, width, height, px, py)
+        for key, rect in f.graph_hits.items():
+            f.argument_hits.append((*rect, ("node", key)))
+        if not editing:
+            draw_proposal_cards(f, app, left, top, width, height)
+
         groups, hidden = self.groups(app)
-        narrow = w < 74 or end - top < 11
-        limit = 1 if narrow else max(1, min(4, (end - top - 2) // 7))
-        self.limit = limit
-        self.page_count = max(1, (max(map(len, groups)) + limit - 1) // limit)
-        self.page = min(self.page, self.page_count - 1)
-        if self.page_count > 1:
-            text = f"{self.page + 1}/{self.page_count}   ] Next"
-            f.put(end - 2, x + 2, text, "accent")
-            f.argument_hits.append((x + 2, end - 2, len(text), 1, ("page", None)))
-            end -= 1
-        mid = (top + end - 1) // 2
-        side = min(38, (w - 12) * 3 // 10)
-        width = w - 4 if narrow else min(58, w - 2 * side - 12)
-        cx = x + (w - width) // 2
-        for incoming, group in enumerate(groups):
-            offset = min(self.page, (len(group) - 1) // limit) * limit
-            items = list(group.items())[offset : offset + limit]
-            for i, (peer, links) in enumerate(items):
-                if narrow:
-                    y = end - 2 if incoming else top
-                    f.put(
-                        y,
-                        x + 2,
-                        relation(app, links[0])
-                        + (f" +{len(links) - 1} · r" if len(links) > 1 else "")
-                        + "   "
-                        + app.title(peer),
-                        "accent",
-                        w - 4,
-                    )
-                    f.argument_hits.append((x + 2, y, w - 4, 1, ("node", peer)))
-                    continue
-                y = top + int((i + 0.5) * (end - top - 1) / len(items))
-                px = x + w - side - 2 if incoming else x + 2
-                left, right = (cx + width, px) if incoming else (px + side, cx)
-                joint = (left + right) // 2
-                a, b = (mid, y) if incoming else (y, mid)
-                for line in range(min(a, b), max(a, b) + 1):
-                    f.put(line, joint, "│", "border")
-                f.put(a, left, "◀" + "─" * (joint - left - 1), "muted")
-                f.put(b, joint, "─" * (right - joint), "border")
-                if a != b:
-                    f.put(a, joint, "┐" if a < b else "┘", "border")
-                    f.put(b, joint, "└" if a < b else "┌", "border")
-                self.neighbor(f, app, peer, links, px, y - 3, side)
-        self.center(
-            f,
-            app,
-            cx,
-            mid,
-            width,
-            end - top - (3 if narrow else 1),
-            sum(len(v) for group in groups for v in group.values()),
-            hidden,
-        )
-        draw_proposal_cards(f, app, x + 1, top, w - 2, end - top - 1)
+        labels = [relation(app, edge) for group in groups for edges in group.values() for edge in edges]
+        if app.selected_id in app.collapsed and not app.selected_row().reference and app.children(app.selected_id):
+            totals = [sum(e["type"] == kind for e in hidden.values())
+                      for kind in ("challenges", "qualifies")]
+            labels.insert(0, f"Folded  ! {totals[0]}  ~ {totals[1]}")
+        directions = "".join(mark for mark, active in (
+            ("←", px), ("→", px + width < scene.width),
+            ("↑", py), ("↓", py + height < scene.height),
+        ) if active)
+        if directions:
+            f.put(3, x + w - len(directions) - 3, " " + directions + " ", "accent")
+        if app.selected_id not in f.graph_hits:
+            labels = ["Offscreen · " + app.node_label(app.selected_id) + " · Esc returns"]
+        f.put(end - 2, x + 2, " · ".join(labels) or "No connections", "muted", w - 4)
 
-    def neighbor(self, f, app, peer, edges, x, y, width):
-        f.box(x, y, width, 7, app.node_label(peer))
-        f.put(y + 1, x + 2, app.kind(peer), "muted", width - 4)
-        for i, text in enumerate(excerpt(app.title(peer), width - 4, 2)):
-            f.put(y + 2 + i, x + 2, text, "lead", width - 4)
-        for i, edge in enumerate(edges[:2]):
-            kind = edge["type"]
-            mark = MARKS.get(kind, "")
-            text = relation(app, edge)
-            if len(text) > width - 4:
-                text = relation_label(kind)
-            if mark and len(text) + 2 <= width - 4:
-                text = mark + " " + text
-            if i == 1 and len(edges) > 2:
-                text = f"+{len(edges) - 1} links · r"
-            f.put(y + 4 + i, x + 2, text, kind if mark else "muted", width - 4)
-        f.graph_hits[peer] = (x, y, width, 7)
-        f.argument_hits.append((x, y, width, 7, ("node", peer)))
-
-    def center(self, f, app, x, mid, width, cap, count, hidden):
-        k = app.selected_id
-        body = app.nodes[k]["content"]
-        title = app.title(k)
-        statement = body.get("statement") or body.get("objective") or body.get("question")
-        lines = wrap(title, width - 4)
-        heading = len(lines)
-        if statement and statement != title:
-            lines += [""] + wrap(statement, width - 4)
-        room = max(1, cap - 4)
-        self.line = min(max(0, self.line), max(0, len(lines) - room))
-        visible = lines[self.line : self.line + room]
-        height = len(visible) + 4
-        y = mid - height // 2
-        f.box(x, y, width, height, app.node_label(k) + " / " + app.kind(k), True)
-        for i, text in enumerate(visible):
-            f.fill(y + i + 2, x + 1, width - 2, "selected")
-            f.put(
-                y + i + 2,
-                x + 2,
-                text,
-                "selected" if self.line + i < heading else "selected_meta",
-                width - 4,
-            )
-        footer = f"{count} connections"
-        if k in app.collapsed and app.children(k) and not app.selected_row().reference:
-            totals = {
-                kind: sum(e["type"] == kind for e in hidden.values())
-                for kind in ("challenges", "qualifies")
-            }
-            footer = f"Folded  ! {totals['challenges']}  ~ {totals['qualifies']}"
-        if len(lines) > room:
-            footer = f"↕ {self.line + 1}–{self.line + len(visible)}/{len(lines)}  " + footer
-        f.put(y + height - 2, x + 2, footer, "muted", width - 4)
-        f.graph_hits[k] = (x, y, width, height)
-        f.argument_hits.append((x, y, width, height, ("node", k)))
+    def pan_by(self, dx, dy):
+        self.follow = False
+        x, y = self.pan
+        self.pan = max(0, x + dx), max(0, y + dy)
 
     def go(self, app, peer):
         row = app.selected_row()
@@ -483,9 +395,9 @@ class Argument:
         kind, value = action
         self.tree_scroll = False
         self.tree_focus = kind in ("tree", "all", "fold")
-        if kind == "page":
-            self.page = (self.page + 1) % self.page_count
-        elif kind == "node":
+        if kind in ("tree", "peer", "node", "fold"):
+            self.follow = True
+        if kind == "node":
             self.go(app, value)
         elif kind in ("tree", "peer", "fold"):
             app.select(value[-1], path=value)
@@ -493,6 +405,8 @@ class Argument:
                 app.toggle_collapsed()
 
     def key(self, app, event):
+        if split_card(app):
+            return False
         graph = self.overlay.view(app)
         result = self._key(graph, event)
         if result:
@@ -500,6 +414,8 @@ class Argument:
         return result
 
     def _key(self, app, event):
+        if event in (" ", "*", "f"):
+            self.follow = True
         if self.assistant and event in ("escape", "g"):
             self.switch(app, False)
         elif event == "g" and self.tree_focus and app.selected_row().reference:
@@ -513,6 +429,10 @@ class Argument:
                 self.jump = None
             else:
                 self.tree_focus = False
+        elif not self.assistant and event == "escape" and not self.follow:
+            self.follow = True
+        elif not self.assistant and event in ("H", "J", "K", "L"):
+            self.pan_by(*{"H": (-8, 0), "J": (0, 4), "K": (0, -4), "L": (8, 0)}[event])
         elif event in ("up", "down", "j", "k", "home", "end") or (
             self.tree_focus and event in ("page-up", "page-down")
         ):
@@ -539,27 +459,24 @@ class Argument:
                 groups, _ = self.groups(app)
                 peers = list(groups[event == "right"])
                 if peers:
-                    step = getattr(self, "limit", 1)
-                    page = (
-                        self.page if self.previous and self.previous[0] == app.selected_path else 0
-                    )
-                    self.go(app, peers[min(page, (len(peers) - 1) // step) * step])
+                    self.go(app, peers[0])
                 elif event == "right" and app.selected_id in app.collapsed:
                     app.toggle_collapsed()
         elif event in ("page-up", "page-down") and not self.tree_focus:
-            self.line = max(0, self.line + (3 if event == "page-down" else -3))
+            self.pan_by(0, 5 if event == "page-down" else -5)
         elif event in ("[", "]"):
-            self.page = (self.page + (1 if event == "]" else -1)) % self.page_count
+            self.pan_by(12 if event == "]" else -12, 0)
         else:
             return False
         self.tree_scroll = False
         return True
 
     def wheel(self, app, event, width, height):
+        editing = split_card(app)
+        layout = self.layout(width, height, editing)
         app = self.overlay.view(app)
-        layout = self.layout(width, height)
         if event.x < layout.tree:
             self.tree_scroll = True
             self.top = max(0, min(self.top + event.dy, max(0, len(app.rows()) - layout.bottom + 8)))
-        else:
-            self.line = max(0, self.line + event.dy)
+        elif not editing and not self.assistant and 3 <= event.y < layout.bottom - layout.nearby:
+            self.pan_by(4 * event.dx, event.dy)

@@ -10,6 +10,11 @@ canonical_for: repository-local validation commands and documentation enforcemen
 
 ## Repository layout and local artifacts
 
+The [public walkthroughs](https://intuitionp.github.io/ClaimBranch/) live on
+the separate `gh-pages` branch. Publish only reviewed, synthetic recordings
+and their player there. Keep the README banner and still on `main`. Use the
+[single-branch quick start](../../README.md#quick-start) to skip video history.
+
 Keep runtime code in `claimbranch/`, executable checks and synthetic fixtures in
 `tests/`, maintained contributor tools in `scripts/`, and versioned contract
 schemas in `schemas/`. Product intent, ADRs, validation and active plans remain
@@ -21,7 +26,9 @@ credentials, and remain reviewable.
 
 `.gitignore` excludes Python environments/caches, root `build/` and `dist/`,
 root `.artifacts/`, `.cache/`, `.local/`, `tmp/`, `.tmp/`, `.worktrees/`, local
-environment files and known per-user agent settings/session locations. Safe
+environment files and known per-user agent settings/session locations. Under
+`tools/demo-video/`, only `node_modules/` and `public/generated/` are excluded
+by the demo rules. Keep scripts, manifests and lockfiles reviewable. Safe
 `.env.example` and `.env.sample` files remain eligible for tracking. Use `dist/`
 for locally built release ZIPs and `.artifacts/` for synthetic check output;
 publish release artifacts separately from source. Private research, live
@@ -838,6 +845,8 @@ playground. See [ADR 0040](../architecture/decisions/0040-private-playground-tem
 Open **/ Format** on an empty line in a note or draft prose field.
 Choose **Note template** to insert editable Markdown headings for the card's
 kind. You can also begin with an empty field or choose a single format.
+
+#### Linked AI terminal
 
 Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
@@ -5338,7 +5347,17 @@ Color follows terminal capabilities and a nonempty `NO_COLOR` disables it.
 For a deliberately colored preview without changing shell preferences, run
 `env -u NO_COLOR python3.13 -m claimbranch demo tui --series --variant recorded`.
 Snapshots are intentionally plain text. Other nodes dim when they are outside
-the selected neighborhood; that emphasis is independent of color availability.
+the selected neighborhood. That emphasis is independent of color availability.
+
+In the interactive Argument workspace, use `H J K L` to pan left, down, up or
+right without changing the selection. The wheel pans over the map and scrolls
+the tree over All. Brackets pan horizontally. PgUp and PgDn pan vertically
+when the graph has focus. The border arrows indicate which directions have
+more content. Esc in the graph returns to the selected card after manual
+panning. Opening an editor or reader keeps sibling claims on the same map.
+Click the visible part of another card to select it. Space folds a branch and
+`*` reveals folded branches. A shared result may still appear under another
+open claim.
 
 `--series` opens the cumulative synthetic paper. `t` opens an episode picker;
 Up/Down chooses an episode, Tab chooses main/alternative, and Enter opens that

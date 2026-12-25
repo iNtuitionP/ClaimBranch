@@ -5849,6 +5849,34 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-25 — Prepared the English introduction and six existing
+  synthetic walkthroughs for [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44).
+  Trace one observation across claims, ask for a subclaim and compare a
+  revision. Show where the researcher chooses what to keep. Separate the
+  [offline start](../../../README.md#quick-start) from saved work and the
+  optional linked CLI. Keep media on a separate Pages branch so a first
+  checkout can omit the recordings. Public deployment is a separate check.
+
+- [x] 2026-12-25 — [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44)
+  integrates the continuous canvas and limits demo ignore rules to dependency
+  and generated directories. The Linux PTY check still expected the old
+  single-card header. Reproduced locally, then verified that the selection
+  marker moves from C2 to folded C1 and back while both cards stay visible.
+  The two affected navigation and controls journeys and 102 focused tests
+  passed locally. The first hosted failure remains in the PR history.
+
+- [x] 2026-12-25 — [#43](https://github.com/iNtuitionP/ClaimBranch/issues/43),
+  local follow-up to W6. Preserve siblings during reading and editing.
+  Reused the complete scene and clipped renderer for the default workspace.
+  The previous folded-reference test expected a shared result to disappear
+  despite another visible use. Now it checks both the hidden path and the
+  remaining card. Opus flagged input routing during editing and a test using
+  geometry from another terminal size. Added explicit guards and a resize
+  check. Verified 127 focused tests and all 12 extracted ZIP checks. Replayed
+  real terminal input with two claims sharing one result at 170×42. Both
+  claims remained on screen during selection and editing. This local build
+  is separate from the W6 alpha.7 archive.
+
 - [x] 2026-12-25 — W6 qualification and native live check. At 75f6896,
   [branch CI](https://github.com/iNtuitionP/ClaimBranch/actions/runs/51678161810)
   passed all five jobs after retrying a macOS runner allocation failure.

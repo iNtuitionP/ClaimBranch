@@ -46,7 +46,8 @@ def node_heading(app, key, budget=27):
     label = app.evidence_label(key) if app.nodes[key]['kind'] == 'observation' else app.node_label(key) + ' ' + app.kind(key)
     if app.nodes[key]['kind'] == 'experiment-plan':
         label = app.node_label(key) + ' UNRUN PLAN'
-    if app.nodes[key].get('draft'):
+    needs_draft_label = app.nodes[key].get('draft') and not app.kind(key).startswith('DRAFT · ')
+    if needs_draft_label:
         label = app.node_label(key) + ' DRAFT ' + ('UNRUN PLAN' if app.nodes[key]['kind'] == 'experiment-plan' else app.kind(key))
     if app._row_by_path[app._paths[key]].unlinked:
         label = ('! ' if app.density == 'compact' else 'UNLINKED / ') + label
@@ -58,7 +59,7 @@ def node_heading(app, key, budget=27):
         # Long aliases cannot push scientific kind/draft/unrun state off-card.
         state = (('! ' if app.density == 'compact' else 'UNLINKED / ')
                  if app._row_by_path[app._paths[key]].unlinked else '')
-        state += 'DRAFT ' if app.nodes[key].get('draft') else ''
+        state += 'DRAFT ' if needs_draft_label else ''
         state += 'UNRUN PLAN' if app.nodes[key]['kind'] == 'experiment-plan' else app.kind(key)
         if app.nodes[key]['kind'] == 'observation':
             state += ' · ' + app.evidence_label(key).split(' · ', 1)[1]
@@ -579,6 +580,58 @@ def graph(frame, app, x, y, width, height, *, authoring=False):
     py = max(0, min(py, max(0, scene.height - visible_h)))
     app.graph_pan = (px, py)
 
+    visible, clipped, hidden, outside, selected_edge, focused_edges = paint_scene(
+        frame, app, scene, left, top, visible_w, visible_h, px, py)
+    # Keep selected source and typed destinations beside the map without a
+    # permanent document pane. Personal writing never substitutes for source.
+    context = app.node_label(app.selected_id) + ' / ' + app.kind(app.selected_id) + ' · ' + app.title(app.selected_id)
+    if app.selected_row().unlinked:
+        context = 'UNLINKED · ' + context
+    draw_proposal_cards(frame, app, left, top, visible_w, visible_h)
+    frame.put(y + height - 3, x + 2, clip(context, width - 4), 'body', width - 4)
+    grouped = {}
+    for link in app.links():
+        grouped.setdefault((link.kind, link.outgoing, link.draft), []).append(app.node_label(link.target_id))
+    summary = " · ".join(f"{'DRAFT ' if draft else ''}{kind} {'→' if outgoing else '←'} {','.join(targets)}"
+                         for (kind, outgoing, draft), targets in grouped.items())
+    if app.selected_id in app.collapsed and not app.search:
+        inventory = app.fold_inventory()
+        hidden_types = ' · '.join(f'{kind} {direction} {count}'
+                                  for (kind, direction), count in inventory['boundary'].items())
+        summary = 'Owned boundary / ' + hidden_types + ' | Direct / ' + summary
+    frame.put(y + height - 2, x + 2, ("Connection outside this view · r follows" if selected_edge and not focused_edges else summary) or "No recorded connections.", "muted", width - 4)
+    more = (" ←" if px else "") + (" →" if px + visible_w < scene.width else "") + (
+        " ↑" if py else "") + (" ↓" if py + visible_h < scene.height else "")
+    all_ids = set(app._paths)
+    all_edges = {edge['key'] for edge in app.view['relations']
+                 if edge['source_id'] in all_ids and edge['target_id'] in all_ids}
+    folded_count = len(all_ids - {row.node_id for row in app.graph_rows()})
+    lens_count = len(app.nodes) - len(all_ids)
+    scope = f'Local {app.node_label(app.graph_root)} / {app.graph_depth} hop' if app.graph_root else 'All'
+    hidden_count = len({row.node_id for row in app.graph_rows()}) - len(scene.boxes)
+    visibility = f'{len(visible)}/{len(scene.boxes)} visible'
+    if clipped:
+        visibility += f' ({clipped} clipped)'
+    counts = visibility
+    if hidden_count:
+        counts += f' · {hidden_count} hidden by scope / {len(all_edges) - len(scene.routes)} edges'
+    else:
+        counts += f' · {len(scene.routes)} edges'
+    footer = f'{counts} · {scope}{more}'
+    if hidden or outside:
+        unavailable = ('Offscreen: ' + ' '.join(app.node_label(key) for key in hidden) if hidden else '')
+        if outside:
+            unavailable += (' · ' if unavailable else '') + 'Outside scope: ' + ' '.join(app.node_label(key) for key in sorted(outside))
+        scope_count = f' · {hidden_count} hidden by scope' if hidden_count else ''
+        footer = visibility + more + scope_count + ' · r follows · ' + unavailable
+    footer = f"{folded_count} {'filtered' if app.search else 'folded'} · " + footer
+    if lens_count:
+        footer += f' · {lens_count} outside lens'
+    frame.put(y + height - 1, x + 2, footer, 'muted', width - 4)
+
+
+def paint_scene(frame, app, scene, left, top, visible_w, visible_h, px, py):
+    """Paint only the intersection of each route and card with the viewport."""
     # Anchor the map at the top-left. Re-centering after every card expansion
     # would move all otherwise stationary branches under the user's eyes.
     def put(wx, wy, text, style):
@@ -733,49 +786,4 @@ def graph(frame, app, x, y, width, height, *, authoring=False):
             end = route.points[-1]
             glyph = {(-1, 0): '▶', (1, 0): '◀', (0, -1): '▼', (0, 1): '▲'}[target.outward(end)]
             put(*end, glyph, edge_style(route))
-    # Keep selected source and typed destinations beside the map without a
-    # permanent document pane. Personal writing never substitutes for source.
-    context = app.node_label(app.selected_id) + ' / ' + app.kind(app.selected_id) + ' · ' + app.title(app.selected_id)
-    if app.selected_row().unlinked:
-        context = 'UNLINKED · ' + context
-    draw_proposal_cards(frame, app, left, top, visible_w, visible_h)
-    frame.put(y + height - 3, x + 2, clip(context, width - 4), 'body', width - 4)
-    grouped = {}
-    for link in app.links():
-        grouped.setdefault((link.kind, link.outgoing, link.draft), []).append(app.node_label(link.target_id))
-    summary = " · ".join(f"{'DRAFT ' if draft else ''}{kind} {'→' if outgoing else '←'} {','.join(targets)}"
-                         for (kind, outgoing, draft), targets in grouped.items())
-    if app.selected_id in app.collapsed and not app.search:
-        inventory = app.fold_inventory()
-        hidden_types = ' · '.join(f'{kind} {direction} {count}'
-                                  for (kind, direction), count in inventory['boundary'].items())
-        summary = 'Owned boundary / ' + hidden_types + ' | Direct / ' + summary
-    frame.put(y + height - 2, x + 2, ("Connection outside this view · r follows" if selected_edge and not focused_edges else summary) or "No recorded connections.", "muted", width - 4)
-    more = (" ←" if px else "") + (" →" if px + visible_w < scene.width else "") + (
-        " ↑" if py else "") + (" ↓" if py + visible_h < scene.height else "")
-    all_ids = set(app._paths)
-    all_edges = {edge['key'] for edge in app.view['relations']
-                 if edge['source_id'] in all_ids and edge['target_id'] in all_ids}
-    folded_count = len(all_ids - {row.node_id for row in app.graph_rows()})
-    lens_count = len(app.nodes) - len(all_ids)
-    scope = f'Local {app.node_label(app.graph_root)} / {app.graph_depth} hop' if app.graph_root else 'All'
-    hidden_count = len({row.node_id for row in app.graph_rows()}) - len(scene.boxes)
-    visibility = f'{len(visible)}/{len(scene.boxes)} visible'
-    if clipped:
-        visibility += f' ({clipped} clipped)'
-    counts = visibility
-    if hidden_count:
-        counts += f' · {hidden_count} hidden by scope / {len(all_edges) - len(scene.routes)} edges'
-    else:
-        counts += f' · {len(scene.routes)} edges'
-    footer = f'{counts} · {scope}{more}'
-    if hidden or outside:
-        unavailable = ('Offscreen: ' + ' '.join(app.node_label(key) for key in hidden) if hidden else '')
-        if outside:
-            unavailable += (' · ' if unavailable else '') + 'Outside scope: ' + ' '.join(app.node_label(key) for key in sorted(outside))
-        scope_count = f' · {hidden_count} hidden by scope' if hidden_count else ''
-        footer = visibility + more + scope_count + ' · r follows · ' + unavailable
-    footer = f"{folded_count} {'filtered' if app.search else 'folded'} · " + footer
-    if lens_count:
-        footer += f' · {lens_count} outside lens'
-    frame.put(y + height - 1, x + 2, footer, 'muted', width - 4)
+    return visible, clipped, hidden, outside, selected_edge, focused_edges

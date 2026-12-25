@@ -538,9 +538,12 @@ comprehension and host behavior remain separate from frame timings and CI.
 
 ### Centered argument and shared paths
 
-The default wide terminal keeps All on the left. The central node has space
-for its representative statement. The graph places targets on the left and
-sources on the right, with arrows pointing to targets. Nearby shows siblings
+The default wide terminal keeps All on the left. Lay out the entire unfolded
+argument by depth and draw the part that fits, including partial cards. Keep
+the original layout width when a reader or editor occupies the right side.
+Emphasize incident links and dim more distant branches. A shared observation
+stays on the map while any occurrence remains visible. Arrows point to
+recorded targets regardless of which node has focus. Nearby shows siblings
 of this occurrence. The All column marks support, challenge and qualification
 independently from indentation. A mixed group uses ± and the relation reader
 exposes individual connections. Count hidden edges by key, including those at

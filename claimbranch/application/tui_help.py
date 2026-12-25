@@ -38,6 +38,7 @@ def bindings(app):
         ('; ?', 'All actions'),
         ('/', 'Find node'),
         ('f', 'Fit graph'),
+        *([('H J K L', 'Pan the map · Esc recenters')] if graph and getattr(app, 'argument', None) else []),
         (',', 'Spacing and mouse settings'),
         ('Tab', 'Graph controls / switch pane'),
         ('Esc', 'Go back'),

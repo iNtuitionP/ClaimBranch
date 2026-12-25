@@ -21,6 +21,10 @@ htmlcov/
 /.tmp/
 /.worktrees/
 
+# Local demo dependencies and rendered assets. Keep source and lockfiles visible.
+/tools/demo-video/node_modules/
+/tools/demo-video/public/generated/
+
 # Machine-specific environment and credentials. Keep safe examples reviewable.
 .env
 .env.*

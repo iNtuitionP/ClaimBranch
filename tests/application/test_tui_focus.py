@@ -867,8 +867,61 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         self.t.key(' ')
         f=compose(app,187,52)
         self.assertIn('Folded  ! 1  ~ 0',f.plain())
-        self.assertNotIn('obs-1',f.graph_hits)
+        # Only the folded occurrence disappears. The shared observation is
+        # still drawn via its other, open owner.
+        self.assertNotIn(path, [r.path for r in app.rows()])
+        self.assertIn('obs-1', f.graph_hits)
         self.assertIn(app._paths['obs-1'],[r.path for r in app.rows()])
+
+    def test_card_crops_the_same_unfolded_map_and_keeps_siblings(self):
+        app = self.app
+        app.select('claim-comparison')
+        full = compose(app, 187, 52)
+        scene = graph_scene(app)
+        self.assertEqual(set(app.nodes), set(full.graph_hits))
+        self.assertIn('claim-pruning', full.graph_hits)
+        self.t.screen = SimpleNamespace(getmaxyx=lambda: (52, 187))
+        self.t.key('enter')
+        card = compose(app, 187, 52)
+        self.assertIs(scene, graph_scene(app))
+        self.assertIn('claim-pruning', card.graph_hits)
+        self.assertIn('claim-comparison', card.graph_hits)
+        original = app.argument.pan
+        app.argument.wheel(app, Wheel(178, 10, dy=5), 187, 52)
+        self.assertFalse(app.argument.key(app, 'L'))
+        self.assertEqual(original, app.argument.pan)
+        self.assertLess(len(card.graph_hits), len(full.graph_hits))
+        self.assertTrue(all(x + w < app.argument.layout(187, 52, True).end
+                            for x, y, w, h in card.graph_hits.values()))
+        self.t.key('escape')
+        self.assertEqual(full.graph_hits, compose(app, 187, 52).graph_hits)
+
+    def test_pan_clips_hits_and_clicks_unrelated_claim_without_changing_evidence(self):
+        app = self.app
+        app.select('claim-comparison')
+        path = app.selected_path
+        f = compose(app, 120, 38)
+        scene = graph_scene(app)
+        for key in ('L', 'J', ']', 'page-down'):
+            self.t.key(key)
+        shifted = compose(app, 120, 38)
+        self.assertNotEqual(f.graph_hits, shifted.graph_hits)
+        self.assertEqual(path, app.selected_path)
+        self.assertIs(scene, graph_scene(app))
+        self.t.key('escape')
+        self.assertEqual(f.graph_hits, compose(app, 120, 38).graph_hits)
+        compose(app, 80, 24)
+        scene = graph_scene(app)
+        box = scene.boxes['claim-pruning']
+        app.argument.follow = False
+        app.argument.pan = box.x + 2, box.y + 1
+        clipped = compose(app, 80, 24)
+        rect = clipped.graph_hits['claim-pruning']
+        self.assertEqual((box.width - 2, box.height - 1), rect[2:])
+        self.assertIn((*rect, ('node', 'claim-pruning')), clipped.argument_hits)
+        app.argument.act(app, ('node', 'claim-pruning'))
+        self.assertEqual('claim-pruning', app.selected_id)
+        self.assertTrue(app.argument.follow)
 
     def test_mouse_binds_the_painted_occurrence_and_ignores_stale_release(self):
         from claimbranch.application.tui import panes

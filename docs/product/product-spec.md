@@ -875,7 +875,10 @@ writing revision. The editor must distinguish session input, a privately saved
 draft and a reviewed change.
 
 
-The default workspace keeps All beside the selected argument and Nearby. A
+The default workspace keeps All beside the selected argument and Nearby.
+Selection emphasizes direct relationships while retaining the whole unfolded
+argument. Opening a card narrows the visible area of the same map. Any part
+of a sibling card inside that area stays visible and selectable. A
 shared observation has one identity and multiple uses. Selecting a use keeps
 its displayed parent and its particular evidence relation. Tree nesting alone
 makes no scientific claim. A folded branch must disclose how many distinct
