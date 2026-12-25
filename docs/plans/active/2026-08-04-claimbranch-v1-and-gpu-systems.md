@@ -5849,6 +5849,22 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-25 — W6 qualification and native live check. At 75f6896,
+  [branch CI](https://github.com/iNtuitionP/ClaimBranch/actions/runs/51678161810)
+  passed all five jobs after retrying a macOS runner allocation failure.
+  Linux and macOS each passed 75 publication, 209 contract, 1,771 application,
+  22 harness and 23 security tests. Both built the same ZIP as the local
+  188-file artifact (SHA-256 a90149452e6d26d27fb16fca8514c6581a53d61484d1e79b3e5683380b8f0d5c).
+  Stopped the redundant pre-final local run after hosted verification.
+  In that extracted ZIP on macOS with pyte 0.8.2, submitted one synthetic
+  question about distinguishing better writing from rubric gaming to Claude
+  Code 2.1.356 (Opus 5.5). The native hook cited @C. The assistant used
+  graph-authoring and returned one unrun blind comparison. The graph showed
+  the pending tests link to that claim. Opened its objective, conditions
+  and metric in Proposals, dismissed it and exited cleanly. The private
+  project checkpoint matched its pre-run bytes. No live Codex, Gemini,
+  managed edit, scientific adoption or real-paper claim follows from this.
+
 - [x] 2026-12-24 22:25 UTC — W6
   [#41](https://github.com/iNtuitionP/ClaimBranch/issues/41). Built from
   36ce0b7. Implemented pane preferences and the v1 reader. Red cache and
