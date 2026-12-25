@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClaimBranch · Research in the terminal</title>
+  <meta name="description" content="Follow an experiment into two claims, ask Claude Code for a draft and review a revision. Six short terminal demos.">
+  <meta property="og:title" content="ClaimBranch — Structure your research. Build it with AI.">
+  <meta property="og:description" content="See how claims, evidence and experiments fit together in a terminal graph.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://intuitionp.github.io/ClaimBranch/">
+  <meta property="og:image" content="https://intuitionp.github.io/ClaimBranch/social.png">
+  <meta property="og:image:alt" content="A higher rubric score and a lower blind win rate connected to one claim in ClaimBranch.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="player.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="https://github.com/iNtuitionP/ClaimBranch">
+      <svg width="35" height="32" viewBox="0 0 64 58" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">
+        <path d="M15 28h3c17 0 12-19 28-19M18 28c17 0 12 19 28 19"/>
+        <circle cx="8" cy="28" r="6"/><circle cx="53" cy="9" r="7"/><circle cx="53" cy="47" r="7"/>
+      </svg>ClaimBranch
+    </a>
+    <a class="install" href="https://github.com/iNtuitionP/ClaimBranch#quick-start">Try it on GitHub ↗</a>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Did the writing get better?</h1>
+      <p>Extra words raised the rubric score from 7.2 to 8.1. In a blind comparison, the longer essays won only 35% of the votes. Explore what those results let you claim.</p>
+    </div>
+    <div class="workspace">
+      <section aria-label="Demo player">
+        <video playsinline muted controls preload="none" poster="media/05-subclaim.png" aria-label="Add a subclaim with Claude Code"></video>
+        <div class="details" aria-live="polite">
+          <h2 id="title">Add a subclaim with Claude Code</h2>
+          <p id="description">Ask for a child of the selected claim. Review the proposed wording and parent, then save a draft. The dashed line shows where it belongs.</p>
+        </div>
+        <div class="actions">
+          <button id="jump" hidden></button>
+          <a id="download" href="media/05-subclaim.mp4" download>Download MP4 ↓</a>
+          <button id="next" hidden>Next →</button>
+        </div>
+        <p id="error" role="status" hidden>Playback failed. Try the MP4 download below the video.</p>
+      </section>
+      <nav aria-label="Choose a walkthrough">
+        <h2>With Claude Code</h2>
+        <a href="#create" data-file="05-subclaim" aria-current="true">Add a subclaim <span>0:27</span></a>
+        <a href="#revision" data-file="06-revision">Revise a claim <span>0:35</span></a>
+        <a href="#claude" data-file="04-assistant">Ask about a claim <span>0:25</span></a>
+        <h2>On the graph</h2>
+        <a href="#trace" data-file="01-trace">Trace the evidence <span>0:15</span></a>
+        <a href="#draft" data-file="02-draft">Add a thought <span>0:13</span></a>
+        <a href="#edit" data-file="03-edit">Refine the scope <span>0:12</span></a>
+        <noscript>Enable JavaScript to switch clips, or download the first MP4 above.</noscript>
+      </nav>
+    </div>
+  </main>
+  <footer>
+    <p>Recorded in the personal workspace with a synthetic paper. Claude Code ran in the embedded terminal. The review reason is illustrative. We hid account details and local paths, shortened waits and added camera moves and pointer cues.</p>
+    <a href="https://github.com/iNtuitionP/ClaimBranch/issues">Give feedback ↗</a>
+  </footer>
+</body>
+</html>
