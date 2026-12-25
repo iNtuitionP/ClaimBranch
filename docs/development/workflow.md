@@ -21,7 +21,9 @@ credentials, and remain reviewable.
 
 `.gitignore` excludes Python environments/caches, root `build/` and `dist/`,
 root `.artifacts/`, `.cache/`, `.local/`, `tmp/`, `.tmp/`, `.worktrees/`, local
-environment files and known per-user agent settings/session locations. Safe
+environment files and known per-user agent settings/session locations. Under
+`tools/demo-video/`, only `node_modules/` and `public/generated/` are excluded
+by the demo rules. Keep scripts, manifests and lockfiles reviewable. Safe
 `.env.example` and `.env.sample` files remain eligible for tracking. Use `dist/`
 for locally built release ZIPs and `.artifacts/` for synthetic check output;
 publish release artifacts separately from source. Private research, live
