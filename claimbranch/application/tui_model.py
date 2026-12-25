@@ -652,6 +652,18 @@ class TerminalWorkspace:
             self.collapsed.difference_update(path[:-1])
         self.link_index = self.scroll = 0
 
+    def siblings(self, rows=None):
+        """Visible occurrences under the same displayed parent, including references."""
+        parent = self.selected_path[:-1]
+        return [row for row in (self.rows() if rows is None else rows) if row.path[:-1] == parent]
+
+    def hidden_relations(self):
+        """Count each relation under the folded path once, including reference leaves."""
+        path = self.selected_path
+        return {edge['key']: edge for row in self._outline_rows
+                if len(row.path) > len(path) and row.path[:len(path)] == path
+                for edge in row.edges}
+
     def move(self, amount):
         rows = self.rows()
         if not rows:

@@ -467,3 +467,145 @@ class DisclosureTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class ArgumentSplitEditorTests(unittest.TestCase):
+    setUp = CardEditTests.setUp
+    terminal = CardEditTests.terminal
+
+    def start(self):
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui_argument import Argument
+        store = self.enterContext(PersonalProjectStore.create(self.work, project_id=self.project.project_id))
+        store.save(self.project, preview=self.preview)
+        term = self.terminal(store, size=(24,80))
+        term.app.argument = Argument()
+        return store,term
+
+    def test_f6_cannot_transfer_input_from_an_active_editor(self):
+        store,t = self.start()
+        t.key('enter')
+        ui=graph_edit_ui(t)
+        t.key(('paste','source still open'))
+        buf=ui.fields[ui.field][1]
+        pending=buf.text,buf.cursor
+        t.key('terminal-focus')
+        self.assertEqual('graph-edit-text',t.modal)
+        self.assertFalse(t.app.argument.assistant)
+        self.assertEqual(pending,(buf.text,buf.cursor))
+
+    def test_enter_opens_statement_with_safe_caret_and_one_step_return(self):
+        from claimbranch.application.tui import panes
+        store,t = self.start()
+        app = t.app
+        before=store.load().work.payload
+        path=app.selected_path
+        t.key('enter')
+        self.assertEqual('graph-edit-text',t.modal)
+        ui=graph_edit_ui(t)
+        self.assertEqual('statement',ui.fields[ui.field][0])
+        self.assertEqual([(0,22),(22,29),(51,29)],[(x,w) for _,x,y,w,h in panes(app,80,24)])
+        for w,h in ((80,24),(79,24),(80,23),(120,38),(187,52),(48,18),(80,24)):
+            t.screen=SimpleNamespace(getmaxyx=lambda:(h,w))
+            frame=ui.draw(compose(app,w,h))
+            self.assertIn('EDIT CARD', frame.plain())
+            y,x=frame.cursor
+            self.assertTrue(0<=y<h-3 and 0<=x<w)
+            if w>=80 and h>=24:
+                self.assertGreaterEqual(x,panes(app,w,h)[-1][1])
+                for name in (' All ','ARGUMENT GRAPH',' Nearby '):
+                    self.assertIn(name,frame.plain())
+        t.key('escape')
+        app.recovery.save(app)
+        self.assertEqual(before,store.load().work.payload)
+        self.assertEqual(path,app.selected_path)
+        self.assertEqual('outline',app.focus)
+
+    def test_click_another_node_keeps_editor_on_original_owner(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryClick
+        store,t = self.start()
+        app=t.app
+        t.key('enter')
+        self.assertEqual('graph-edit-text',t.modal)
+        ui=graph_edit_ui(t)
+        t.key(('paste',' **설명**'))
+        frame=ui.draw(compose(app,80,24))
+        t._paint_layout=(80,24,tuple(panes(app,80,24)),t.modal)
+        t._paint_card_actions=(t._paint_layout,t.reader_click_context(),frame.card_actions)
+        t._argument_hits=frame.argument_hits
+        t._paint_graph_context=t.graph_click_context()
+        for x in (21,22,50,51):
+            t.key(PrimaryClick(x,3))
+            self.assertEqual('graph-edit-text',t.modal)
+        x,y,*_=next(hit for hit in frame.argument_hits if hit[-1]==('tree',('T',)))
+        t.key(PrimaryClick(x,y))
+        self.assertEqual(('T',None),(app.selected_id,t.modal))
+        app.recovery.save(app)
+        t.key('enter')
+        self.assertNotIn('설명',ui.fields[ui.field][1].text)
+        t.key('escape')
+        app.select('C')
+        t.key('enter')
+        self.assertIn('설명',ui.fields[ui.field][1].text)
+        self.assertEqual(self.project.work.history.manifest(),store.load().work.history.manifest())
+
+    def test_checkpoint_footer_recovery_and_reverting_a_saved_draft(self):
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+        from claimbranch.application.tui_argument import Argument
+        store,t = self.start()
+        t.key('enter')
+        ui=graph_edit_ui(t)
+        t.key(('paste','!'))
+        t.app.recovery.save(t.app)
+        self.assertIn('Draft saved privately',ui.draw(compose(t.app,80,24)).plain())
+        t.key('escape')
+        for expected in (True,False):
+            project=store.load()
+            app=project_workspace(project)
+            app.recovery=PersonalProjectRecovery(store,app,project)
+            app.argument=Argument()
+            app.select('C')
+            t.app=app
+            t.key('enter')
+            self.assertEqual(expected,ui.fields[ui.field][1].text.endswith('!'))
+            if expected:
+                self.assertIn('Draft saved privately',ui.draw(compose(app,80,24)).plain())
+                t.key('backspace')
+            t.key('escape')
+            app.recovery.save(app)
+        self.assertFalse(app.card_edits)
+        self.assertEqual(self.project.work.history.manifest(),store.load().work.history.manifest())
+
+    def test_session_never_populates_another_recovery_with_the_same_ids(self):
+        from claimbranch.application.tui_argument import Argument
+        store,t=self.start()
+        t.key('enter')
+        t.key(('paste',' private thought'))
+        t.key('escape')
+        original=t.app
+        t.app=self.terminal(store).app
+        t.app.argument=Argument()
+        t.key('enter')
+        ui=graph_edit_ui(t)
+        self.assertNotIn('private thought',ui.fields[ui.field][1].text)
+        t.key('escape')
+        t.app=original
+        t.key('enter')
+        self.assertIn('private thought',ui.fields[ui.field][1].text)
+
+    def test_failed_checkpoint_is_never_labelled_saved(self):
+        store,t=self.start()
+        t.buffers=[]
+        t.key('enter')
+        ui=graph_edit_ui(t)
+        t.key(('paste',' **보존**'))
+        original=store.load().payload
+        with patch.object(store,'save',side_effect=OSError('synthetic full disk')):
+            self.assertFalse(t.checkpoint())
+        self.assertIn('보존',ui.fields[ui.field][1].text)
+        self.assertEqual(original,store.load().payload)
+        text=ui.draw(compose(t.app,80,24)).plain()
+        self.assertNotIn('Draft saved privately',text)
+        self.assertIn('not confirmed',text)

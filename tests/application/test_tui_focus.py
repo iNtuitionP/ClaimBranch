@@ -730,5 +730,213 @@ class FocusCardTests(unittest.TestCase):
             compose(self.app, 180, 46)
 
 
+
+class ArgumentWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        from claimbranch.application.tui_argument import Argument
+        self.app = TerminalWorkspace(replay_example('manual', paper=True), ai_off=True)
+        self.app.collapsed.clear()
+        self.app.argument = Argument()
+        self.t = Terminal.__new__(Terminal)
+        self.t.app, self.t.modal = self.app, None
+        self.t.screen = SimpleNamespace(getmaxyx=lambda: (38, 120))
+        self.app.mouse_scroll = True
+
+    def test_assistant_tabs_are_presentation_only_and_bound_to_mouse_focus(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryClick
+        app,t=self.app,self.t
+        before=app.paper.history.manifest()
+        t.key('g')
+        t.key('terminal-focus')
+        self.assertEqual(['all','assistant'], [p[0] for p in panes(app,120,38)])
+        self.assertFalse(getattr(t,'live_terminal',None))
+        self.assertIn('Choose a CLI',compose(app,120,38).plain())
+        sent=[]
+        pane=app.embedded_terminal=SimpleNamespace(focused=False,key=sent.append,draw=lambda *a,**kw:None)
+        for tab in (True,False,True):
+            frame=compose(app,120,38)
+            t._paint_layout=(120,38,tuple(panes(app,120,38)),None)
+            t._paint_graph_context=t.graph_click_context()
+            t._argument_hits=frame.argument_hits
+            x,y,*_=next(hit for hit in frame.argument_hits if hit[-1]==('tab',tab))
+            t.key(PrimaryClick(x,y))
+            self.assertEqual(tab,pane.focused)
+            if tab:
+                t.key(';')
+                t.key('t')
+        self.assertEqual([';','t']*2,sent)
+        t.key('terminal-focus')
+        self.assertIn('ARGUMENT GRAPH',compose(app,120,38).plain())
+        self.assertIs(pane,app.embedded_terminal)
+        self.assertTrue(app.argument.tree_focus)
+        t.key('enter')
+        self.assertEqual('detail',app.focus)
+        t.key('terminal-focus')
+        self.assertEqual(['all','embedded'], [p[0] for p in panes(app,120,38)])
+        self.assertEqual(before,app.paper.history.manifest())
+
+    def test_private_selection_clears_the_actual_hook_except_a_deliberate_pin(self):
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+        live=self.t.live_terminal=LiveTerminal(self.t)
+        self.addCleanup(live.close)
+        self.app.select('obs-1')
+        key=live.client_request(dict(action='begin',client='Claude Code',key=live.picker_key))['key']
+        def cite():
+            return live.client_request(dict(action='cite',key=key))
+        self.assertIn('edit_turn',cite())
+        self.app.argument.overlay.choose('private')
+        self.assertIsNone(live.caption().node_id)
+        self.assertIsNone(cite())
+        self.assertIsNone(live.turn)
+        self.app.argument.overlay.choose(None)
+        self.t.key('A')
+        self.app.argument.overlay.choose('private')
+        self.assertEqual('obs-1',cite()['id'])
+        self.t.key('D')
+        self.app.argument.overlay.choose(None)
+        self.assertIsNone(cite())
+        self.assertIsNone(live.turn)
+        self.t.key('D')
+        self.assertEqual('obs-1',cite()['id'])
+
+    def test_siblings_stay_under_the_displayed_parent(self):
+        app = self.app
+        path = ('thesis','claim-comparison','obs-1')
+        app.select('obs-1', path=path)
+        before = app.paper.history.manifest()
+        for key in ('g','right','up'):
+            self.t.key(key)
+            self.assertEqual(path, app.selected_path)
+        self.t.key('down')
+        self.assertEqual(path[:-1]+('obs-2',), app.selected_path)
+        self.t.key('down')
+        self.assertEqual('obs-2', app.selected_id)
+        self.t.key('up')
+        self.t.key('left')
+        self.assertEqual(path[:-1], app.selected_path)
+        self.assertEqual(before, app.paper.history.manifest())
+
+    def test_occurrence_and_typed_edges_in_all_and_nearby(self):
+        app = self.app
+        app.select('claim-comparison')
+        for w,h in [(80,24),(120,38),(187,52)]:
+            f = compose(app,w,h)
+            for name in (' All ', 'ARGUMENT GRAPH',' Nearby ','↗','+ supports','! challenges','~ qualifies'):
+                self.assertIn(name, f.plain())
+            self.assertNotIn('2 Experiments', f.plain())
+            self.assertEqual([w]*h,[cell_width(row) for row in f.plain().splitlines()])
+        self.assertIn('C1 qualifies T', f.plain())
+        self.assertIn('C1 part of T', f.plain())
+        self.assertIn('E1 supports C1', f.plain())
+        self.assertTrue(any(hit[-1]==('tree',('thesis','claim-comparison','obs-1')) for hit in f.argument_hits))
+
+    def test_wheel_and_fold_preserve_selection(self):
+        app = self.app
+        app.select('claim-comparison')
+        self.t.key(' ')
+        text = compose(app,120,38).plain()
+        self.assertIn('▶',text)
+        path = app.selected_path
+        for direction in (500,-500):
+            self.t.wheel(Wheel(4,10,dy=direction))
+            compose(app,120,38)
+            self.assertEqual(path, app.selected_path)
+
+    def test_exact_badges_folds_and_back_from_shared_use(self):
+        app = self.app
+        for e in app.view['relations']:
+            if e['source_id']=='obs-1' and e['type']=='supports':
+                e['type']='challenges' if e['target_id']=='claim-comparison' else 'qualifies'
+        app._build_outline()
+        path=('thesis','claim-comparison','obs-1')
+        app.select('obs-1',path=path)
+        f=compose(app,187,52)
+        self.assertIn('E1 challenges C1',f.plain())
+        self.assertIn('E1 qualifies C3',f.plain())
+        self.assertEqual(2,sum(1 for *_,(k,v) in f.argument_hits if k=='tree' and v[-1]=='obs-1'))
+        for x,y,w,h,(kind,target) in f.argument_hits:
+            if kind=='tree' and target[-1]=='obs-1':
+                self.assertEqual('!' if path==target else '~',f.plain().splitlines()[y].split('E1')[1].strip()[0])
+        for key in ('g','g'):
+            self.t.key(key)
+        self.assertEqual(app._paths['obs-1'],app.selected_path)
+        self.t.key('escape')
+        self.assertEqual(path,app.selected_path)
+        self.t.key('left')
+        self.t.key(' ')
+        f=compose(app,187,52)
+        self.assertIn('Folded  ! 1  ~ 0',f.plain())
+        self.assertNotIn('obs-1',f.graph_hits)
+        self.assertIn(app._paths['obs-1'],[r.path for r in app.rows()])
+
+    def test_mouse_binds_the_painted_occurrence_and_ignores_stale_release(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryButton, PrimaryClick
+        app,t=self.app,self.t
+        path=('thesis','claim-comparison','obs-1')
+        f=compose(app,120,38)
+        t._paint_layout=(120,38,tuple(panes(app,120,38)),None)
+        t._paint_graph_context=t.graph_click_context()
+        t._argument_hits=f.argument_hits
+        x,y,*_=next(hit for hit in f.argument_hits if hit[-1]==('tree',path))
+        t.key(PrimaryButton(x,y,True))
+        app.collapsed.add('claim-comparison')
+        t.key(PrimaryButton(x,y,False))
+        self.assertEqual(('thesis',),app.selected_path)
+        app.collapsed.clear()
+        t.key(PrimaryClick(x,y))
+        self.assertEqual(path,app.selected_path)
+        self.assertTrue(app.argument.tree_focus)
+        t.key('right')
+        self.assertEqual(path,app.selected_path)
+
+    def test_select_parent_and_toggle_only_at_disclosure(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryClick
+        app,t=self.app,self.t
+        path=('thesis','claim-comparison')
+        for action in ('tree','fold'):
+            f=compose(app,120,38)
+            t._paint_layout=(120,38,tuple(panes(app,120,38)),None)
+            t._paint_graph_context=t.graph_click_context()
+            t._argument_hits=f.argument_hits
+            x,y,*_=next(hit for hit in f.argument_hits if hit[-1]==(action,path))
+            t.key(PrimaryClick(x,y))
+            self.assertEqual(path,app.selected_path)
+            self.assertEqual(action=='fold',app.selected_id in app.collapsed)
+
+    def test_proposal_click_has_priority_and_keeps_owner(self):
+        from unittest.mock import patch
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryClick
+        app,t=self.app,self.t
+        card=SimpleNamespace(anchor='thesis',id='idea',heading='Draft',title='Check this',relation=None)
+        app.native_proposal_cards=[card]
+        t.screen=SimpleNamespace(getmaxyx=lambda:(52,187))
+        f=compose(app,187,52)
+        t._paint_layout=(187,52,tuple(panes(app,187,52)),None)
+        t._paint_graph_context=t.graph_click_context()
+        t._argument_hits=f.argument_hits
+        t._paint_proposal_hits=f.proposal_hits
+        x,y,*_=f.proposal_hits['idea']
+        with patch('claimbranch.application.native_graph_proposals.pending_plans', return_value=[card]):
+            t.key(PrimaryClick(x,y))
+        self.assertEqual('llm-review',t.modal)
+        self.assertEqual(('thesis',),app.selected_path)
+
+    def test_disconnected_and_identical_titles_use_ids(self):
+        app=self.app
+        app.view['relations']=[e for e in app.view['relations'] if 'anchor' not in (e['source_id'],e['target_id'])]
+        app.nodes['anchor']['content']['title']=app.title('thesis')
+        app._build_outline()
+        app.select('anchor')
+        self.assertIn('Unlinked',compose(app,120,38).plain())
+        self.t.key('up')
+        self.assertEqual('thesis',app.selected_id)
+        self.t.key('down')
+        self.assertEqual(('anchor',),app.selected_path)
+
+
 if __name__ == '__main__':
     unittest.main()

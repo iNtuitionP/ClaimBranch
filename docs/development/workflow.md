@@ -730,19 +730,62 @@ EOF at the creation prompt cancels before writing. Interrupted/failed setup may
 retain incomplete disposable children: preserve them and retry in a fresh private
 folder with working Git. The command does not delete or overwrite those children.
 
+At 80×24 or larger, start in Argument. Press **g** to focus All. Up and Down
+stay under the displayed parent. Left folds or goes to the parent. Right
+expands or enters a child. **↗** marks a shared reference. Right stays there.
+Use **g** on a reference in All to visit its original and **Esc** to return.
+In Argument, browse the connections with **[** and **]**. Press **r** to read
+individual relations, including parallel links. **+** indicates supports,
+**!** challenges and **~** qualifies. **Space** folds the selected branch.
+**\*** expands the tree. Scroll All without changing the selected record.
+
+On a saved active main paper, **Enter** opens the selected card at the
+statement, question or objective. **Tab** changes fields. Use **/** on an
+empty line for Markdown and **Ctrl+P** for a preview. **Esc** goes back one
+step. The footer distinguishes temporary input from a saved private draft. A
+saved draft still needs **Ctrl+S** and separate review to change the record.
+
+Private links do not establish support. When a target is missing, open **r**
+on its draft and choose a new target. Detach with **x** to keep the draft
+unlinked.
+
+Select a private draft and press **p**. Choose a parent with Left or Right and
+use Tab to write your own claim sentence and scope. To propose an edge, choose
+an observation, a relation and a reason. **Ctrl+S** opens comparison. Read to
+the end and press **k** to keep the candidates outside selection. Use Space in
+the candidate list to select the changes you want reviewed. The original draft
+remains private. See [ADR
+0041](../architecture/decisions/0041-private-candidate-bindings.md).
+
+Use F6 or click Assistant to switch the right pane without starting a client.
+Use ; then t to choose or return to a CLI. Click All for graph keys. A pins a
+recorded citation or resumes following, D detaches or resumes following. A
+private selection alone supplies no citation. A separate pin stays visible. F6
+returns to Argument with the process alive. While editing, leave the editor
+first.
+
+Press comma, then select All width or Card width with the arrow keys. Left and
+Right adjust the preview. Enter keeps the widths and Esc cancels. Personal
+projects remember the widths in the private graph-view/v2 sidecar. Prior view
+files remain readable. A saved experiment view returns to a reachable record
+in Argument. Reopen with no active CLI or review.
+
 Use **Add node**, **Add branch** and **Connect** above either graph.
 Press **Tab** to focus a button and **Enter** to open it. Press **;** then
 **?** for Actions, or press **;** then **t** for the LLM terminal.
-**Add node** opens on the title in a saved personal paper. Press **Enter**
-to keep a draft card without selecting a type. **Ctrl+T** opens the built-in
-types. **Esc** returns to the title and keeps the text typed so far.
-Use **Open argument drafts** in Actions to return to a kept card after
-reopening the project. A new title is left outside selected scientific
-changes. Write a claim or unrun experiment and
-keep it before choosing its connection. In the draft list, **g** opens the
-graph and **c Connect** on the disconnected card chooses its claim.
-Keep the form to reuse that card's identity. **Add branch** fills the parent
-from the selected claim. **Connect** starts an edge from an eligible card
+In Argument, **Add node** starts a private idea beside the selected record.
+Write a title and press **Enter**, or use **Tab** to write Markdown and
+**Ctrl+S** to keep both fields. Select a project type, template or built-in
+scientific draft below the title. **Add branch** includes branch templates.
+Use **Ctrl+O** for the template library. **Esc** returns to the title.
+
+A private card is marked **DRAFT**. Press **Enter** to edit it, **c** to
+link it, **r** to reconnect or detach a link and **Delete** to review
+removal. **t** saves a card template and **b** a branch template. On the
+graph **Ctrl+_** undoes a private action and **Ctrl+Y** redoes it. These
+stacks are local to the current session and graph. **Esc** returns to the
+recorded argument. Scientific drafts remain available from **Open argument
+drafts** in Actions. **Connect** on a recorded card starts a scientific edge
 and asks for the other endpoint, direction and relationship. On the graph,
 click the other card or select it with the arrows and press **Enter**.
 **Tab** opens the endpoint list, which also includes eligible cards outside
@@ -764,9 +807,10 @@ unrun plan. The comparison lists its affected links. The action may ask
 you to reassign a dependent claim or plan first. **; ? → Removed nodes**
 shows the original card, the reason and writing saved with its owner.
 
-Read a selected observation with **Enter** or **d**, or click the selected
-observation in the graph. When a folded card has children, Enter expands it
-first. The reader shows the recorded value and authored Markdown, then the
+Press **d** for the full reader. In the main workspace a click selects a
+node. Use the disclosure triangle to expand or fold it. For a read-only
+record, **Enter** opens the reader beside the argument. The full reader
+shows the recorded value and authored Markdown, then the
 connections. Use **Left/Right** to choose a connection and **Enter** to follow
 it, or click the connection text. **Esc** restores the prior reader location.
 **r** opens the exact connection inspector. When connected claims share
@@ -784,7 +828,7 @@ path.
 Open **Templates** while adding a card. Choose a card or branch template or
 create a named type for this project. Existing template names and Markdown
 can be edited from the library. The **Playground** control appears after the
-first save and reopens the draft graph. From this graph, a researcher can edit
+first save and reopens the library. From the argument, a researcher can edit
 a draft card, connect it to another draft or to an existing record, and save
 the card or its branch as a template. Branch templates keep titles, Markdown
 headings and linked record references. Check the card and link preview before
@@ -797,8 +841,8 @@ kind. You can also begin with an empty field or choose a single format.
 
 Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
-inside the ClaimBranch screen. At 112 columns or wider the graph and CLI are
-side by side. Click either visible panel to give it keyboard focus when mouse
+inside the ClaimBranch screen. The Argument workspace keeps All next to the CLI
+at 80 × 24 and above. Other graph layouts split at 112 columns. Click either visible panel to give it keyboard focus when mouse
 input is enabled. Click a visible graph card to select it and focus the
 graph in the same action. This also works in the graph without a CLI.
 Clicking an empty part of the graph or the CLI panel preserves selection.

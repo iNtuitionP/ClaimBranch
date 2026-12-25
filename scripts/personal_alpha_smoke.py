@@ -99,6 +99,10 @@ def run_personal_smoke(*, profile="episode"):
         if list(work.iterdir()): raise ValueError('Dry run wrote personal work')
         with Terminal() as t:
             t.launch(*init); t.expect('Type create'); t.send('create\r','ARGUMENT GRAPH')
+            t.expect('Nearby')
+            t.send(',', 'VIEW SETTINGS')
+            t.send('jjjj ' + chr(12), '+4 columns')
+            t.send(chr(13), 'View settings kept')
             t.send('?', 'Shortcuts'); t.send('\x1b')
             t.open_actions()
             t.send('\x1b[B'*8+'\n','DRAFT A RESULT')
@@ -142,7 +146,15 @@ def run_personal_smoke(*, profile="episode"):
             t.send('\x1b[200~다른 장치에서도 재현되는가?\x1b[201~\x13','PERSONAL RECORD PREVIEW')
             t.resize(80,24); t.send('\x1b[F\x0c','Enter record')
             t.send('\n','Personal research recorded and saved'); t.close_app()
-            t.launch('open','--directory',str(work)); t.expect('PERSONAL'); t.close_app()
+            t.launch('open','--directory',str(work)); t.expect('PERSONAL')
+            t.expect('ARGUMENT GRAPH')
+            t.send(',', 'VIEW SETTINGS')
+            t.expect('+4 columns')
+            t.send(chr(27))
+            t.close_app()
+        cache = json.loads((work/'ui-view.json').read_bytes())
+        if cache['schema'] != 'claimbranch.graph-view/v2' or cache['workspace']['tree_adjust'] != 4:
+            raise ValueError('Saved pane width missing')
         with PersonalProjectStore(work) as store:
             project=store.load(); saved=project.payload; view=project.work.history.view('main')
             if len(project.work.history.episodes())!=2: raise ValueError('Later question not retained')
@@ -159,6 +171,8 @@ def run_personal_smoke(*, profile="episode"):
         command('restore','--directory',str(restored),'--archive-directory',str(backup),'--dry-run','--json')
         if list(restored.iterdir()): raise ValueError('Restore preview wrote work')
         command('restore','--directory',str(restored),'--archive-directory',str(backup),'--json')
+        if (restored/'ui-view.json').exists():
+            raise ValueError('Layout leaked into the research backup')
         with PersonalProjectStore(restored) as store:
             if store.load().payload!=saved: raise ValueError('Restored saved content differs')
         with PersonalProjectStore(work) as saved:

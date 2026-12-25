@@ -69,6 +69,8 @@ class CardDocument:
         for text,style in signals:
             if text.startswith(('Source ·','Needs review ·')):
                 alerts.extend((line,style) for line in wrap(text,measure))
+        if len(alerts)>max(1,h-10):
+            alerts=alerts[:max(0,h-11)]+[("More source notes · Ctrl+G","warning")]
         for i,(text,style) in enumerate(alerts):frame.put(y+3+i,body_x,text,style,measure)
         body_y=y+3+len(alerts)
         rows=[];cursor=None;active_start=0
@@ -121,5 +123,11 @@ class CardDocument:
         frame.put(frame.height-3,2,'Ctrl+S Review changes   '+action+'   Esc Back','top_accent',frame.width-4)
         frame.put(frame.height-2,2,'Tab Next section · Ctrl+P Preview · Ctrl+O All fields · Ctrl+G History','top_muted',frame.width-4)
         notice=ui.fields[ui.field][1].notice or ui.card_notice
-        frame.put(frame.height-1,2,notice or 'Unrecorded edits stay in this session until you review and record.','top_muted',frame.width-4)
+        previous = getattr(app.recovery,'previous_input',None)
+        retained = getattr(app,'card_edits',{}).get(ui.key)
+        checkpointed = bool(retained and previous and retained in previous[1].get('card_edits',()))
+        status = ('Draft saved privately · No recorded change' if checkpointed else
+                  'Session only · No recorded change')
+        failure = getattr(app,'recovery_error',None)
+        frame.put(frame.height-1,2,failure or notice or status,'top_warning' if failure else 'top_muted',frame.width-4)
         return frame

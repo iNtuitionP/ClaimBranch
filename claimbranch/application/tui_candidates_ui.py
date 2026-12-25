@@ -862,11 +862,15 @@ class CandidatesUI:
                         footer += ' · r read'
             else:
                 items = []
+                from .private_adoption import private_origins
+                private=private_origins(self.app)
                 for key, record in self.items().items():
                     status = ('SELECTED' if key in self.work.selected else 'OMITTED') if key in self.work.records else 'UNKEPT FORM'
                     if key in self.inputs and key in self.work.records:
                         status += ' · UNKEPT EDITS'
                     kind_label = 'UNRUN PLAN' if record['kind'] == 'experiment-plan' else record['kind'].upper()
+                    if key in private:
+                        status+=' · Private source · Author unknown'
                     items.append((status + ' / ' + kind_label, self.record_text(record)))
                 footer = 'Enter edit · n claim · i interpretation · l link · p plan · g graph · Esc map'
                 selected = list(self.items().values())[min(self.index, len(items) - 1)] if items else None

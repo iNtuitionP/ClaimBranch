@@ -226,7 +226,10 @@ class JudgmentRecovery:
             value = _collect_snapshot(app, active)
         except ContractError as error:
             raise WritingInputError(str(error)) from error
-        if previous is not None and basis == previous[0] and _same_snapshot(value, previous[1]):
+        baseline = previous[1] if previous is not None else None
+        if baseline and getattr(self, 'personal_project', False) and getattr(app, 'argument', None):
+            baseline = dict(baseline, selection=value['selection'])
+        if previous is not None and basis == previous[0] and _same_snapshot(value, baseline):
             self._store_call(self.store.verify_unchanged)
             self.previous_input = previous
             return

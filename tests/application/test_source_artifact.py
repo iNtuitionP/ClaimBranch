@@ -27,7 +27,10 @@ class SourceArtifactTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             with zipfile.ZipFile(first) as archive:
                 names = archive.namelist()
-                self.assertEqual(184, len(names))
+                self.assertEqual(188, len(names))
+                for module in ('tui_argument','tui_private_graph','private_adoption','tui_adoption'):
+                    self.assertIn(f'claimbranch/application/{module}.py',names)
+                self.assertFalse(any('cb-ux.' in name or 'offline-preview' in name for name in names))
                 self.assertIn('claimbranch/application/llm_terminal_client.py', names)
                 self.assertIn('claimbranch/application/tui_llm_terminal.py', names)
                 self.assertIn('claimbranch/application/tui_embedded_terminal.py', names)

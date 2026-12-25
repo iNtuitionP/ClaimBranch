@@ -536,6 +536,50 @@ The implementation should make technical defects reproducible on owned data,
 then collect one short actual Herdr reading/scrolling observation. Human
 comprehension and host behavior remain separate from frame timings and CI.
 
+### Centered argument and shared paths
+
+The default wide terminal keeps All on the left. The central node has space
+for its representative statement. The graph places targets on the left and
+sources on the right, with arrows pointing to targets. Nearby shows siblings
+of this occurrence. The All column marks support, challenge and qualification
+independently from indentation. A mixed group uses ± and the relation reader
+exposes individual connections. Count hidden edges by key, including those at
+reference leaves. A shared record can still be visible on a different path.
+
+### Card beside the graph
+
+Enter on an editable record keeps the tree, focus and Nearby in place and
+gives the right half of the argument area to the Markdown editor. At 80×24 the
+three panes use 22, 29 and 29 columns. Smaller supported sizes use a full
+editor. Scrolling or resizing retains the field and owner. A click on a
+different node closes the card and selects that occurrence.
+
+### Private ideas in the same graph
+
+Project cards have distinct draft aliases and related-to connections. Retain
+the recorded occurrence under a private selection. Template choices expand
+below the new title. A branch is one reversible action. A missing target
+remains visible for repair, with no manufactured record.
+
+### From private writing to a claim
+
+Show the original private title, Markdown and reference IDs alongside the
+separate candidate sentence, scope and parent. A connection has an explicit
+observation source, relation and rationale. The preview ends with a separate
+keep action. The existing scientific review remains responsible for recording
+any selected change.
+
+The Argument and Assistant tabs switch the right pane. F6 preserves tree focus
+across a round trip. A click in the native pane transfers keyboard focus. The
+CLI controls its prompt and renders its own text. App chat keeps its separate
+question buffer. An active editor keeps its input until the researcher leaves
+it.
+
+All and Card each offer a width adjustment in four-column steps. The 80 × 24
+split keeps minimum widths of 22, 29 and 29. Keep preferences when the window
+shrinks. Esc cancels the preview. Restore validated tree position, never a
+hidden editor or active assistant.
+
 ## Compact graph and focus expansion
 
 Research and implementation brief, 2026-11-14. The owner requests small default

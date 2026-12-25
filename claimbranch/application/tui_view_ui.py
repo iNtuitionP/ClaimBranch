@@ -1,4 +1,4 @@
-"""Reversible, session-only presentation settings over the current graph."""
+"""Reversible graph settings. Only confirmed pane widths persist in personal work."""
 from .tui_model import wrap
 
 
@@ -14,6 +14,14 @@ OPTIONS = (
 )
 
 
+WIDTHS = (-8, -4, 0, 4, 8)
+WIDTH_NAMES = tuple(f"{n:+} columns" if n else "Auto" for n in WIDTHS)
+PANE_OPTIONS = (
+    ('tree_adjust', 'All width', WIDTHS, WIDTH_NAMES, 'Adjust the left tree. Narrow windows keep room for the graph.'),
+    ('card_adjust', 'Card width', WIDTHS, WIDTH_NAMES, 'Adjust the editor beside the argument.'),
+)
+
+
 class ViewUI:
     def __init__(self, terminal):
         self.terminal = terminal
@@ -25,6 +33,11 @@ class ViewUI:
 
     def open(self):
         self.before = self.app._navigation()
+        self.ui = getattr(self.app, 'argument', None)
+        self.options = OPTIONS
+        if self.ui:
+            self.options += PANE_OPTIONS
+            self.ui.saved_widths = self.ui.tree_adjust, self.ui.card_adjust
         self.preferences = self.app.graph_spacing, self.app.graph_pinned
         self.mouse_before = self.app.mouse_scroll
         self.index = 0
@@ -33,6 +46,9 @@ class ViewUI:
 
     def key(self, event):
         if event == 'escape':
+            if self.ui:
+                self.ui.tree_adjust, self.ui.card_adjust = self.ui.saved_widths
+                self.ui.saved_widths = None
             self.app._restore_navigation(self.before)
             self.app.graph_spacing, self.app.graph_pinned = self.preferences
             self.app.mouse_scroll = self.mouse_before
@@ -43,13 +59,16 @@ class ViewUI:
             return
         elif event == 'enter':
             self.terminal.modal = None
-            self.app.message = 'View settings kept for this session. , opens settings.'
+            if self.ui:
+                self.ui.saved_widths = None
+            self.app.message = 'View settings kept. , opens settings.'
         elif event in ('up', 'down', 'k', 'j', 'tab', 'backtab'):
-            self.index = (self.index + (-1 if event in ('up', 'k', 'backtab') else 1)) % len(OPTIONS)
+            self.index = (self.index + (-1 if event in ('up', 'k', 'backtab') else 1)) % len(self.options)
         elif event in ('left', 'right', ' '):
-            field, _, values, _, _ = OPTIONS[self.index]
-            current = values.index(getattr(self.app, field))
-            setattr(self.app, field, values[(current + (-1 if event == 'left' else 1)) % len(values)])
+            field, _, values, _, _ = self.options[self.index]
+            owner = self.ui if self.index >= len(OPTIONS) else self.app
+            current = values.index(getattr(owner, field))
+            setattr(owner, field, values[(current + (-1 if event == 'left' else 1)) % len(values)])
             if field == 'mouse_scroll' and hasattr(self.terminal, 'mouse'):
                 self.terminal.mouse.set(self.app.mouse_scroll)
                 self.app.mouse_scroll = self.terminal.mouse.enabled
@@ -57,6 +76,8 @@ class ViewUI:
                 self.app.graph_fullscreen = self.before['graph_fullscreen'] if self.app.graph_pinned == self.preferences[1] else False
             self.app.graph_follow = True
         elif event == 'r':
+            if self.ui:
+                self.ui.tree_adjust = self.ui.card_adjust = 0
             self.app.graph_spacing, self.app.density, self.app.graph_pinned = 'balanced', 'compact', False
             self.app.graph_fullscreen = self.before['graph_fullscreen'] if not self.preferences[1] else False
             self.app.graph_follow = True
@@ -70,13 +91,17 @@ class ViewUI:
         w, h = min(frame.width - 2, 66), min(frame.height - 2, 22)
         x, y = (frame.width - w) // 2, (frame.height - h) // 2
         frame.box(x, y, w, h, 'VIEW SETTINGS', True)
-        frame.put(y + 2, x + 2, 'Live preview · session only', 'muted', w - 4)
-        for index, (field, label, values, names, description) in enumerate(OPTIONS):
-            row = y + 3 + index * 3
+        frame.put(y + 1, x + 2, 'Preview · personal projects remember pane widths', 'muted', w - 4)
+        capacity = (h - 5) // 2
+        offset = max(0, self.index - capacity + 1)
+        for index in range(offset, min(len(self.options), offset + capacity)):
+            field, label, values, names, description = self.options[index]
+            owner = self.ui if index >= len(OPTIONS) else self.app
+            row = y + 2 + (index - offset) * 2
             chosen = index == self.index
-            frame.put(row, x + 2, ('› ' if chosen else '  ') + label + ' · ' + names[values.index(getattr(self.app, field))],
+            frame.put(row, x + 2, ('› ' if chosen else '  ') + label + ' · ' + names[values.index(getattr(owner, field))],
                       'selected_meta' if chosen else 'heading', w - 4)
-            for line, text in enumerate(wrap(description, w - 8)[:2]):
+            for line, text in enumerate(wrap(description, w - 8)[:1]):
                 frame.put(row + 1 + line, x + 4, text, 'body', w - 8)
         frame.put(y + h - 3, x + 2, '↑↓ choose · ←→ / Space change · r defaults', 'accent', w - 4)
         frame.put(y + h - 2, x + 2, 'Enter keep · Esc cancel', 'accent', w - 4)

@@ -34,7 +34,8 @@ class CitedTurn:
 
 
 def selected_record(app, *, verify=False, node_id=None):
-    if app.navigation != 'graph':
+    ui = getattr(app, 'argument', None)
+    if app.navigation != 'graph' or (node_id is None and ui and ui.overlay.selection):
         return None
     view = app.view
     if verify:
@@ -49,9 +50,11 @@ class LiveTerminal:
     def __init__(self, terminal):
         self.terminal = terminal
         self.pane = None
+        self.external = False
         self.embedded = None
         self.hook_seen = False
         self.connected = False
+        self.detached = False
         self.pinned = None
         self.cached_key = None
         self.cached_record = None
@@ -94,6 +97,7 @@ class LiveTerminal:
         argv = [sys.executable, '-I', str(Path(llm_terminal_client.__file__).resolve()),
                 'picker' if pyte is None else 'embedded-picker', str(self.endpoint), self.picker_key]
         if pyte is None:
+            self.external = True
             self.pane = launch_host(folder, argv, replace_shell=True)
         else:
             self.embedded = EmbeddedTerminal(pyte, folder, argv, 76, 24)
@@ -111,7 +115,16 @@ class LiveTerminal:
         fcntl.flock(self.lease, fcntl.LOCK_UN)
         return not self.connected and time.monotonic()-self.started < 60
 
+    def toggle_detach(self):
+        self.detached = not self.detached
+        self.pinned = self.cached_record = self.cached_key = None
+        self.terminal.app.message = ('Detached · No citation. D resumes following selection.'
+                                     if self.detached else 'Following the selected node.')
+
     def toggle_pin(self):
+        if self.detached:
+            self.toggle_detach()
+            return
         if self.pinned is not None:
             self.pinned = None
             self.terminal.app.message = 'Chat context follows the selected node.'
@@ -130,6 +143,9 @@ class LiveTerminal:
 
     def resolve(self, *, verify=False):
         app = self.terminal.app
+        if self.detached:
+            self.notice = 'Detached · No citation.'
+            return None
         if self.project != app.view['project_id']:
             return None
         pin = self.pinned
@@ -140,7 +156,8 @@ class LiveTerminal:
 
     def citation(self, *, verify=False):
         app = self.terminal.app
-        key = (app.view['project_id'], app.view['episode_id'], app.view['ref'],
+        ui = getattr(app, 'argument', None)
+        key = (ui.overlay.selection if ui else None, self.detached, app.view['project_id'], app.view['episode_id'], app.view['ref'],
                app.view['digest'], app.selected_id, app.navigation)
         if verify or key != self.cached_key:
             self.cached_key = key
@@ -314,7 +331,11 @@ class LiveTerminal:
             if chat and chat.current:
                 chat.focus = None
                 chat.current.pane_open = False
-            self.embedded.focused = True
+            ui = getattr(self.terminal.app, 'argument', None)
+            if ui:
+                ui.switch(self.terminal.app, True)
+            else:
+                self.embedded.focused = True
             return
         if not self.pane:
             return
@@ -360,6 +381,7 @@ def open_terminal(terminal):
             current.close()
             raise
         terminal.live_terminal = current
-        terminal.app.message = 'LLM terminal open · choose a CLI and enable its prompt hook.'
+        terminal.app.message = ('Embedded emulator unavailable · using external LLM terminal.' if current.external
+                                else 'LLM terminal open · choose a CLI and enable its prompt hook.')
     except (ContractError, OSError, ValueError, subprocess.SubprocessError) as error:
         terminal.app.message = 'LLM terminal unavailable · ' + str(error)

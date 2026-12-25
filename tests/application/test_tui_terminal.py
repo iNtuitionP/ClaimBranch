@@ -63,15 +63,25 @@ class TerminalProcessTests(unittest.TestCase):
                                         cwd=ROOT, env=env, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         **({'start_new_session': True} if no_job_control else {'process_group': 0}))
 
+    def test_all_sibling_navigation_in_actual_terminal(self):
+        self.launch(navigation='graph', ai_off=True)
+        self.expect('Nearby')
+        self.send('g', 'Siblings')
+        self.send('\x1b[C\x0c', 'C2 / MAIN')
+        self.send('\x1b[B\x0c', 'C1 / MAIN')
+        self.send('\x1b[A\x0c', 'C2 / MAIN')
+        self.send('q')
+        self.assert_restored(0)
+
     def test_main_graph_buttons_and_command_prefix_in_real_terminal(self):
         self.resize(120, 38)
         self.launch(navigation='graph', ai_off=True, monochrome=True)
         self.expect('[Add node]')
         self.expect('[Connect]')
-        self.send('\x1b[<0;10;8M\x1b[<0;10;8m', 'ADD NODE')
+        self.send('\x1b[<0;34;7M\x1b[<0;34;7m', 'ADD NODE')
         self.expect('Unrun experiment')
         self.send('\x1b', 'ARGUMENT GRAPH')
-        self.send('\x1b[<0;34;8M\x1b[<0;34;8m', 'Choose card')
+        self.send('\x1b[<0;58;7M\x1b[<0;58;7m', 'Choose card')
         self.send('\t', 'FROM / SOURCE')
         self.send('\x1b', 'WRITE A SCIENTIFIC CHANGE')
         self.send('\x1b', 'YOUR ARGUMENT DRAFTS')
@@ -112,7 +122,8 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('*\x0c', 'All records unfolded')
         self.send('/obs-1\n', 'obs-1')
         self.send('\x1b')
-        self.send('\n\x0c', 'Connected claims')
+        self.send('\n\x0c', 'Read only')
+        self.send('d\x0c', 'Connected claims')
         self.expect('0.4 percentage points')
         # Match the launched process's layout when computing painted targets.
         app = TerminalWorkspace(replay_example('manual', paper=True), layout='three', ai_off=True)
@@ -172,7 +183,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.resize(180, 46)
         self.launch(navigation='graph', ai_off=True, monochrome=True)
         self.expect('ARGUMENT GRAPH')
-        self.send('*', '10/10 visible')
+        self.send('*\x0c', '10/10 visible')
         self.send('/obs-1\n', 'obs-1')
         self.send('\x1b')
         self.send('\x0c', 'mask seed 42')
@@ -281,22 +292,106 @@ class TerminalProcessTests(unittest.TestCase):
         self.launch(personal_arguments=['open', '--directory', str(fixture.work)])
         self.expect('ARGUMENT GRAPH')
         self.send('\t\r', 'Enter Keep draft')
-        self.send('\x1b[200~What did the rubric miss?\x1b[201~\x14', 'CHOOSE TYPE')
-        self.send('\x1b', 'What did the rubric miss?')
-        self.send('\r', 'DRAFT CARD')
-        self.send('\x1b', 'YOUR ARGUMENT DRAFTS')
-        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('\x1b[200~What did the rubric miss?\x1b[201~\r', 'Private draft saved')
+        self.send('\x0c', 'What did the rubric miss?')
         self.send('q')
         self.assert_restored(0)
         with PersonalProjectStore(fixture.work) as store:
             saved = store.load()
-        app = project_workspace(saved)
-        work = next(iter(app.review.candidate_works.values()))
-        record = next(iter(work.records.values()))
-        self.assertEqual('What did the rubric miss?', record['body']['statement'])
-        self.assertEqual('', record['body']['role'])
-        self.assertNotIn(record['id'], work.selected)
+        card, = saved.playground['cards']
+        self.assertEqual('What did the rubric miss?', card['title'])
+        self.assertIsNone(card['type_id'])
+        self.assertFalse(project_workspace(saved).review.candidate_works)
         self.assertEqual(fixture.project.work.history.manifest(), saved.work.history.manifest())
+
+    def test_private_thought_on_shared_reference_survives_restart(self):
+        from copy import deepcopy
+        from application.test_argument_registration import ImportedProjectTests
+        from application.test_argument_import import fixture
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.personal_archive import split_personal_backup
+        value=fixture()
+        claim,edge=deepcopy(value['records'][1]),deepcopy(value['records'][4])
+        claim['id']='K'
+        claim['body']['basis_ids']=['F']
+        claim['mappings'][-1]['transformation']='Renamed edge'
+        edge['id']='F'
+        edge['body']['target_id']='K'
+        for mapping in edge['mappings']:
+            if mapping['target']=='/target_id':
+                mapping['transformation']='Renamed claim'
+        value['records'].extend((claim,edge))
+        value['selected_ids'].append('K')
+        helper=ImportedProjectTests()
+        with patch('application.test_argument_registration.fixture',return_value=value):
+            helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        self.resize(187,52)
+        arguments=['open','--directory',str(helper.work)]
+        self.launch(personal_arguments=arguments)
+        self.expect('AI OFF')
+        self.send('*g\x1b[C\x1b[B\x1b[C\x0c','g Original · E1 supports C2')
+        self.send('g\x0c','E1 supports C1')
+        self.send('\x1b')
+        self.send('\x0c','g Original · E1 supports C2')
+        self.send('\t\r','Enter Keep draft')
+        self.send('Test both readings\t\x1b[200~## Limits\n두 주장 검토\x1b[201~\x13','Private draft saved')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            saved=store.load()
+            self.assertEqual(saved.payload,split_personal_backup(store.backup()).payload)
+        draft,=saved.playground['cards']
+        import json
+        cache=json.loads((helper.work/'ui-view.json').read_bytes())
+        self.assertEqual(draft['id'],cache['workspace']['draft'])
+        self.assertNotIn('Test both readings',str(cache))
+        self.assertEqual('## Limits\n두 주장 검토',draft['markdown'])
+        link,=saved.playground['links']
+        self.assertEqual(draft['id'],link['source']['id'])
+        self.assertEqual({'kind':'record','id':'O'},link['target'])
+        self.output=b''
+        self.launch(personal_arguments=arguments)
+        self.expect('ARGUMENT GRAPH')
+        self.expect('Draft · Enter Edit')
+        self.send('*\x0c','Test both readings')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            reopened=store.load()
+        self.assertEqual(saved.playground,reopened.playground)
+        self.assertEqual(helper.project.work.history.manifest(),reopened.work.history.manifest())
+
+    def test_private_thought_claim_requires_manual_selection_in_real_terminal(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectStore
+        from claimbranch.application.tui_project import project_workspace
+        helper=ImportedProjectTests()
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        self.resize(120,38)
+        self.launch(personal_arguments=['open','--directory',str(helper.work)])
+        self.expect('ARGUMENT GRAPH')
+        self.send('\t\r','Enter Keep draft')
+        self.send('Compare the two readings\r','Private draft saved')
+        self.send('p','Draft a claim')
+        self.send('\x1b[C\tThe rubric has limits\tThis task\x13','Compare private source')
+        self.send('\x1b[F\x0c','Keep outside selection')
+        self.send('k','YOUR ARGUMENT DRAFTS')
+        self.expect('Author unknown')
+        self.send('\x1b')
+        self.send('q')
+        self.assert_restored(0)
+        with PersonalProjectStore(helper.work) as store:
+            saved=store.load()
+            work,=project_workspace(saved).review.candidate_works.values()
+            self.assertFalse(work.selected)
+            self.assertEqual('The rubric has limits',next(iter(work.records.values()))['body']['statement'])
+            self.assertEqual(helper.project.work.history.manifest(),saved.work.history.manifest())
 
     def test_playground_library_inserts_the_reviewed_branch_in_a_real_terminal(self):
         from application.test_argument_registration import ImportedProjectTests
@@ -319,9 +414,8 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\t\t\t\t\r', '[Branch templates]')
         self.send('2\r', 'Add branch')
         self.expect('Repeatable follow-up')
-        self.send('\r', 'Playground drafts')
-        self.send('\x1b', '[Branch templates]')
-        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('\r', 'Private draft saved')
+        self.send('\x0c', 'ARGUMENT GRAPH')
         self.send('q')
         self.assert_restored(0)
         with PersonalProjectStore(fixture.work) as store:
@@ -361,6 +455,34 @@ class TerminalProcessTests(unittest.TestCase):
         self.expect('ARGUMENT GRAPH');self.send('d\x0c','Thesis')
         self.expect('Rubric improvement');self.send('q');self.assert_restored(0)
 
+    def test_personal_argument_enter_and_unfinished_return_in_real_terminal(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_project import PersonalProjectStore
+        helper=ImportedProjectTests()
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        with PersonalProjectStore.create(helper.work,project_id=helper.project.project_id) as store:
+            store.save(helper.project,preview=helper.preview)
+        for attempt in range(2):
+            self.output=b''
+            self.resize(120,38)
+            self.launch(personal_arguments=['open','--directory',str(helper.work)])
+            self.expect('ARGUMENT GRAPH')
+            self.send('\r\x0c','EDIT CARD')
+            self.expect('Nearby')
+            if not attempt:
+                self.send('\x1b[200~\n**계속 작성**\x1b[201~','계속 작성')
+                self.resize(79,24)
+                self.send('\x0c','계속 작성')
+                self.resize(80,24)
+                self.send('\x0c','Nearby')
+            self.send('\x0c','계속 작성')
+            self.send('\x1b')
+            self.send('q')
+            self.assert_restored(0)
+            with PersonalProjectStore(helper.work) as store:
+                self.assertEqual(helper.project.work.history.manifest(),store.load().work.history.manifest())
+
     def test_n_card_slash_scope_help_and_record_return_in_actual_terminal(self):
         from application import test_graph_edits as prior
         from claimbranch.application.personal_project import PersonalProjectStore,PersonalProjectRecovery
@@ -394,7 +516,9 @@ class TerminalProcessTests(unittest.TestCase):
         self.output=b'';self.launch(personal_arguments=['open','--directory',str(helper.work)])
         self.expect('ARGUMENT GRAPH');self.send('n','EDIT CARD')
         self.send('\t\x0c','Statement');self.expect('## 추가 단서');self.send('\t\x0c','Scope')
-        self.expect('이번에 측정한 조건');self.send('\x1b');self.send('\x1b');self.send('q');self.assert_restored(0)
+        # The narrower split wraps the original scope. Read it again on a wide terminal.
+        self.resize(187,52)
+        self.send('\x0c','이번에 측정한 조건');self.send('\x1b');self.send('\x1b');self.send('q');self.assert_restored(0)
 
     def test_personal_init_writing_resize_restart_without_device_keys(self):
         from claimbranch.application.personal_project import PersonalProjectStore
@@ -1634,7 +1758,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.launch(navigation="graph", monochrome=True)
         self.expect("ARGUMENT GRAPH")
         self.expect('ARGUMENT GRAPH')
-        self.send('*', '10/10 visible · 15 edges')
+        self.send('*\x0c', '10/10 visible · 15 edges')
         self.send("/obs-1\n", "obs-1")
         self.send("\x1b")
         self.send("\n", "Connected claims")
@@ -1664,7 +1788,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.resize(220, 52)
         self.launch(navigation='graph')
         self.expect('ARGUMENT GRAPH')
-        self.send('*', '10/10 visible')
+        self.send('*\x0c', '10/10 visible')
         self.send('/obs-1\n', 'obs-1')
         self.send('\x1b')
         self.send('l\x0c', '5/5 visible')
@@ -1687,7 +1811,7 @@ class TerminalProcessTests(unittest.TestCase):
         with patch.dict(os.environ, {"LINES": "60", "COLUMNS": "200"}):
             self.launch(navigation="graph")
         self.expect('ARGUMENT GRAPH')
-        self.send('*', '/10 visible')
+        self.send('*\x0c', '/10 visible')
         self.expect('15 edges')
         addresses = [(int(y), int(x)) for y, x in re.findall(rb"\x1b\[(\d+);(\d+)H", self.output)]
         self.assertTrue(addresses)
@@ -1702,7 +1826,7 @@ class TerminalProcessTests(unittest.TestCase):
         self.resize(220, 52)
         self.launch(navigation="graph")
         self.expect('ARGUMENT GRAPH')
-        self.send('*', '10/10 visible · 15 edges')
+        self.send('*\x0c', '10/10 visible · 15 edges')
         self.send("\x1b[" + "9" * 80 + "q")
         self.send("\x1b[999q\x1b[999s\x1b[9992~\r\n\r!@#$%")
         self.expect("READ")

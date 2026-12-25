@@ -10,6 +10,287 @@ last_reviewed: 2026-11-23
 This is a living plan. Keep `Progress`, `Surprises & Discoveries`, `Decision
 Log`, and `Outcomes & Retrospective` current as work proceeds.
 
+## Argument workspace integration
+
+Planned 2026-12-24 from the approved offline design and GitHub main
+`7d50343`. This is the next sequence after the
+[graph controls delivery](#visible-graph-controls-and-command-prefix).
+The first useful result is a researcher opening an existing paper with AI
+off, following one shared observation across two claims, writing a thought
+and returning to the same argument. The
+[graph requirements](../../product/product-spec.md#7-interaction-and-visual-character)
+and [private Playground decision](../../architecture/decisions/0040-private-playground-templates.md)
+govern the distinction between navigation, working ideas and scientific use.
+Keep the English shell and authored text in its original language. Rebuild
+the interactions in the shipped TUI. The disposable preview, its synthetic
+dataset, paths and simulated replies are outside the runtime.
+
+### Delivery order and ownership
+
+Build W1 → W2 → W3 as the first working AI-off journey. Show the real
+project at W1 and W3. Keep the six outcomes distinct. W4 and W5 both
+depend on the W3 selection and draft boundaries. Continue W4 when an
+optional native host is unavailable. W6 repeats the integrated journey
+against an extracted artifact. Record results in [Progress](#progress).
+
+Use one application process and the existing private project checkpoint.
+Keep a record ID distinct from its displayed occurrence and from a
+private draft ID. Key transient work by project, episode, ref, owner and
+revision. Keep the recorded query unchanged when composing additional
+draft rows. The scientific writer, private draft writer, presentation
+cache and native client each keep their existing responsibilities.
+A preview, screen change or background response cannot authorize a write.
+
+### Implementation checklist
+
+- [x] **W1. Navigate a real argument.** Start with a failing focus and
+  rendering case in `tests/application/test_tui_focus.py`. Use the same
+  occurrence path, revision, record ID and typed edges in `tui_model.py`,
+  `tui_graph.py` and `tui.py`. Keep All at the left. On the right show
+  one centered Argument with Nearby below, including reachable experiments.
+  Retain evidence traversal and old project compatibility without a second
+  primary lens selector. In All, arrows up/down stop at sibling boundaries
+  under the same displayed parent. Left/right collapse, ascend, expand or
+  descend. Scrolling leaves selection intact. Use indentation, disclosure
+  triangles and node icons. Distinguish shared references with ↗. Show
+  `+ supports`, `! challenges` and `~ qualifies` by occurrence in an aligned
+  column, with text and endpoints in the graph. Handle parallel edges
+  explicitly. Count hidden challenge and qualification edges by identity
+  on folds. Test a shared observation challenging one claim and qualifying
+  another, disabled AI, disconnected nodes and the expanded 673-node case.
+  Compare selection, arrow direction, endpoints and unchanged history.
+
+  **Implementation.** Share one pane layout between drawing, hit testing
+  and focus routing in `claimbranch/application/tui.py`. Invalidate stale
+  click targets on resize, fold or revision change. Add sibling movement
+  specific to All in `tui_model.py` using the visible row's parent path.
+  Preserve linear navigation in search and menus. On a shared reference
+  Right stays at that leaf. Enter opens the card on the same path. Expose
+  the jump to the primary occurrence as an explicit action with Esc
+  return. Assert the exact parent path after each key, including at the
+  first and last sibling. Nearby browses peers of the selected occurrence.
+  Keep IDs, direction and individual reasons
+  accessible when multiple edges share a row. Use a neutral group label
+  with inspectable members for mixed relations. Never infer support from
+  indentation. Show the focused node's representative statement with a
+  continuation cue when clipped. Test a shared leaf, identical titles,
+  a detached card, a folded objection, search return and a wheel burst at
+  the final row. Compare warm frame time and key responsiveness with the
+  [existing measurements](#checkpoint-and-graph-responsiveness-implementation-plan)
+  on the same host, dimensions and fixture. Record measured differences.
+
+- [x] **W2. Open and edit in place.** Click selects. Enter on a graph node
+  opens its card in the right half of the area beside All. Keep Argument
+  and Nearby visible. Compose the existing Markdown document and editor
+  within pane bounds. Place the caret in editable content. Keep fixed
+  section names, field rules, source review and correction history. Esc
+  returns one level, including the original occurrence and input focus.
+  Preserve unsaved text on a pane change. Returning from Assistant starts
+  with the card closed. Check mouse hit regions after a resize and reopen
+  a saved revision, a failed save and an unfinished multilingual draft.
+  At the 80×24 three-pane minimum, the new workspace uses zero outer
+  margins and gaps. Allocate 22 columns for All and 29 each for Argument
+  and Card, including borders. Use half-open ranges [0,22), [22,51) and
+  [51,80). Leave legacy pane calculations outside this mode unchanged.
+  Reduce the graph to its focused card and compact adjacent
+  links, keep one Nearby row, wrap and scroll the editor and retain a
+  visible caret. Esc restores the previous graph width and selection.
+  Below the supported layout size keep the existing safe resize behavior
+  and pending text.
+
+  **Implementation.** Route keyboard and pointer selection to the same
+  owner. Adapt `tui_card_document.py`, `tui_graph_edit.py` and the existing
+  Markdown renderer. Highlight the active field, support Tab between
+  fields and the empty-line slash menu. Keep content-only editing distinct
+  from changing a typed property. Save recorded changes through comparison,
+  rationale and recheck. Esc unwinds one menu, followed link or card at a
+  time. Clicking another node closes the card and selects that occurrence
+  without opening a new card. Preserve the prior owner's unfinished edit.
+  Where editing is unavailable, show the reader with the reason. Test an
+  observation correction and a plain note independently. Distinguish a
+  session buffer from a checkpointed draft in the UI and on restart.
+  Scope editor sessions to the project, episode, ref and record.
+  Recheck the base history before reusing input. Preserve stale text for
+  comparison. A different project or ref with matching IDs must never
+  show the first buffer. Opening an unchanged card creates no new work
+  revision despite the existing save hook. Test 79×24, 80×23, 80×24 and
+  120×38 transitions and clicks on both sides of each divider. At 48×18
+  and above when the three panes cannot fit, use compact navigation and
+  a full reader with one-step return. Keep the guard below 48×18.
+
+- [x] **W3. Capture and rearrange thoughts.** Keep Add node, Branch and
+  Connect visible. Expand choices in place using project-local types,
+  editable Markdown templates and branch templates. Add reversible private
+  draft operations for creation, attachment, detachment, removal and
+  reconnection to `playground.py` and its project work path. Use stable IDs
+  and commit a branch as a unit. Undo/redo must preserve other drafts and
+  shared evidence. Keep text undo local to its editor. Reopen, compare
+  IDs after undo/redo, inject a failed write and restore an exact backup.
+  Before W4 run the first complete AI-off journey through a PTY. Follow a
+  shared observation from one claim to the other, return with Esc to the
+  exact first occurrence, write and save a private thought there, restart
+  and recover the same thought and link. Compare accepted history before
+  and after. The test must distinguish the two paths to the same record.
+
+  **Implementation.** Compose a display-only overlay from private cards
+  and related links in the active episode/ref instead of opening a second
+  graph. Route draft actions through `tui_playground.py`. Record-only
+  actions must resolve against the underlying recorded view. Use distinct
+  endpoints even when draft and record titles match. Preserve unlinked
+  drafts and show unresolved attachments if a recorded endpoint disappears.
+  Keep a bounded, session-local undo stack per project and context. Each
+  graph action records its affected private items and inverse as one unit.
+  Invalidate redo on a new edit. Revalidate the expected private state
+  before undo or redo. Use the existing verified checkpoint for each
+  mutation. Advance history and visible selection only after success.
+  Restart restores the saved graph, with empty undo stacks. Test stale
+  context, failed undo, branch insertion twice and replay after reopening.
+  Within a branch template, identify links by typed endpoints in the
+  template. After insertion the v1 project links enforce uniqueness by
+  episode, ref and typed source/target pair. Use that tuple with the
+  project ID as the link key. Preserve the role separately. Never use an
+  array index or label. A rewire removes
+  the old key and inserts the new key atomically. Undo restores the prior
+  key and role. Remove the first of three links and check selection on
+  the third before and after undo. Show a missing recorded target as an
+  unresolved reference with its original ID and repair actions. Never
+  invent a record or let a missing endpoint become a citation.
+  Keep freeform capture available without declaring evidence or authoring
+  a rationale. Use existing limits and show the actual rule on refusal.
+
+- [x] **W4. Turn a draft into a reviewed record.** Map a selected freeform
+  idea to a typed candidate with the original text, source links and known
+  AI influence available for comparison. Keep the draft recoverable.
+  Require the researcher to choose a legal scientific relation, direction
+  and rationale. A private related-to link, tree position or generated
+  suggestion never supplies this choice. Preserve existing record review,
+  removal and correction semantics. Reversing a recorded decision requires
+  a new reviewed change. Test cancellation, duplicate submit, stale
+  revisions, mixed authorship and a shared observation after removal.
+
+  **Implementation.** Begin with a freeform thought → claim candidate
+  and an explicitly chosen existing observation → claim connection.
+  Resolve a real recorded work owner before calling `paper_candidates.py`.
+  Allow an unlinked idea to remain private until its owner is chosen.
+  Preview the exact title, text, scope, original draft and directed links.
+  Reuse `tui_candidates_ui.py`, `paper_proposal_work.py` and the existing
+  approval and recovery paths. Respect the
+  [native draft lineage](../../architecture/decisions/0038-native-reasoning-card-drafts.md).
+  Preserve known contributions and mark missing provenance honestly.
+  No text field can establish that an experiment ran. Review each
+  connection separately from placing a claim in the hierarchy. Keep a
+  stable draft-to-candidate binding so retry returns the prior candidate
+  or reports a stale conflict. Bind the private draft ID and content
+  revision to the chosen owner and candidate ID in one checkpoint. A
+  submitted operation must remain recognizable after process restart,
+  even if acknowledgement was interrupted after a successful write.
+  Test edits on either side of the mapping,
+  loss of the owner, refusal and reopen. If a durable binding needs a
+  schema extension, version it with prior-reader fixtures, generated
+  schema checks, lossless private restore and a decision record before
+  writing the new form. Keep private draft text out of scientific exports.
+
+- [x] **W5. Work with a real assistant.** Switch the right workspace with
+  visible Argument and Assistant tabs, F6 or the existing semicolon then t
+  action from the graph. Keep All visible. Reuse the native terminal,
+  citation and proposal paths. The CLI owns its authentication and text.
+  Align ClaimBranch-owned messages, context and prompt. Clearly distinguish
+  app chat from native CLI output. Preserve a live client across tab changes.
+  Test follow, pin, detach, keyboard ownership, a proposal for A arriving
+  after selection moves to B, and refusal without side effects. An
+  unavailable embedded emulator must be visible. An external pane alone
+  cannot establish in-frame acceptance. Verify AI-off and controlled PTY
+  paths first, then the actual installed clients on synthetic projects.
+  Keep live submissions subject to existing explicit consent.
+
+  **Implementation.** Exercise the embedded path early with a local child
+  and `pyte==0.8.2` before relying on native-client evidence. Keep
+  `tui_chat.py` question buffers separate from `tui_embedded_terminal.py`
+  and the `tui_llm_terminal.py` citation bridge. Switching a tab only
+  changes presentation. Launch a client through the explicit picker.
+  In Follow mode resolve the current eligible record at submission. For
+  private drafts, stale records or detached context show no citation and
+  clear any previously resolved automatic citation. Show a deliberate pin
+  separately and recheck its owner and revision. Preserve submitted turn
+  identity through focus changes. Resolve from the visible typed selection
+  before using any cached record. A selected private draft must never
+  inherit the last recorded subject in Follow mode. Test the actual cite
+  hook returning no attachment and no edit turn. With a visible valid pin,
+  only that explicitly pinned record may be attached. After citing A,
+  move to B and deliver A's proposal before another submission. It belongs
+  to A. After a later cite or client replacement, the old turn must be
+  refused. Check B remains unchanged in both cases. Retain the current
+  single active turn and graph review. Check zero new submissions merely
+  from navigating the graph, no stale fallback, late
+  replies and duplicate delivery. Test literal prefix input and preexisting
+  client exit behavior. Inspect actual client rendering separately from
+  app-owned prompt alignment. Never replay a question to test a resize.
+
+- [x] **W6. Resume and qualify the packaged workspace.** Make pane widths
+  adjustable and extend the bounded private view cache compatibly for
+  layout and tree position. Restore valid selection, folds and widths
+  after restart. Constrain widths after resize. Ignore stale or foreign
+  cache entries. Never restore an approval, launch a provider on open or
+  store conversation text in presentation state. Check old view files,
+  missing nodes, corruption, interruption and clean restart. Test the
+  extracted package on a new project and a populated project. Verify the
+  existing macOS and Linux checks on the delivery revision.
+
+  **Implementation.** Use the W1 layout calculation in `tui_view_ui.py`
+  and persist only bounded, validated presentation values through
+  `tui_view_state.py`. Use a closed `claimbranch.graph-view/v2` schema
+  for new fields and a separate v1 reader. Default older caches to
+  Argument, map a valid evidence selection to a reachable occurrence
+  and fall back safely when the stored path no longer resolves. Write
+  the new format only on a successful cache save. Make incompatible or
+  corrupt cache data reset only the presentation. Keep private project
+  data usable if the cache cannot be saved. Run a fresh-install round
+  trip, old-project upgrade, backup restore and interruption test. Verify
+  the source ZIP includes all new modules and no local preview assets.
+
+### Verification and recovery
+
+For each W unit below, use the named modules under `tests/application/`
+with `PYTHONPATH=tests python3.13 -B -m unittest application.<module>`.
+Add a failing assertion for the approved interaction before editing the
+runtime. Compare record identity, stored bytes and the user-visible result.
+
+| Unit | Focused modules | Regression the tests must catch |
+| --- | --- | --- |
+| W1 | `test_tui_focus`, `test_tui_graph`, `test_tui_overview`, `test_tui_responsive` | Selecting a reference jumps to its original, skips a sibling or reverses an edge. |
+| W2 | `test_tui_card_edit`, `test_tui_authoring_recovery`, `test_graph_edits`, `test_tui_terminal` | Resizing, returning or retrying edits a different owner or discards text. |
+| W3 | `test_playground`, `test_project_work`, `test_personal_archive`, `test_tui_terminal` | Undo or a partial save loses another draft, duplicates shared evidence or changes scientific history. |
+| W4 | `test_tui_candidates`, `test_paper_proposal_work`, `test_graph_edit_proposals`, `test_tui_work_recovery` | Promotion invents evidence, loses attribution or creates duplicate accepted records. |
+| W5 | `test_tui_focus`, `test_tui_embedded_terminal`, `test_tui_proposals_terminal` | A hidden or stale selection supplies a citation, consumes a key or receives another node's proposal. |
+| W6 | `test_tui_view_state`, `test_personal_project`, `test_source_artifact` | A prior project cannot reopen, a private cache changes research or a package depends on the preview. |
+
+Use the personal, device-key-free PTY cases in `test_tui_terminal` for W2
+and W3. Add the W3 journey alongside
+`test_personal_title_first_add_node_saves_a_draft_in_actual_terminal`.
+The historical matrix's Mac-only encrypted recovery test is separate.
+Keep focused embedded-terminal coverage explicit even when the ordinary
+alpha suite passes. Record skips separately from passes. Preserve the last
+valid checkpoint on failures. On interrupted writes reopen and verify
+which complete state is present before retrying. Do not recover by copying
+an older project over newer history. Keep cache resets independent of
+project restore. For each stage report the tested revision, changed
+researcher action, checks, remaining gaps and next unit.
+
+Run from the repository root with Python 3.13. For each unit review the
+plan, reproduce the missing behavior, implement, inspect actual state and
+PTY frames, obtain Opus cross-review on the scoped diff and evidence,
+then fix and rerun. Use the focused modules above and the existing
+[verification matrix](#verification-by-implementation-unit) for additional
+scenarios. For delivery, run `python3.13 scripts/check_docs.py`,
+`python3.13 scripts/verify.py --scope alpha --scope harness --temp-root /private/tmp`
+and the ZIP build and extraction checks in
+[the CI workflow](../../../.github/workflows/docs.yml). Include 80×24, 120×38 and 187×52 layouts,
+wide-to-narrow resizing, wheel input and the actual Herdr host. Compare
+keyboard and click targets after every transition. Keep personal projects
+out of tests. Start again from a fresh synthetic directory on failure and
+preserve previously valid project data. Update the product, design,
+workflow and acceptance cases as the respective behavior lands.
+
 ## Checkpoint and graph responsiveness implementation plan
 
 Planned 2026-11-23. All three units are implemented locally. A researcher should be
@@ -5568,6 +5849,109 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-25 — W6 qualification and native live check. At 75f6896,
+  [branch CI](https://github.com/iNtuitionP/ClaimBranch/actions/runs/51678161810)
+  passed all five jobs after retrying a macOS runner allocation failure.
+  Linux and macOS each passed 75 publication, 209 contract, 1,771 application,
+  22 harness and 23 security tests. Both built the same ZIP as the local
+  188-file artifact (SHA-256 a90149452e6d26d27fb16fca8514c6581a53d61484d1e79b3e5683380b8f0d5c).
+  Stopped the redundant pre-final local run after hosted verification.
+  In that extracted ZIP on macOS with pyte 0.8.2, submitted one synthetic
+  question about distinguishing better writing from rubric gaming to Claude
+  Code 2.1.356 (Opus 5.5). The native hook cited @C. The assistant used
+  graph-authoring and returned one unrun blind comparison. The graph showed
+  the pending tests link to that claim. Opened its objective, conditions
+  and metric in Proposals, dismissed it and exited cleanly. The private
+  project checkpoint matched its pre-run bytes. No live Codex, Gemini,
+  managed edit, scientific adoption or real-paper claim follows from this.
+
+- [x] 2026-12-24 22:25 UTC — W6
+  [#41](https://github.com/iNtuitionP/ClaimBranch/issues/41). Built from
+  36ce0b7. Implemented pane preferences and the v1 reader. Red cache and
+  inventory tests exposed the missing schema and four new modules. The first
+  implementation used an unsupported boolean keyword. Switched to exact
+  true/false enums. Reran 13, then 12 and 23 focused tests successfully. The
+  claude-opus-5-5 review dba4aaf70ede prompted tighter scroll and owner bounds,
+  subminimum geometry and verification that evidence folds survive mapping back
+  to Argument. Herdr reopened a populated synthetic paper at +4 columns for both
+  widths from an extracted ZIP. The final local ZIP a90149452e6d passed all 12
+  extraction checks including fresh and populated personal profiles and restore.
+  Security passed 23 tests. Full local alpha and branch CI qualification are
+  tracked separately and still pending at commit time.
+
+- [x] 2026-12-24 22:20 UTC — W5
+  [#40](https://github.com/iNtuitionP/ClaimBranch/issues/40). Built from
+  245d5de. The new tab and private-hook tests failed first. Passed 49 focus,
+  embedded and proposal tests and 50 rerun cases including split-editor and help
+  checks. In Herdr at 187 × 52, switched between the graph and the same picker,
+  then closed it. With temporary pyte 0.8.2 and empty client homes, Claude Code
+  reached setup and Codex reached sign-in. A missing temporary CODEX_HOME was
+  created before retry. Neither received a question. The claude-opus-5-5 review
+  4db45a0cc88c flagged hidden keyboard ownership and lost tree focus. Guarded
+  editors and restored focus. Clicks transfer focus only. Next qualify layout
+  return and packaging.
+
+- [x] 2026-12-24 22:15 UTC — W4
+  [#39](https://github.com/iNtuitionP/ClaimBranch/issues/39). Built from
+  5b579b8. Passed 36 candidate and Playground cases, 71 proposal and recovery
+  regressions, and six final checks including the PTY retry. Generated schemas
+  and docs pass. The claude-opus-5-5 review f5d54560cde5 identified attribution,
+  mutation during preview, accidental selection and retry hazards. Marked
+  private source authorship unknown, preserved omitted candidates and checked
+  the current work snapshot across autosave. Herdr showed the form. Next
+  exercise Assistant.
+
+- [x] 2026-12-24 22:07 UTC — W3
+  [#38](https://github.com/iNtuitionP/ClaimBranch/issues/38). Built from
+  1a9ba1f. Passed 35 project and backup cases and 25 focused navigation, card
+  and private graph cases including three PTYs. Reran 20 after template shortcut
+  changes and the title regression after finding a leftover label in Herdr. The
+  claude-opus-5-5 review 2c2be1f808f9 identified a library detour and questioned
+  record paths, reconnect checks and undo. Returned to Argument after library
+  insertion, checked exact paths, rejected foreign and self targets, and guarded
+  private keyboard shortcuts. Scientific changes still require reviewed
+  revisions. Next add explicit promotion.
+
+- [x] 2026-12-24 21:59 UTC — W2
+  [#37](https://github.com/iNtuitionP/ClaimBranch/issues/37). Built from
+  649108f. Verified 46 card, recovery and view checks, 27 graph edit checks and
+  nine real PTY cases across the focused runs and targeted reruns. Opened an
+  imported paper in Herdr and confirmed one Esc returned to the graph. The
+  claude-opus-5-5 review ac38df9d9224 raised restoration, ownership and
+  checkpoint display concerns. Confirmed the baseline is taken after restore,
+  the snapshot holds a list and the nested key includes episode and record.
+  Added reopen, revert, second recovery and failed-save regressions. Real PTY
+  assertions now handle narrow line wraps and use the explicit full reader to
+  inspect observation links. Next implement reversible private work.
+
+- [x] 2026-12-24 21:53 UTC — W1
+  [#36](https://github.com/iNtuitionP/ClaimBranch/issues/36). Built from
+  7d50343. 92 focused tests passed, including PTY selection, mouse, fold, shared
+  evidence and recovery. Checked the synthetic imported personal paper in Herdr
+  and layouts at 80×24, 120×38 and 187×52. The first review omitted the new
+  module. The complete claude-opus-5-5 snapshot 650fc6835393 identified fold and
+  stale click risks. Split disclosure from selection, consumed stale hits and
+  tested proposal priority. Reconstructed the PTY screen with pyte without
+  forcing a redraw to verify incremental updates. Next implement split editing.
+
+- [x] 2026-12-24 20:54 UTC — Expanded the [six workspace outcomes](#argument-workspace-integration)
+  against GitHub main `7d50343`. Two bounded plan reviews used the
+  runtime-confirmed `claude-opus-5-5`. The first reviewed W1–W6 and
+  source excerpts (snapshot SHA-256 prefix `ee3e3de61635`). It identified
+  five changes plus a cache compatibility question. The second checked
+  the revised plan and identity and delivery code (`0de022646cde`).
+  All six points were resolved at design level. Clarified the remaining
+  template scope note. Next write W1's failing shared-path and sibling
+  regression in `tests/application/test_tui_focus.py`.
+
+- [x] 2026-12-24 20:31 UTC — Compared the workspace preview with the shipped
+  graph, private drafts, terminal and view cache on `7d50343`. The next
+  action is the W1 shared-observation navigation regression.
+- [x] 2026-12-24 UTC — Opus reviewed the proposed six units and found
+  missing narrow-width behavior and a missing end-to-end AI-off check.
+  Added the 80×24 geometry to W2 and the restart journey to W3.
+  The documentation check passed for 93 files.
+
 - [x] 2026-11-23 KST — Implemented the three responsiveness units and reviewed
   their code with Opus 5.5. Measurements and regression checks are recorded in
   the [responsiveness plan](#checkpoint-and-graph-responsiveness-implementation-plan).
@@ -10174,6 +10558,19 @@ The executable milestone names used throughout this plan are:
 
 ## Surprises & Discoveries
 
+- 2026-12-24 — On the manual paper fixture, Right on a shared reference
+  changed the selected path. At 80×24 the existing layout returned a
+  single 78×18 outline. Direct inspection confirmed the closed v1 view
+  schema, index-derived Playground link keys and the episode/record editor
+  key. The current native delivery code already checks the original turn
+  ID and generation. Preserve those checks when adding the draft layer.
+
+- 2026-12-24 — `tui_view_state.py` already revalidates selection, path and
+  folds. The v1 schema has no pane widths. `tui.py` has text buffer undo.
+  `playground.py` has card and attachment operations but lacks reversible
+  topology edits. `tui_chat.py` stores a session question. Native CLI input
+  and display are separate in `tui_embedded_terminal.py`.
+
 - 2026-11-10 KST — A warm graph frame is6.7ms in the owned large fixture, but
   its selected table reader takes1.6132s because it builds/wraps279,568 characters
   before viewport slicing. Source capacity/open qualification did not establish
@@ -11245,6 +11642,16 @@ The executable milestone names used throughout this plan are:
 
 ## Decision Log
 
+- 2026-12-24 — Preserve the existing typed endpoint uniqueness rule for
+  saved private links. It supports stable selection across list changes
+  without an extra link-ID migration. Plan a separate version for the
+  closed presentation cache. Use the personal PTY path for the first
+  feedback journey, independently of device-key recovery tests.
+
+- 2026-12-24 — Integrate the approved workspace through current local
+  project services and the existing AI proposal boundary. Keep graph
+  traversal and capture usable before connecting a client.
+
 - 2026-11-10 KST — Plan four bounded reading/input outcomes using current curses
   and source contracts. Replace unused relation header bands with stable typed
   relation inspection, preserve exact source content and explicit review; do not
@@ -12238,6 +12645,50 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- W6. The six workspace implementation units now have separate commits. The
+  private disposable view can be replaced without restoring authority. Current
+  work-branch checks must finish before calling the candidate qualified.
+  Publication and main integration remain separate decisions.
+
+- W5. A researcher can revisit the same native process, navigate All and
+  separately control the next citation. Controlled hooks exercised late
+  proposals. Actual client startup does not establish authentication, live
+  replies or provider behavior.
+
+- W4. A researcher can recover the original thought, compare a claim and
+  optional observation relation, and keep both for separate review. The binding
+  survives retry. No evidence is confirmed by promotion.
+
+- W3. AI-off PTY visited two uses of the same observation, returned to the exact
+  second path, saved a bilingual draft and reopened it. Its typed link retains
+  the observation ID. The private backup matched and scientific history was
+  unchanged. Undo and redo cover private project changes within a session.
+
+- W2. Enter starts editing the body beside the graph. No writing revision occurs
+  for an unchanged card on the four editable paper versions. Unfinished text and
+  recorded science remain distinct after restart. A failed save keeps the input
+  available and never displays a saved badge.
+
+- W1. Selection retains the exact occurrence and hidden objections remain
+  countable. The expanded 673-node, 928-edge fixture at 160×42 took 2.83 ms
+  median over 25 warm compositions compared with 23.27 ms before the new
+  neighborhood view. This measures rendering, not input latency or a physical
+  trackpad.
+
+- 2026-12-24 — The revised W1–W6 checklist maps each outcome to checks
+  in 20 distinct existing modules. Three personal PTY baseline tests
+  passed for observation reading, title-first draft creation and project
+  restart. Three additional tests passed for native turn ownership, saved
+  view return and branch reuse. These checks cover existing behavior.
+  The six new product outcomes remain open. No provider submission was
+  made through ClaimBranch.
+
+- 2026-12-24 — [Workspace integration](#argument-workspace-integration)
+  is planned, 0 of 6 product outcomes verified. The baseline ran 97 tests
+  across focus, graph, overview, view state, Playground, card edits,
+  embedded terminal and graph edit proposals. 91 passed and six embedded
+  terminal cases skipped because this interpreter lacks pyte.
 
 - 2026-11-10 KST — Alpha.6 feedback planning identifies reproducible UI defects
   without reopening completed release work. Four runtime outcomes remain; this

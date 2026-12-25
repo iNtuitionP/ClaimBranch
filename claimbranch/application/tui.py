@@ -9,6 +9,7 @@ import time
 from claimbranch.core.canonical import ContractError
 from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, excerpt, wrap
 from .tui_graph import graph, graph_scene, move_graph
+from .tui_argument import Argument, workspace as argument_workspace
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
 from .tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
@@ -23,6 +24,7 @@ class Frame:
         self.cursor = None
         self.terminal_focused = False
         self.graph_hits = {}
+        self.argument_hits = []
         self.proposal_hits = {}
         self.reader_hits = {}
         self.reader_edit_hit = None
@@ -87,6 +89,9 @@ class Frame:
 
 
 def panes(app, width, height, *, embedded_allowed=True, margin=None):
+    argument = argument_workspace(app, width, height)
+    if argument:
+        return argument.panes(app, width, height)
     if margin is None:
         margin = 3 if width >= 100 else 1
     gap = 3 if width >= 100 else 2
@@ -364,6 +369,14 @@ def compose(app, width, height, *, cli_context=None):
                        else 'Resize to continue. Ctrl+C exits to the shell.')
         frame.put(6, 2, resize_hint, "top_muted", width - 4)
         return frame
+    argument = argument_workspace(app, width, height)
+    if argument:
+        argument.draw(frame, app, cli_context)
+        if layout[-1][0]=='detail' and not getattr(app, '_card_edit_navigation', None):
+            inspector(frame, app, *layout[-1][1:])
+            frame.fill(height-3,0,width,'canvas')
+            frame.put(height-3, 2, 'Read only · ↑↓ Scroll   d Full reader   Esc Back', 'top_accent', width-4)
+        return frame
     context = " › ".join(app.kind(key) for key in app.selected_path) if len(app.selected_path) > 1 else app.view["title"]
     if app.lens == "evidence":
         context = app.entry_label(app.evidence_root) + " / " + context
@@ -589,6 +602,9 @@ HELP = [
 class Terminal:
     def __init__(self, screen, app, curses):
         self.screen, self.app, self.curses = screen, app, curses
+        app.argument = Argument()
+        from .tui_view_state import resume_workspace
+        resume_workspace(app)
         self.modal, self.buffers, self.field = None, [], 0
         self.pending = deque()
         self.discard_sequence = False
@@ -1109,6 +1125,7 @@ class Terminal:
         self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
         self._paint_proposal_hits = frame.proposal_hits if not self.modal else {}
+        self._argument_hits = frame.argument_hits if self.modal in (None,'graph-edit-text') else ()
         self._paint_reader = ((self.reader_click_context(), frame.reader_hits, frame.reader_edit_hit)
                               if not self.modal else None)
         self._paint_graph_controls = frame.graph_control_hits if not self.modal else ()
@@ -1357,6 +1374,14 @@ class Terminal:
 
         self._graph_control = None
         options = {item.key: item for item in graph_authoring_actions(self.app)}
+        ui=argument_workspace(self.app,*reversed(self.screen.getmaxyx())) if getattr(self.app,'argument',None) else None
+        if ui:
+            from .tui_playground import available,playground_ui
+            if available(self.app) and (action in ('candidate:new-kind','candidate:branch') or
+                    action=='candidate:connect' and ui.overlay.selected(self.app)):
+                self._graph_connection=None
+                playground_ui(self).start(action)
+                return
         if action == 'candidate:branch':
             from .tui_playground import available, playground_ui
             app = self.app
@@ -1409,7 +1434,8 @@ class Terminal:
 
     def graph_click_context(self):
         app = self.app
-        return (app.navigation, app.lens, app.evidence_root, app.graph_revision, app.graph_pan,
+        ui = getattr(app, "argument", None)
+        return (ui.context(app) if ui else None, app.navigation, app.lens, app.evidence_root, app.graph_revision, app.graph_pan,
                 app.selected_id, app.search, frozenset(app.collapsed), app.graph_root,
                 app.graph_depth, app.density, app.graph_spacing, app.graph_view)
 
@@ -1425,6 +1451,30 @@ class Terminal:
         return (app.episode_id, app.ref, app.selected_id, app.graph_revision, app.focus,
                 app.mode, app.reading_relation, app.scroll)
 
+    def select_from_card(self, event, previous, layout):
+        context = self.graph_click_context()
+        if context != getattr(self, '_paint_graph_context', None):
+            return
+        ui = argument_workspace(self.app, *layout[:2])
+        if not ui:
+            return
+        for x,y,w,h,action in reversed(getattr(self,'_argument_hits',())):
+            if x <= event.x < x+w and y <= event.y < y+h:
+                if action[0] not in ('tree', 'peer', 'node', 'fold', 'tab'):
+                    return
+                target = event.x, event.y, action, layout, context
+                now = time.monotonic()
+                if event.pressed:
+                    self._focus_press = target, now
+                elif previous and previous[0]==target and now-previous[1]<=.5:
+                    if self.modal == 'graph-edit-text':
+                        self.modal_key('escape')
+                    else:
+                        self.app.back()
+                    if not self.modal and self.app.focus=='outline':
+                        ui.act(self.app,action)
+                return
+
     def click_card_editor(self, event):
         previous = getattr(self, '_focus_press', None)
         self._focus_press = None
@@ -1437,6 +1487,8 @@ class Terminal:
         action = next((key for y, left, right, key in painted[2]
                        if event.y == y and left <= event.x < right), None)
         if action is None:
+            if self.modal == 'graph-edit-text':
+                self.select_from_card(event, previous, layout)
             return
         target = event.x, event.y, action, layout, context
         now = time.monotonic()
@@ -1476,6 +1528,8 @@ class Terminal:
                 return
         context = self.graph_click_context()
         current = context == getattr(self, '_paint_graph_context', None)
+        if not current and getattr(self, '_argument_hits', ()):
+            return
         if current:
             for key, (left, top, width, height) in getattr(self, '_paint_proposal_hits', {}).items():
                 if left <= event.x < left + width and top <= event.y < top + height:
@@ -1507,6 +1561,26 @@ class Terminal:
                         self.app.focus = 'outline'
                         self.activate_graph_control(action)
                     return
+        ui = argument_workspace(self.app, *reversed(self.screen.getmaxyx())) if current else None
+        if ui and self.app.focus == 'detail':
+            self.select_from_card(event, previous, (width,height,layout,None))
+            return
+        if ui:
+            for x, y, w, h, action in reversed(getattr(self, '_argument_hits', ())):
+                if x <= event.x < x+w and y <= event.y < y+h:
+                    target = (event.x, event.y, action, layout, context)
+                    now = time.monotonic()
+                    if event.pressed:
+                        self._focus_press = target, now
+                    elif previous and previous[0] == target and now - previous[1] <= .5:
+                        self._graph_control = None
+                        ui.act(self.app, action)
+                        if ui.overlay.selected(self.app):
+                            self._graph_connection=None
+                        if getattr(self, '_graph_connection', None) and action[0] in ('tree','peer','node'):
+                            self.graph_connection_key('enter')
+                    return
+            return
         hits = getattr(self, '_paint_graph_hits', {}) if current else {}
         split = embedded is not None and len(layout) > 1 and any(pane[0] == 'embedded' for pane in layout)
         for kind, x, y, w, h in layout:
@@ -1564,6 +1638,10 @@ class Terminal:
                 graph_edit_ui(self).dispatch('down' if event.dy>0 else 'up')
             return
         height, width = self.screen.getmaxyx()
+        ui = argument_workspace(self.app, width, height)
+        if ui and self.app.focus=='outline':
+            ui.wheel(self.app, event, width, height)
+            return
         for pane, x, y, w, h in panes(self.app, width, height):
             if not (x <= event.x < x + w and y <= event.y < y + h):
                 continue
@@ -1598,6 +1676,15 @@ class Terminal:
             self._focus_press = None
         app = self.app
         embedded = getattr(app, 'embedded_terminal', None)
+        if event == 'terminal-focus' and self.modal:
+            return None
+        if event == 'terminal-focus' and getattr(app, 'argument', None):
+            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            if ui:
+                self._command_prefix = False
+                self._graph_control = self._graph_connection = None
+                ui.switch(app, not ui.assistant)
+                return None
         if embedded and not self.modal:
             if event == 'terminal-focus':
                 self._command_prefix = False
@@ -1666,6 +1753,54 @@ class Terminal:
             else:
                 chat.key(event)
             return None
+        if event in ('A', 'D') and app.navigation == 'graph' and app.focus == 'outline' and not getattr(self, '_command_prefix', False):
+            session = getattr(self, 'live_terminal', None)
+            if session and session.active():
+                if event == 'A':
+                    session.toggle_pin()
+                else:
+                    session.toggle_detach()
+                return None
+        if getattr(app,'argument',None) and app.focus=='outline':
+            from .tui_playground import available,playground_ui
+            ui=argument_workspace(app,*reversed(self.screen.getmaxyx()))
+            if not ui and app.argument.overlay.selected(app) and not embedded:
+                app.argument.overlay.choose(None)
+            if ui and available(app):
+                key=ui.overlay.selected(app)
+                if event in ('undo','redo'):
+                    try:
+                        playground_ui(self).undo(redo=event=='redo')
+                        ui.overlay.view(app)
+                    except (ContractError,ValueError,OSError) as exc:
+                        app.message=str(exc)
+                    return None
+                if key and getattr(self,'_command_prefix',False) and event=='?':
+                    self._command_prefix=False
+                    playground_ui(self).start('links')
+                    return None
+                if key and not getattr(self,'_command_prefix',False):
+                    if getattr(self,'_graph_control',None):
+                        if event in ('tab','backtab','enter','escape'):
+                            if event=='enter':
+                                self.activate_graph_control(self._graph_control)
+                                return None
+                            if event=='escape':
+                                self._graph_control=None
+                                return None
+                        self._graph_control=None
+                    if event=='escape':
+                        ui.overlay.choose(None)
+                        return None
+                    if not isinstance(event,str):return None
+                    commands={'enter':'edit','p':'promote','r':'links','c':'candidate:connect','delete':'delete','t':'template','b':'branch-template'}
+                    if event in commands:
+                        playground_ui(self).start(commands[event])
+                        return None
+                    if event not in (';','q','?','tab','backtab'):
+                        if not ui.key(app,event):
+                            app.message='Private draft · Esc returns to the recorded argument.'
+                        return None
         if getattr(self, '_command_prefix', False):
             self._command_prefix = False
             if event == '?':
@@ -1689,7 +1824,7 @@ class Terminal:
             if self.graph_connection_key(event):
                 return None
             if event not in ('up', 'down', 'left', 'right', 'j', 'k', '/', ' ', '*', 'l', 'a', 'f',
-                             'H', 'J', 'K', 'L', 'page-up', 'page-down', 'home', 'end'):
+                             'H', 'J', 'K', 'L', 'page-up', 'page-down', 'home', 'end', 'g', '[', ']'):
                 self._graph_connection = None
         if (event == 'tab' and app.navigation == 'graph' and app.focus == 'outline'
                 and chat and chat.current and chat.current.pane_open):
@@ -1714,6 +1849,22 @@ class Terminal:
             self._graph_control = None
             if active and event == 'escape':
                 return None
+        if getattr(app, 'argument', None):
+            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            if ui and app.focus=='outline' and event=='enter':
+                ui.switch(app, False)
+                if personal(app):
+                    self.edit_from_reader()
+                    if self.modal:
+                        return None
+                else:
+                    app.message = 'Read only · Open an active personal paper to edit recorded cards.'
+                app._argument_reader = (app.episode_id, app.ref, app.selected_path)
+                app.open_view()
+                app.reading_relation = False
+                return None
+            if ui and app.focus=='outline' and ui.key(app, event):
+                return None
         if event == 'h':
             from .tui_record_info import record_info
             record_info(self).open()
@@ -1728,11 +1879,7 @@ class Terminal:
             except (ContractError,OSError,ValueError) as error:app.message=str(error)
             return None
         if event == 'A' and app.navigation == 'graph' and app.focus == 'outline':
-            session = getattr(self, 'live_terminal', None)
-            if session and session.active():
-                session.toggle_pin()
-            else:
-                app.message = 'Open LLM terminal from actions (;t). Your conversation will follow the graph selection.'
+            app.message = 'Open LLM terminal from actions (;t). Your conversation will follow the graph selection.'
             return None
         if event == 'A':
             from .tui_proposals import available, proposals_ui
@@ -1918,6 +2065,7 @@ class Terminal:
             app.open_view(mode='raw')
             app.reading_relation = relation
         elif event in READ_VIEWS:
+            app.__dict__.pop('_argument_reader', None)
             app.open_view(mode=READ_VIEWS[event][1])
             app.reading_relation = False
         elif event == "s":

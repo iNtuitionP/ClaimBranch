@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.6">Download alpha</a> ·
+  <a href="https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.7">Download alpha</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#your-own-paper">Your own paper</a> ·
   <a href="#what-works-today">Features</a> ·
@@ -34,15 +34,16 @@ Build the paper's argument from its thesis to claims, observations and experimen
 Form your judgment in that context, record your reason once, and return to the
 same evidence and unfinished work later.
 
-> **Personal terminal alpha.** Manual research, save/restart and local backup/restore
-> work. The Mac Codex connection is a release candidate undergoing final live validation.
-> Manuscript files stay read-only.
+> **New in alpha.7** — Open a claim with Enter, edit it beside its evidence
+> or sketch an idea in the graph. Use F6 for Assistant and press ; then t
+> to start a CLI. Review proposed changes in the graph. The manuscript stays
+> read-only. You can work offline, save, reopen and restore a backup.
 
 > **Paper migration in alpha.6:** review a summary, inspect records or originals
 > on demand, then explicitly register. Keep partial historical records without
 > inventing methods, measurements or dates. [Import guide](docs/development/workflow.md#original-ledger-text-preview-v2).
 >
-> Large-paper operations pass locally at30–34s against the unchanged60s target.
+> Large-paper operations pass locally at 30–34s against the unchanged 60s target.
 > Hosted CI and actual private-paper fidelity are separate checks; see the
 > [qualification record](docs/plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#im06-backup-performance-correction-and-qualification).
 > The [alpha.5 hosted failure](https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.5) remains recorded.
@@ -139,10 +140,14 @@ python3.13 -m claimbranch project open --directory "$HOME/claimbranch-work"
 
 | In the terminal | What it does |
 |---|---|
-| Arrow keys / `Enter` | Move through the graph / read a record |
+| Arrow keys / `Enter` | Navigate / open a card for editing where available |
+| `g` / `d` | Move to All / open the reader |
+| `,` | Adjust All and card widths |
+| `F6` | Switch between Argument and Assistant |
+| `p` on a private idea | Prepare a claim candidate for review |
 | `r` | Follow a recorded relationship |
 | `;t` | Open or return to the LLM terminal. Select a node in either graph, then ask in the same conversation. The enabled hook attaches its `@id` and excerpt on submission. |
-| `A` in a connected graph | Pin the current reference while browsing, or press again to follow selection. |
+| `A` / `D` in a connected graph | Pin / detach the next citation. Press again to follow selection. |
 | `; ?` / `?` | Open Actions / show help |
 | `Tab` / click | Focus or open Add node, Add branch and Connect |
 | `n` / `e` | Edit a saved paper card / write your judgment and reason |
@@ -244,9 +249,13 @@ explicit. [Register and inspect manuscript locations →](docs/development/workf
 
 ## AI status
 
-The intended flow: select context, inspect what will be sent, request critique,
-compare and edit suggestions, then record **your** judgment. AI stays optional
-and proposal-only.
+**Native terminal.** In the [linked terminal](#in-the-linked-terminal), Claude
+Code returned a proposed blind experiment for a cited synthetic claim. We
+dismissed it and verified that the saved project was byte-for-byte unchanged.
+This check used Claude Code 2.1.356 with Opus 5.5 on macOS.
+
+**Managed requests.** Inspect the request, compare suggestions and record
+**your** judgment. AI stays optional and proposal-only.
 
 Alpha.4 includes an experimental **Mac + Codex CLI 0.158.0 + gpt-6-sol**
 connection through exact-request review, with AI off by default. Complete live
@@ -278,13 +287,18 @@ The response is a proposal: choose items, compare, edit and record your own reas
 Without a provider profile, manual work and saved AI origins remain available.
 There is no automatic retry, fallback, background request or manuscript write.
 
-**Prefer your own LLM terminal?** With optional `pyte==0.8.2` installed in the
-Python environment running ClaimBranch, **;t** opens the CLI beside the graph inside
-the app. Press **F6** to switch focus. Choose an installed **Claude Code**,
+### In the linked terminal
+
+With optional `pyte==0.8.2` installed in the
+Python environment running ClaimBranch, press **;** then **t** for the CLI
+beside **All**. **F6** switches between Argument and Assistant. Click All to
+navigate while the CLI stays visible. Choose an installed **Claude Code**,
 **Codex** or **Gemini CLI** and use its usual login or API credentials. Review
 the session hook when prompted (`/hooks` in Codex). Move
 from a claim to an experiment on the left: your next submitted question on
-the right cites that experiment. The graph shows whether the hook has connected.
+the right cites that experiment when the hook is active. Press **A** in All to
+pin or release a record, **D** to detach or resume following. Following a
+private draft supplies no citation.
 [Terminal workflow](docs/development/workflow.md#personal-project-writing-in-the-terminal)
 
 The current checkout also offers **Discuss this argument with AI** in `; ?` actions:

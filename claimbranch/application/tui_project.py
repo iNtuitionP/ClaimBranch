@@ -140,6 +140,12 @@ def project_workspace(project):
     app.project_source_notice = source_notice(app.project_source_status)
     if app.project_source_status not in ('unchanged', 'unchanged-content'):
         app.message += ' Source at opening: ' + app.project_source_notice + '.'
+    # Compare against a freshly loaded, independent writing state before the
+    # first editor opens. Merely choosing a card lives in the view cache.
+    if project.work.history.schema_version in (4, 5, 14, 18):
+        from copy import deepcopy
+        from .tui_work_recovery import _collect_snapshot
+        app._loaded_writing = (project.payload, deepcopy(_collect_snapshot(app)))
     return app
 
 

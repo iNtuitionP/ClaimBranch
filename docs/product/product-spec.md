@@ -844,6 +844,44 @@ selection adapts their presentation while preserving scientific meaning:
 | PG-4 | Focusing a node reveals its typed connections and related content, with keyboard access to those nodes and a return path. Emphasis must preserve readable scientific content and orientation. A graphical view may additionally provide hover/touch behavior. |
 | PG-5 | Show the possible reach of a follow-up experiment and the affected/outside-path parts of a judgment alongside the argument structure. Marks and relationship paths must remain inspectable without relying only on a separate prose report, and must not imply that reach determines scientific truth. |
 
+A personal paper can reopen at the same reachable occurrence with the saved
+folds and pane preferences. Restore the Argument tab with the card closed.
+Never restart a client, disclose a note or restore an approval from the
+presentation cache.
+
+
+Keep All visible when switching between Argument and a native Assistant. The
+client owns sign-in, submission and history. Following a private idea supplies
+no citation. A visible pin has its own verified target. A detached session
+supplies none. Navigation never submits a question or transfers authority to
+the client.
+
+
+A private idea may inspire a new claim. The researcher supplies the sentence
+and scope, chooses the parent and may propose a separate scientific
+connection. Keep the source, prior contributions and unavailable authorship
+visible. Omit new candidates from the selected set until the researcher
+chooses them.
+
+
+Private ideas stay visible in the argument where they were captured. A related
+link carries no scientific weight. Private undo and redo must preserve
+unrelated work and never reverse an accepted scientific judgment.
+
+
+Opening an editable record puts the caret in the main text. Fixed fields keep
+their meanings and choices. Opening or leaving an unchanged card creates no
+writing revision. The editor must distinguish session input, a privately saved
+draft and a reviewed change.
+
+
+The default workspace keeps All beside the selected argument and Nearby. A
+shared observation has one identity and multiple uses. Selecting a use keeps
+its displayed parent and its particular evidence relation. Tree nesting alone
+makes no scientific claim. A folded branch must disclose how many distinct
+challenges and qualifications it hides.
+
+
 The 2026-11-10 UI feedback refines these existing goals:
 use available terminal width for readable cards and connection spacing, keep
 node content compact without empty relationship bands, provide responsive

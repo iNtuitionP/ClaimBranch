@@ -3,6 +3,8 @@ import json
 import os
 import secrets
 import stat
+from .tui_private_graph import PREFIX
+from .tui_view_ui import WIDTHS
 from claimbranch.core.canonical import ContractError
 from claimbranch.core.research_schema import obj,array,ID,HASH,nullable,normalize
 
@@ -14,6 +16,60 @@ ENTRY=obj(episode_id=nullable(ID),ref={'enum':['main','alternative']},lens={'enu
     selected_id=ID,selected_path=PATH,folds=array(obj(id=ID,path=PATH),1024),revision=HASH,
     viewport=obj(x=NUMBER,y=NUMBER),scope_root=nullable(ID),scope_depth={'type':'integer','minimum':1,'maximum':8})
 SCHEMA=obj(schema={'const':'claimbranch.graph-view/v1'},project_id=ID,active={'type':'integer','minimum':0,'maximum':127},entries=array(ENTRY,128,1))
+
+
+PANE_WIDTH = {'enum': list(WIDTHS)}
+WORKSPACE = obj(tree_adjust=PANE_WIDTH, card_adjust=PANE_WIDTH,
+                top={'type':'integer','minimum':0,'maximum':1000000},
+                tree_focus={'enum':[True,False]}, scrolled={'enum':[True,False]},
+                draft=nullable(ID), folded=array(ID,256))
+V2 = obj(**{**SCHEMA['properties'], 'schema':{'const':'claimbranch.graph-view/v2'}},
+         workspace=WORKSPACE)
+
+
+def _validated(value):
+    modern = isinstance(value,dict) and value.get('schema') == 'claimbranch.graph-view/v2'
+    return normalize(value,V2 if modern else SCHEMA,profile='paper')
+
+
+def _workspace(app,ui):
+    tree,card = ui.saved_widths or (ui.tree_adjust,ui.card_adjust)
+    overlay = ui.overlay
+    private = overlay.owner == overlay.current(app) and overlay.owner is not None
+    return dict(tree_adjust=tree,card_adjust=card,top=ui.top,
+                tree_focus=ui.return_tree_focus if ui.assistant else ui.tree_focus,
+                scrolled=ui.tree_scroll,draft=overlay.selected(app) if private else None,
+                folded=sorted(k.removeprefix(PREFIX) for k in overlay.folded) if private else [])
+
+
+def resume_workspace(app):
+    """Apply the validated preference after recovery has attached the project."""
+    pending = app.__dict__.pop('_workspace_resume',None)
+    if pending is None:
+        return
+    owner, settings = pending
+    if owner != (app.view['project_id'],app.episode_id,app.ref,app.graph_revision):
+        return
+    if app.lens == 'evidence':
+        target = app.selected_id
+        app.switch_lens('argument')
+        if target in app._paths:
+            app.select(target,remember=False)
+    if not settings:
+        return
+    ui = app.argument
+    ui.tree_adjust,ui.card_adjust = settings['tree_adjust'],settings['card_adjust']
+    ui.tree_focus = settings['tree_focus']
+    graph = ui.overlay.view(app)
+    if graph is not app and ui.overlay.owner == ui.overlay.current(app):
+        ui.overlay.folded = {PREFIX+k for k in settings['folded'] if PREFIX+k in graph._paths}
+        draft = settings['draft']
+        if draft and PREFIX+draft in graph._paths:
+            ui.overlay.choose(draft)
+        graph = ui.overlay.view(app)
+    ui.top = min(settings['top'], max(0, len(graph.rows())-1))
+    ui.tree_scroll = settings['scrolled']
+    ui.previous = (graph.selected_path,graph.graph_revision,graph.ref,graph.episode_id)
 
 
 def _entry(episode,ref,nav):
@@ -33,6 +89,9 @@ def snapshot(app):
     contexts={k:v for k,v in contexts.items() if k!=active}
     entries=[*contexts.values()][-127:]+[_entry(app.episode_id,app.ref,current)]
     value=dict(schema='claimbranch.graph-view/v1',project_id=app.view['project_id'],active=len(entries)-1,entries=entries)
+    ui = getattr(app,'argument',None)
+    if ui:
+        value.update(schema='claimbranch.graph-view/v2',workspace=_workspace(app,ui))
     def size():return len(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
     while size()>MAX_BYTES and len(entries)>1:
         entries.pop(0);value['active']=len(entries)-1
@@ -40,11 +99,11 @@ def snapshot(app):
     # Missing old fold preferences reopen; they never move to another owner.
     while size()>MAX_BYTES and entries[-1]['folds']:
         entries[-1]['folds']=entries[-1]['folds'][:len(entries[-1]['folds'])//2]
-    return normalize(value,SCHEMA,profile='paper')
+    return _validated(value)
 
 
 def apply(app,value):
-    value=normalize(value,SCHEMA,profile='paper')
+    value=_validated(value)
     if value['project_id']!=app.view['project_id'] or value['active']>=len(value['entries']):raise ContractError('Presentation belongs to another project')
     original=(app.episode_id,app.ref);active=None
     for index,entry in enumerate(value['entries']):
@@ -60,6 +119,12 @@ def apply(app,value):
         if index==value['active']:active=(app.episode_id,app.ref,app._navigation())
     app.switch_context(*(active[:2] if active else original))
     if active:app._restore_navigation(active[2])
+    app.__dict__.pop('_workspace_resume',None)
+    if active:
+        entry=value['entries'][value['active']]
+        if entry['revision'] == app.graph_revision and entry['selected_id'] == app.selected_id:
+            owner=(app.view['project_id'],app.episode_id,app.ref,app.graph_revision)
+            app._workspace_resume=(owner,value.get('workspace'))
     app.message='Saved graph presentation revalidated. Writing and scientific history retained; no review restored.'
 
 
@@ -79,7 +144,7 @@ def load(store,app):
         finally:os.close(fd)
         value=json.loads(raw)
         # Validate the full document before touching any presentation.
-        normalize(value,SCHEMA,profile='paper');apply(app,value)
+        apply(app,value)
         return raw
     except FileNotFoundError:return None
     except (OSError,ValueError,ContractError,UnicodeError,RecursionError):

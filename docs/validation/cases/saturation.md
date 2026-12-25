@@ -700,6 +700,55 @@ are references, not new scientific inference. Passing this suite does not
 implement SelectedMerge, validate the original private research, establish
 user comprehension, or meet the full demo's time and onboarding gates.
 
+### Shared argument navigation
+
+Give one shared observation two uses under different parents. Change one test
+projection to challenges and the other to qualifies. Check the marks, the
+named endpoints and the exact return path after visiting the primary
+occurrence. Fold the branch containing the reference and count the hidden
+challenge once. The other use stays visible. Exercise the same parent
+boundaries with keyboard, mouse and wheel, including a stale release after a
+fold. Check that the recorded history is unchanged.
+
+### Split card ownership
+
+Open an editable claim and type a multilingual paragraph. Resize between
+79×24, 80×23, 80×24 and 120×38. Verify the caret remains in the editable pane.
+Click another node and reopen each card. Only the original contains the text.
+Reopen after saving and again after reverting to the original. Check the
+private draft disappears, the original history survives, and a failed
+checkpoint never appears saved.
+
+### Shared evidence to private idea
+
+Show two claims with the same statement and different uses of one observation.
+Visit its primary path and return to the second path. Add a private thought
+and restart with AI disabled. Compare the card, typed target and backup. Undo
+a branch insertion or reconnect without changing any scientific record. Refuse
+mismatched targets and stale input. Inject a failed undo and check the last
+saved state.
+
+### Private candidate return
+
+Cancel the comparison, then keep a claim and a qualification. Confirm both are
+omitted on screen and after reopening. Verify a repeated submission finds the
+same IDs. Change the source or candidate to force a conflict. Revert to a
+private backup and verify the binding, original source, unverified attribution
+and recorded history.
+
+Start an embedded local client. Switch tabs twice with the same process,
+select a private idea, submit through the hook and expect no citation or edit
+turn. Repeat with a verified explicit pin, then detach. Cite A, move to B and
+return a proposal. It still belongs to A. After submitting again or replacing
+the client the earlier turn cannot add anything. Check literal prefix input
+and editor ownership.
+
+Change both widths, cancel once and then keep. Resize from 187 × 52 to 80 × 24
+and back. Interrupt cache replacement and check the previous view file. Reopen
+a valid v1 evidence selection and a v2 private draft. Reject extra fields and
+foreign caches. In an extracted ZIP, reopen a populated paper and verify that
+restoring a backup brings back research without the presentation file.
+
 ### Folded two-entry graph oracles (planned)
 
 Owner-selected 2026-10-15 follow-up. Owned checks now cover folded projection,
