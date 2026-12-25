@@ -66,10 +66,11 @@ class TerminalProcessTests(unittest.TestCase):
     def test_all_sibling_navigation_in_actual_terminal(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('Nearby')
+        # Both siblings remain visible. Only the selected card carries ›.
         self.send('g', 'Siblings')
-        self.send('\x1b[C\x0c', 'C2 / MAIN')
-        self.send('\x1b[B\x0c', 'C1 / MAIN')
-        self.send('\x1b[A\x0c', 'C2 / MAIN')
+        self.send('\x1b[C\x0c', '› C2 MAIN')
+        self.send('\x1b[B\x0c', '› ▸ C1 MAIN')
+        self.send('\x1b[A\x0c', '› C2 MAIN')
         self.send('q')
         self.assert_restored(0)
 

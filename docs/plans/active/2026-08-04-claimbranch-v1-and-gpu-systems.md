@@ -5849,6 +5849,14 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-25 — [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44)
+  integrates the continuous canvas and limits demo ignore rules to dependency
+  and generated directories. The Linux PTY check still expected the old
+  single-card header. Reproduced locally, then verified that the selection
+  marker moves from C2 to folded C1 and back while both cards stay visible.
+  The two affected navigation and controls journeys and 102 focused tests
+  passed locally. The first hosted failure remains in the PR history.
+
 - [x] 2026-12-25 — [#43](https://github.com/iNtuitionP/ClaimBranch/issues/43),
   local follow-up to W6. Preserve siblings during reading and editing.
   Reused the complete scene and clipped renderer for the default workspace.
