@@ -5338,7 +5338,17 @@ Color follows terminal capabilities and a nonempty `NO_COLOR` disables it.
 For a deliberately colored preview without changing shell preferences, run
 `env -u NO_COLOR python3.13 -m claimbranch demo tui --series --variant recorded`.
 Snapshots are intentionally plain text. Other nodes dim when they are outside
-the selected neighborhood; that emphasis is independent of color availability.
+the selected neighborhood. That emphasis is independent of color availability.
+
+In the interactive Argument workspace, use `H J K L` to pan left, down, up or
+right without changing the selection. The wheel pans over the map and scrolls
+the tree over All. Brackets pan horizontally. PgUp and PgDn pan vertically
+when the graph has focus. The border arrows indicate which directions have
+more content. Esc in the graph returns to the selected card after manual
+panning. Opening an editor or reader keeps sibling claims on the same map.
+Click the visible part of another card to select it. Space folds a branch and
+`*` reveals folded branches. A shared result may still appear under another
+open claim.
 
 `--series` opens the cumulative synthetic paper. `t` opens an episode picker;
 Up/Down chooses an episode, Tab chooses main/alternative, and Enter opens that

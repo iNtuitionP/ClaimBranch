@@ -5849,6 +5849,18 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-25 — [#43](https://github.com/iNtuitionP/ClaimBranch/issues/43),
+  local follow-up to W6. Preserve siblings during reading and editing.
+  Reused the complete scene and clipped renderer for the default workspace.
+  The previous folded-reference test expected a shared result to disappear
+  despite another visible use. Now it checks both the hidden path and the
+  remaining card. Opus flagged input routing during editing and a test using
+  geometry from another terminal size. Added explicit guards and a resize
+  check. Verified 127 focused tests and all 12 extracted ZIP checks. Replayed
+  real terminal input with two claims sharing one result at 170×42. Both
+  claims remained on screen during selection and editing. This local build
+  is separate from the W6 alpha.7 archive.
+
 - [x] 2026-12-25 — W6 qualification and native live check. At 75f6896,
   [branch CI](https://github.com/iNtuitionP/ClaimBranch/actions/runs/51678161810)
   passed all five jobs after retrying a macOS runner allocation failure.

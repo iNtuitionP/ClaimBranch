@@ -142,6 +142,7 @@ python3.13 -m claimbranch project open --directory "$HOME/claimbranch-work"
 |---|---|
 | Arrow keys / `Enter` | Navigate / open a card for editing where available |
 | `g` / `d` | Move to All / open the reader |
+| `H J K L` / `Esc` in Argument | Pan the map / return to the selected card |
 | `,` | Adjust All and card widths |
 | `F6` | Switch between Argument and Assistant |
 | `p` on a private idea | Prepare a claim candidate for review |
