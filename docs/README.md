@@ -99,8 +99,9 @@ reference, user documentation, a changelog, or runbooks when the first real
 artifact needs them, not to complete a preconceived folder tree.
 
 The root README uses a [repository banner](assets/claimbranch-banner.svg) and
-an [actual synthetic terminal snapshot](assets/terminal-preview.svg). The latter
-is rendered from `demo tui --snapshot --ai-off`, not a live-AI observation.
+a [frame from the argument walkthrough](assets/argument-workspace.png).
+The [six demos](https://intuitionp.github.io/ClaimBranch/) use a synthetic paper
+in the personal workspace. The bundled offline example is a different paper.
 
 ## Rules that keep the map trustworthy
 

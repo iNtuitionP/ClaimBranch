@@ -5849,6 +5849,14 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-25 — Prepared the English introduction and six existing
+  synthetic walkthroughs for [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44).
+  Trace one observation across claims, ask for a subclaim and compare a
+  revision. Show where the researcher chooses what to keep. Separate the
+  [offline start](../../../README.md#quick-start) from saved work and the
+  optional linked CLI. Keep media on a separate Pages branch so a first
+  checkout can omit the recordings. Public deployment is a separate check.
+
 - [x] 2026-12-25 — [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44)
   integrates the continuous canvas and limits demo ignore rules to dependency
   and generated directories. The Linux PTY check still expected the old

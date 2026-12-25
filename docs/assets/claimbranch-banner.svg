@@ -1,12 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
-<title id="title">ClaimBranch</title><desc id="desc">Evidence stays. Claims branch. The researcher remains the author.</desc>
-<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#091b1c"/><stop offset="1" stop-color="#10141f"/></linearGradient><radialGradient id="glow"><stop stop-color="#10b981" stop-opacity=".18"/><stop offset="1" stop-color="#10b981" stop-opacity="0"/></radialGradient></defs>
-<rect width="1200" height="320" rx="20" fill="url(#bg)"/>
-<ellipse cx="935" cy="160" rx="280" ry="250" fill="url(#glow)"/>
-<g fill="none" stroke="#34d399" stroke-width="2" opacity=".45"><path d="M818 161H880V92H969M880 161V231H969M969 92H1044V161H1130M969 231H1044V161"/><circle cx="818" cy="161" r="7" fill="#34d399"/><circle cx="969" cy="92" r="7" fill="#34d399"/><circle cx="969" cy="231" r="7" fill="#34d399"/><circle cx="1130" cy="161" r="7" fill="#34d399"/></g>
-<g font-family="Arial,Helvetica,sans-serif"><text x="64" y="73" fill="#6ee7b7" font-size="12" letter-spacing="3">THE RESEARCHER REMAINS THE AUTHOR</text>
-<text x="60" y="161" fill="#f0fdf4" font-size="72" font-weight="700">ClaimBranch</text>
-<text x="64" y="212" fill="#b5c8c3" font-size="23">Evidence stays. Claims branch.</text>
-<text x="64" y="270" fill="#6e9389" font-size="15">Arguments · Evidence · Judgment · Return</text></g>
-<rect x=".5" y=".5" width="1199" height="319" rx="20" fill="none" stroke="#24443b"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" fill="none" role="img" aria-labelledby="name description">
+<title id="name">ClaimBranch</title>
+<desc id="description">Structure your research. Build it with AI. A claim connects to a higher rubric score and a blind comparison that limits what we can conclude.</desc>
+<defs>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#334258"/></pattern>
+  <linearGradient id="shade"><stop stop-color="#0e1621"/><stop offset="1" stop-color="#121e2c"/></linearGradient>
+  <linearGradient id="fade"><stop stop-color="#0e1621"/><stop offset=".37" stop-color="#0e1621"/><stop offset=".65" stop-color="#0e1621" stop-opacity="0"/></linearGradient>
+</defs>
+<rect width="1280" height="340" rx="18" fill="url(#shade)"/>
+<rect width="1280" height="340" rx="18" fill="url(#grid)"/>
+<rect width="1280" height="340" rx="18" fill="url(#fade)"/>
+<g transform="translate(0 0)" font-family="Arial, Helvetica, sans-serif">
+  <g transform="translate(65 72)" stroke="#77e6c1" stroke-width="5" stroke-linecap="round">
+    <path d="M8 28h10c17 0 12-19 28-19h5M18 28c17 0 12 19 28 19h5"/>
+    <g fill="#0e1621"><circle cx="8" cy="28" r="7"/><circle cx="53" cy="9" r="7"/><circle cx="53" cy="47" r="7"/></g>
+  </g>
+  <text x="146" y="126" font-size="68" letter-spacing="-3" font-weight="700" fill="#f3f5ff">ClaimBranch</text>
+  <g font-size="37" letter-spacing="-1" fill="#d6e0ef">
+    <text x="65" y="206">Structure your research.</text>
+    <text x="65" y="251" fill="#77e6c1">Build it with AI.</text>
+  </g>
+  <g stroke-width="2.5">
+    <path d="M932 89h-26q-17 0-17 17v38q0 17-17 17h-18" stroke="#77e6c1"/>
+    <path d="M932 251h-26q-17 0-17-17v-38q0-17-17-17h-18" stroke="#f3c678"/>
+    <path d="M844 161l12-6v12Z" fill="#77e6c1"/><path d="M844 179l12-6v12Z" fill="#f3c678"/>
+  </g>
+  <g stroke-width="2">
+    <rect x="554" y="103" width="288" height="134" rx="14" fill="#1c2338" stroke="#b09ce1"/>
+    <rect x="932" y="25" width="294" height="128" rx="14" fill="#112a2e" stroke="#427d70"/>
+    <rect x="932" y="187" width="294" height="128" rx="14" fill="#25252b" stroke="#91764f"/>
+  </g>
+  <g font-family="Menlo, Consolas, monospace" font-size="17" font-weight="600" letter-spacing="2">
+    <text x="578" y="139" fill="#c6b0fd">CLAIM</text>
+    <text x="956" y="59" fill="#77e6c1">+ SUPPORTS</text>
+    <text x="956" y="221" fill="#f3c678">~ QUALIFIES</text>
+  </g>
+  <g font-size="26" fill="#f0f3ff">
+    <text x="578" y="181">Filler raised scores</text><text x="578" y="213">in these essays.</text>
+    <text x="956" y="100">Rubric score rose</text><text x="956" y="131">from 7.2 to 8.1.</text>
+    <text x="956" y="262">Padded essays won</text><text x="956" y="293">35% of blind votes.</text>
+  </g>
+</g>
 </svg>

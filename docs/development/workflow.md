@@ -10,6 +10,11 @@ canonical_for: repository-local validation commands and documentation enforcemen
 
 ## Repository layout and local artifacts
 
+The [public walkthroughs](https://intuitionp.github.io/ClaimBranch/) live on
+the separate `gh-pages` branch. Publish only reviewed, synthetic recordings
+and their player there. Keep the README banner and still on `main`. Use the
+[single-branch quick start](../../README.md#quick-start) to skip video history.
+
 Keep runtime code in `claimbranch/`, executable checks and synthetic fixtures in
 `tests/`, maintained contributor tools in `scripts/`, and versioned contract
 schemas in `schemas/`. Product intent, ADRs, validation and active plans remain
@@ -840,6 +845,8 @@ playground. See [ADR 0040](../architecture/decisions/0040-private-playground-tem
 Open **/ Format** on an empty line in a note or draft prose field.
 Choose **Note template** to insert editable Markdown headings for the card's
 kind. You can also begin with an empty field or choose a single format.
+
+#### Linked AI terminal
 
 Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
