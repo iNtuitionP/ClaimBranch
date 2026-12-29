@@ -18,12 +18,29 @@ def topics(app):
         'or write the manuscript. Reviews remain session-only.')] + HELP
 
 
-def bindings(app):
+def bindings(app, width=80, height=24):
+    from .tui_argument import workspace as argument_workspace
     graph = app.focus == 'outline'
-    workspace = getattr(app, 'argument', None) if graph and app.navigation == 'graph' and app.lens == 'argument' else None
+    workspace = argument_workspace(app, width, height) if graph else None
+    return_to_graph = workspace and workspace.assistant and getattr(app, 'embedded_terminal', None)
+    if workspace and workspace.overlay.selected(app):
+        return [
+            ('Enter', 'All → Argument' if return_to_graph else 'Edit private draft'),
+            ('c', 'Link this draft'),
+            ('r · ; ?', 'Reconnect or detach a link'),
+            ('Delete', 'Review draft removal'),
+            ('Ctrl+_', 'Undo private graph change'),
+            ('Ctrl+Y', 'Redo private graph change'),
+            ('p', 'Propose a claim'),
+            ('t / b', 'Save card / branch template'),
+            ('Esc', 'Return to the recorded argument'),
+            ('; t', 'Open or return to LLM terminal'),
+            ('F6', 'Argument / Assistant'),
+            ('q', 'Quit'),
+        ]
     enter = 'Expand branch / read card'
     if workspace:
-        enter = 'All → Argument' if workspace.assistant else 'Open selected card'
+        enter = 'All → Argument' if return_to_graph else 'Open selected card'
     return [
         ('↑ ↓ ← →' if graph else '↑ ↓', 'Move between nodes' if graph else 'Scroll / select connection'),
         ('Enter' if graph or app.reading_relation else 'Home End', enter if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
@@ -46,7 +63,7 @@ def bindings(app):
         ('f', 'Fit graph'),
         *([('H J K L', 'Pan the map · Esc recenters')] if graph and getattr(app, 'argument', None) else []),
         (',', 'Spacing and mouse settings'),
-        ('Tab', 'Graph controls / switch pane'),
+        *([] if workspace and workspace.assistant else [('Tab', 'Graph controls / switch pane')]),
         ('Esc', 'Go back'),
         ('q', 'Save and quit' if app.recovery else 'Quit'),
     ]
@@ -97,7 +114,7 @@ class HelpUI:
             frame.put(3, 1, 'Esc Back · ; ? Actions', 'accent', frame.width - 2)
             return frame
         w = min(72,frame.width-4)
-        if self.page=='keys': rows=bindings(self.terminal.app)
+        if self.page=='keys': rows=bindings(self.terminal.app,frame.width,frame.height)
         elif self.page=='topics': rows=HELP
         else:
             title,text=HELP[self.index]

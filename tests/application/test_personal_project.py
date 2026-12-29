@@ -72,7 +72,16 @@ class PersonalProjectTests(unittest.TestCase):
                 press(PrimaryClick(x, y))
                 self.assertEqual('llm-review', terminal.modal)
                 if edit:
-                    for event in ('e', 'enter', ('paste', ' 한글'), 'keep', 'keep'):
+                    for event in ('e', 'enter', ('paste', ' 한글')):
+                        press(event)
+                    # An idle checkpoint must not treat an unsaved CLI proposal
+                    # as an ordinary unfinished candidate for the last owner.
+                    for owner in (None, proposal.owner):
+                        terminal._candidates_ui.owner_key = owner
+                        self.assertTrue(terminal.checkpoint())
+                        self.assertTrue(app.uncheckpointed_editor)
+                        self.assertNotIn('한글'.encode(), store.load().payload)
+                    for event in ('keep', 'keep'):
                         press(event)
                     self.assertEqual('llm-review', terminal.modal)
                     self.assertIn('한글', terminal.native_plan_edits[proposal.id]['body']['objective'])

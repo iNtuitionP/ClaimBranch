@@ -1917,6 +1917,10 @@ class Terminal:
         if getattr(app,'argument',None) and app.focus=='outline':
             from .tui_playground import available,playground_ui
             ui=argument_workspace(app,*reversed(self.screen.getmaxyx()))
+            if ui and ui.assistant and event in ('tab', 'backtab') and not getattr(self, '_command_prefix', False):
+                # All has the keyboard. Argument's buttons are not on screen.
+                self._graph_control = None
+                return None
             if not ui and app.argument.overlay.selected(app) and not embedded:
                 app.argument.overlay.choose(None)
             if ui and available(app):
@@ -2246,7 +2250,11 @@ class Terminal:
             ('manuscript-wording', 'manuscript-source', 'manuscript-basis', 'manuscript-reason')))
         covered_personal = personal(self.app) and self.modal in (
             'personal-explanation-edit','personal-explanation-source')
-        self.app.uncheckpointed_editor = (self.modal not in covered and not covered_authoring and not covered_personal and
+        # CLI proposals have no manual draft owner until explicit Save draft.
+        # An earlier manual editor may have left its owner_key on the shared UI.
+        proposal_text = self.modal == 'candidate-text' and self._candidates_ui.native_edit is not None
+        checkpointable = self.modal in covered or covered_authoring or covered_personal
+        self.app.uncheckpointed_editor = ((proposal_text or not checkpointable) and
                                          any(b.text != b.initial for b in self.buffers))
         ui = getattr(self, '_proposals_ui', None)
         self.app.unsent_discussion_question = bool(ui and any(b.text for b in ui.prompt_buffers.values()))
@@ -2258,7 +2266,7 @@ class Terminal:
             if self.modal == 'personal-explanation-edit' or (self.modal == 'personal-explanation-source' and self._personal_ui.explanation_return == 'personal-explanation-edit'):
                 from .tui_personal import personal_ui
                 personal_ui(self).checkpoint_explanation()
-            if encrypted_judgments(self.app) and self.modal == 'candidate-text':
+            if encrypted_judgments(self.app) and self.modal == 'candidate-text' and not proposal_text:
                 from copy import deepcopy
                 from .tui_candidates_ui import set_field
                 ui = self._candidates_ui
@@ -2389,6 +2397,7 @@ class Terminal:
                             and not (chat and chat.focus) and isinstance(event, str) and event not in
                             {"interrupt", "suspend", "redraw", "resize", "terminal-focus", "tab", "backtab", "up", "down", "left", "right",
                              "page-up", "page-down", "home", "end", "enter", "escape", "keep",
+                             "delete", "undo", "redo",
                              *CITATION_KEYS, *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wcRyxGBtWCM,V;*h\x0e\x02"}):
                         break
                     before = (self.modal, self.app.focus, self.app.mode)

@@ -302,6 +302,16 @@ AI-attributed draft. No provider request was needed. The broader TUI and
 project run passed 306 tests. After the Esc correction, 109 overlapping
 tests passed, including focused CLI input. Opus reviewed the source changes.
 
+**2026-12-29 · Shortcut audit.** The fast proposal test above missed
+an idle checkpoint crash. Edited proposal text reached manual recovery
+with an unset or stale owner. Keep it session-only through comparison
+and flag it as unsaved. A paused PTY edit now survives two checkpoints
+and reopens once with AI attribution after explicit save. The input loop
+also dropped forward Delete, undo and redo before private graph dispatch.
+Exercise these through curses and check that Assistant cannot focus hidden
+Argument controls. See the [acceptance cases](../../validation/cases/saturation.md)
+and [private draft controls](../../development/workflow.md).
+
 **Execution and recovery.** Each goal gets an intent check, a failing
 case or baseline, implementation, result review, scoped Opus cross-review
 and a rerun after corrections. Record evidence and the remaining count in

@@ -295,6 +295,11 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\t\r', 'Enter Keep draft')
         self.send('\x1b[200~What did the rubric miss?\x1b[201~\r', 'Private draft saved')
         self.send('\x0c', 'What did the rubric miss?')
+        self.send('\x1b[3~', 'Remove private draft and its links?')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        # Redraw so curses emits the whole message, not just the changed suffix.
+        self.send('\x1f\x0c', 'Private change undone')
+        self.send('\x19\x0c', 'Private change redone')
         self.send('q')
         self.assert_restored(0)
         with PersonalProjectStore(fixture.work) as store:

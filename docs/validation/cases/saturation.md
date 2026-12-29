@@ -728,6 +728,12 @@ a branch insertion or reconnect without changing any scientific record. Refuse
 mismatched targets and stale input. Inject a failed undo and check the last
 saved state.
 
+On a real PTY, create a private draft, check **?** for its own bindings,
+send forward Delete and cancel removal. Undo and redo the creation with
+Ctrl+_ and Ctrl+Y. Reopen and verify one draft and unchanged science.
+Switch to Assistant without a client. Tab and Shift+Tab must not focus
+hidden Argument buttons or cause Enter to add a node.
+
 ### Private candidate return
 
 Cancel the comparison, then keep a claim and a qualification. Confirm both are
@@ -759,7 +765,10 @@ Argument without submitting to the CLI or opening an editor. Return to the
 same running child and verify drag selection still works.
 
 In a fresh personal project, click an Assistant experiment proposal directly
-on the graph before opening Actions. Edit a field in Korean. Press Ctrl+S
+on the graph before opening Actions. Edit a field in Korean. Wait through
+two idle checkpoints before leaving the field. The session must stay open
+and the edit must not appear in an unfinished manual draft. Repeat after
+using a manual draft editor, which may still have an owner. Press Ctrl+S
 to return to the form and again to compare. Reopen the editor and press
 Esc. Verify the edit remains visible and nothing has been saved. Save from
 the comparison, reopen the project and check for exactly one edited draft,

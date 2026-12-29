@@ -786,7 +786,10 @@ Write a title and press **Enter**, or use **Tab** to write Markdown and
 scientific draft below the title. **Add branch** includes branch templates.
 Use **Ctrl+O** for the template library. **Esc** returns to the title.
 
-A private card is marked **DRAFT**. Press **Enter** to edit it, **c** to
+A private card is marked **DRAFT**. In Argument, press **?** for its
+shortcuts. While that card is selected, **; ?** opens its links. Press
+**Esc** on the graph to return to the recorded argument for full Actions.
+Press **Enter** on a private card to edit it, **c** to
 link it, **r** to reconnect or detach a link and **Delete** to review
 removal. **t** saves a card template and **b** a branch template. On the
 graph **Ctrl+_** undoes a private action and **Ctrl+Y** redoes it. These
@@ -1006,7 +1009,9 @@ claim, the plan and its proposed `tests` link.
 
 1. Press **e Edit**, choose a field and press **Enter**.
 2. **Ctrl+S** or **Esc** returns from text to the form, then from the form
-   to the comparison. Edits are still in memory at this point.
+   to the comparison. Edits are still in memory at this point. Automatic
+   checkpoints skip the proposal. Closing the session or pressing **d** in
+   the comparison discards the unsaved proposal and its edits.
 3. Check the cited claim and any updated claim text. From the comparison,
    **Ctrl+S** or **s** saves the private draft. Recording a scientific
    change requires a separate review.

@@ -803,6 +803,11 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         self.assertEqual(['all','assistant'], [p[0] for p in panes(app,120,38)])
         self.assertFalse(getattr(t,'live_terminal',None))
         self.assertIn('Choose a CLI',compose(app,120,38).plain())
+        for event in ('tab', 'backtab'):
+            t.key(event)
+            self.assertIsNone(getattr(t, '_graph_control', None))
+            self.assertTrue(app.argument.assistant)
+            self.assertEqual('outline',app.focus)
         sent=[]
         pane=app.embedded_terminal=SimpleNamespace(focused=False,key=sent.append,draw=lambda *a,**kw:None)
         for tab in (True,False,True):

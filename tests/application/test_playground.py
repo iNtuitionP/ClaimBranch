@@ -185,6 +185,12 @@ class PrivateGraphTests(unittest.TestCase):
         self.t.key('enter')
         self.assertIsNone(self.t.modal)
         self.assertIn('Why did blind',compose(self.app,120,38).plain())
+        from claimbranch.application.tui_help import bindings
+        private_keys = dict(bindings(self.app,120,38))
+        self.assertIn('Delete', private_keys)
+        self.assertIn('Ctrl+_', private_keys)
+        self.assertNotIn('n', private_keys)
+        self.assertNotIn('Delete', dict(bindings(self.app,70,20)))
         key=self.pg.state['cards'][0]['id']
         self.assertEqual('O',self.pg.state['links'][0]['target']['id'])
         self.assertNotIn(key,self.app.nodes)
