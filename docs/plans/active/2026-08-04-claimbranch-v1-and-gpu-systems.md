@@ -120,6 +120,21 @@ passage can be read independently. Check the [writing oracle](../../validation/c
 and [usage and compatibility](../../development/workflow.md#personal-project-writing-in-the-terminal)
 before using a previous build on the same project.
 
+#### Direct editing package and pointer checks
+
+[PR #48](https://github.com/iNtuitionP/ClaimBranch/pull/48) exercises both
+packaged project profiles through the direct claim editor and the edge
+field list. Reopen checks the saved statement and scope. Both local ZIP
+journeys passed, including backup and restore.
+
+The first Ubuntu runs of the pane navigation test stayed in All on the
+second click. A minimal ncurses 6.6 PTY reproduced a delayed release
+when the test wrote a synthetic Ctrl+L in the same packet as a complete
+mouse click. Sending the two clicks separately from redraw commands
+delivered both coordinates in order. The PTY now waits for the normal
+focus footer and checks the next arrow destination. Frame tests separately
+check the marker, border and focus before release.
+
 #### Direct editing baseline and verification
 
 Reproduced locally on `ad2b26f` with synthetic fixtures. These are gaps

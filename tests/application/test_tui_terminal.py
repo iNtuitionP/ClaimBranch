@@ -69,9 +69,12 @@ class TerminalProcessTests(unittest.TestCase):
         self.expect('▸ ARGUMENT GRAPH')
         self.send('*\x0c', '10/10 visible')
         self.send('\x1b[C\x1b[C\x1b[C\x0c', '› R1 RUN')
-        self.send('\x1b[<0;1;4M\x1b[<0;1;4m\x0c', '▸ All')
+        # Let each click produce its own frame. Appending a synthetic Ctrl+L
+        # to the same write strands the release in ncurses 6.6 until the next
+        # click. The footer identifies the input owner even on a partial repaint.
+        self.send('\x1b[<0;1;4M\x1b[<0;1;4m', 'Siblings')
         self.send('\x1b[A\x0c', '› R1 RUN')
-        self.send('\x1b[<0;46;5M\x1b[<0;46;5m\x0c', '▸ ARGUMENT GRAPH')
+        self.send('\x1b[<0;46;5M\x1b[<0;46;5m', 'Move on map')
         self.send('\x1b[A\x0c', '› P1 UNRUN PLAN')
         self.send('q')
         self.assert_restored(0)
