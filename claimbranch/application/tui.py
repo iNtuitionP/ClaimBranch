@@ -1111,7 +1111,7 @@ class Terminal:
         elif self.modal == 'llm-review':
             from .native_graph_proposals import NativeTopology
             proposal = getattr(self, 'native_plans', {}).get(self.native_plan_id)
-            action = 'r Review' if isinstance(proposal, NativeTopology) else 's Save draft'
+            action = 'r Review' if isinstance(proposal, NativeTopology) else 'Ctrl+S / s Save draft'
             frame.put(y + h - 2, x + 2, f'e Edit · {action} · d Dismiss · Tab next · ↑↓ read', 'muted', w - 4)
         return frame
 
@@ -1379,24 +1379,24 @@ class Terminal:
             elif event in ("page-up", "up", "page-down", "down"):
                 self.help_scroll = max(0, self.help_scroll + (-8 if event in ("page-up", "up") else 8))
         elif self.modal in ('save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history'):
-            if self.modal == 'llm-review' and event in ('tab', 'd', 'e', 's', 'r'):
+            if self.modal == 'llm-review' and event in ('tab', 'backtab', 'd', 'e', 's', 'keep', 'r'):
                 from .native_graph_proposals import NativeTopology, pending_plans, plan_record, save_native_draft
                 plans = pending_plans(self)
                 current = next((i for i, plan in enumerate(plans) if plan.id == self.native_plan_id), None)
                 if current is None:
-                    if event == 'tab' and plans:
-                        self.native_plan_id = plans[0].id
+                    if event in ('tab', 'backtab') and plans:
+                        self.native_plan_id = plans[-1 if event == 'backtab' else 0].id
                     return None
                 proposal = plans[current]
-                if event in ('e', 's', 'r'):
+                if event in ('e', 's', 'keep', 'r'):
                     try:
                         if event == 'e':
                             from .tui_candidates_ui import candidates_ui
                             candidates_ui(self).edit_native(proposal, plan_record(self, proposal))
-                        elif isinstance(proposal, NativeTopology):
+                        elif isinstance(proposal, NativeTopology) and event == 'r':
                             from .tui_graph_edit import disconnect_ui
                             disconnect_ui(self).open_native(proposal, plan_record(self, proposal))
-                        elif event == 's':
+                        elif not isinstance(proposal, NativeTopology) and event in ('s', 'keep'):
                             save_native_draft(self, proposal)
                     except (ContractError, OSError) as error:
                         self.native_plan_notice = str(error)
@@ -1406,7 +1406,7 @@ class Terminal:
                     del self.native_plans[plans.pop(current).id]
                     getattr(self, 'native_plan_edits', {}).pop(proposal.id, None)
                 else:
-                    current += 1
+                    current += -1 if event == 'backtab' else 1
                 self.native_plan_id = plans[current % len(plans)].id if plans else None
                 self.native_plan_basis, self.native_plan_notice, self.save_scroll = None, '', 0
             elif event in ('enter', 'q'):
@@ -1642,13 +1642,9 @@ class Terminal:
                     if event.pressed:
                         self._focus_press = target, now
                     elif previous and previous[0] == target and now - previous[1] <= .5:
-                        from .native_graph_proposals import pending_plans
-                        if any(plan.id == key for plan in pending_plans(self)):
-                            if embedded:
-                                embedded.focused = False
-                            self.native_plan_id, self.save_scroll = key, 0
-                            self.native_plan_notice = ''
-                            self.modal = 'llm-review'
+                        from .native_graph_proposals import open_proposal_review
+                        if open_proposal_review(self, key) and embedded:
+                            embedded.focused = False
                     return
             for action, label, x, y, width in getattr(self, '_paint_graph_controls', ()):
                 if x <= event.x < x + width and event.y == y:

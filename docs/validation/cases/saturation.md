@@ -758,6 +758,17 @@ scroll the terminal, then press Enter. Keep the current node visible in
 Argument without submitting to the CLI or opening an editor. Return to the
 same running child and verify drag selection still works.
 
+In a fresh personal project, click an Assistant experiment proposal directly
+on the graph before opening Actions. Edit a field in Korean. Press Ctrl+S
+to return to the form and again to compare. Reopen the editor and press
+Esc. Verify the edit remains visible and nothing has been saved. Save from
+the comparison, reopen the project and check for exactly one edited draft,
+its AI origin and unchanged accepted history. Repeat with a fresh proposal
+and direct **s**. For a proposed change to an existing record, neither **s**
+nor Ctrl+S starts review. Undo the proposed wording in the editor and check
+that Esc can return to the previous proposal even when no differences remain.
+With the CLI focused, Ctrl+S must reach the child once without submitting.
+
 Replay a synchronized redraw in fragments, including a Korean prompt,
 a color change and a variation selector. Check the complete frame and
 cursor after release and timeout. Wrap the citation title with a live

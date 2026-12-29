@@ -251,14 +251,8 @@ class ActionsUI:
                 terminal.modal = 'llm-history'
                 return
             if action.key == 'llm-review':
-                from .native_graph_proposals import pending_plans
-                items = pending_plans(terminal)
-                terminal.native_plan_id = items[0].id if items else None
-                if not hasattr(terminal, 'native_plan_edits'):
-                    terminal.native_plan_edits = {}
-                terminal.native_plan_notice = ''
-                terminal.save_scroll = 0
-                terminal.modal = 'llm-review'
+                from .native_graph_proposals import open_proposal_review
+                open_proposal_review(terminal)
                 return
             if action.key == 'local-chat':
                 return self.key('A')

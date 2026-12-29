@@ -67,6 +67,13 @@ class TerminalFidelityTests(unittest.TestCase):
         self.assertFalse(live.pending_targets)
         self.assertIsNone(live.client_request(dict(action='cite', key=key)))
 
+    def test_ctrl_s_belongs_to_the_focused_cli_without_submitting_or_saving(self):
+        self.pane.send.return_value = True
+        self.enter('\x13')
+        self.pane.send.assert_called_once_with(b'\x13')
+        self.assertIsNone(self.term.modal)
+        self.assertFalse(self.live.pending_targets)
+
     def test_drag_copies_only_visible_cli_text_after_explicit_copy(self):
         from claimbranch.application.tui_input import PrimaryButton, PrimaryDrag
         layout = tuple(panes(self.app, 120, 38))

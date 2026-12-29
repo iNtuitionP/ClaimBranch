@@ -895,7 +895,10 @@ unrelated work and never reverse an accepted scientific judgment.
 Opening an editable record puts the caret in the main text. Fixed fields keep
 their meanings and choices. Opening or leaving an unchanged card creates no
 writing revision. The editor must distinguish session input, a privately saved
-draft and a reviewed change.
+draft and a reviewed change. A proposal opened directly on the graph must
+offer the same editing and comparison steps as one opened from the queue.
+Only the comparison can save a proposed experiment as a private draft.
+Saving never records a change to the scientific graph.
 
 
 The default workspace keeps All beside the selected argument and Nearby.

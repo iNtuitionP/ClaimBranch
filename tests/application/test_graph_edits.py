@@ -116,6 +116,14 @@ class GraphEditTests(unittest.TestCase):
             self.assertIn('before → after', summary)
             terminal.modal_key('e')
             editor = candidates_ui(terminal)
+            editor.record['body']['statement'] = editor.native_before['statement']
+            editor.dispatch('keep')
+            self.assertEqual('candidate-form', terminal.modal)
+            editor.dispatch('escape')
+            self.assertEqual('llm-review', terminal.modal)
+            self.assertNotIn(receipt['proposal_id'], terminal.native_plan_edits)
+            terminal.modal_key('e')
+            self.assertEqual(change['patch']['statement'], editor.record['body']['statement'])
             editor.index = editor.fields.index('parent_ids')
             editor.key('enter')
             self.assertIn('parent claims selected', editor.draw(frame).plain())
@@ -359,6 +367,9 @@ class GraphEditTests(unittest.TestCase):
             def record(reason, *, fail_once=False):
                 terminal.modal = 'llm-review'
                 terminal.draw_modal(frame)
+                for shortcut in ('s', 'keep'):
+                    terminal.modal_key(shortcut)
+                    self.assertEqual('llm-review', terminal.modal)
                 terminal.modal_key('r')
                 self.assertEqual('disconnect-argument', terminal.modal)
                 ui = disconnect_ui(terminal)

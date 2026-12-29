@@ -287,6 +287,21 @@ not provider timings or measurements of a real Claude session. The
 [acceptance cases](../../validation/cases/saturation.md) also cover split
 UTF-8, selection and restored terminal ownership.
 
+**2026-12-29 · Experiment proposal shortcuts.** Reproduced a crash when
+opening a proposal from Argument before using Actions. Only the menu
+initialized the edit buffer. Returning from the form could fail before
+saving. Direct save could fail during cleanup after writing. Both entry
+points now share review setup. Esc also leaves an existing-record revision
+when the researcher has undone every proposed difference. The
+[shortcut checks](../../validation/cases/saturation.md) preserve the
+separate scientific review.
+
+On macOS a disposable CLI exercised the real hooks in the extracted local
+build. Click, edit in Korean, compare, save and reopen yielded one edited
+AI-attributed draft. No provider request was needed. The broader TUI and
+project run passed 306 tests. After the Esc correction, 109 overlapping
+tests passed, including focused CLI input. Opus reviewed the source changes.
+
 **Execution and recovery.** Each goal gets an intent check, a failing
 case or baseline, implementation, result review, scoped Opus cross-review
 and a rerun after corrections. Record evidence and the remaining count in

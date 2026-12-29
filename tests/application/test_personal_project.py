@@ -25,6 +25,72 @@ class PersonalProjectTests(unittest.TestCase):
                                          'The rubric misses qualitative change.', 'How should we test it?')
         self.assert_native_plan_round_trip()
 
+    def test_clicked_experiment_proposal_edits_and_saves_without_opening_actions(self):
+        self.clicked_plan(edit=True)
+
+    def test_clicked_experiment_proposal_saves_directly_without_opening_actions(self):
+        self.clicked_plan(edit=False)
+
+    def clicked_plan(self, *, edit):
+        from unittest.mock import Mock
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui import Terminal
+        from claimbranch.application.tui_input import PrimaryClick
+        from claimbranch.application.tui_llm_terminal import LiveTerminal
+
+        self.save_initial()
+        with self.store() as store:
+            project = store.load()
+            app = project_workspace(project)
+            app.recovery = PersonalProjectRecovery(store, app, project)
+            screen = Mock()
+            screen.getmaxyx.return_value = (52, 187)
+            with patch.object(Terminal, 'setup_styles'):
+                terminal = Terminal(screen, app, Mock())
+            terminal.styles = {}
+            live = LiveTerminal(terminal)
+            self.addCleanup(live.close)
+            token = live.client_request(dict(action='begin', key=live.picker_key, client='Claude Code'))['key']
+            citation = live.client_request(dict(action='cite', key=token))
+            plan = dict(objective='Repeat trial', conditions='Fixed model',
+                        metric=dict(name='Preference', unit='fraction', definition='Blind vote', comparison='Baseline'))
+            receipt = live.client_request(dict(action='propose-plan', key=token, schema='claimbranch.native-plan/v1',
+                                               turn_id=citation['edit_turn'], plan=plan))
+            proposal = terminal.native_plans[receipt['proposal_id']]
+            def press(event):
+                if event == 'keep':
+                    screen.get_wch.return_value = '\x13'
+                    event = terminal.read()
+                    self.assertEqual('keep', event)
+                self.assertIsNone(terminal.key(event))
+                if event in ('keep', 'escape'):
+                    self.assertTrue(terminal.checkpoint())
+                terminal.paint()
+            with patch('os.get_terminal_size', side_effect=OSError):
+                terminal.paint()
+                x, y, *_ = terminal._paint_proposal_hits[proposal.id]
+                press(PrimaryClick(x, y))
+                self.assertEqual('llm-review', terminal.modal)
+                if edit:
+                    for event in ('e', 'enter', ('paste', ' 한글'), 'keep', 'keep'):
+                        press(event)
+                    self.assertEqual('llm-review', terminal.modal)
+                    self.assertIn('한글', terminal.native_plan_edits[proposal.id]['body']['objective'])
+                    press('e')
+                    press('escape')
+                    self.assertFalse(app.paper.candidates(*proposal.owner).records)
+                press('keep' if edit else 's')
+                self.assertEqual('candidate-list', terminal.modal)
+                self.assertNotIn(proposal.id, terminal.native_plans)
+                self.assertNotIn(proposal.id, terminal.native_plan_edits)
+        with self.store() as store:
+            saved = store.load()
+            self.assertEqual(project.work.history.manifest(), saved.work.history.manifest())
+            restored = project_workspace(saved).paper.candidates(*proposal.owner)
+            self.assertEqual([proposal.id], list(restored.records))
+            self.assertEqual('한글' in restored.records[proposal.id]['body']['objective'], edit)
+            self.assertTrue(restored.origins[proposal.id].ai_influenced)
+
     def test_linked_cli_plan_is_edited_and_saved_once_with_original_citation(self):
         self.assert_native_plan_round_trip()
 

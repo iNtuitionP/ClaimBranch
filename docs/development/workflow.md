@@ -1000,15 +1000,21 @@ See [ADR 0042](../architecture/decisions/0042-session-graph-reads.md) for the li
 
 For the linked-terminal authoring slice, select a claim and ask Claude Code or
 Codex explicitly to propose an unrun experiment. The session's
-`graph-authoring` skill delivers a typed plan to the graph. Return focus to the
-graph and open **; ? → Review LLM proposals** to inspect the original claim,
-the plan and its proposed `tests` link. On the graph, `+` marks a claim with
-a pending proposal. Use **e Edit** to open the existing experiment form,
-then return to the comparison and press **s Save draft**. Before saving,
-check the cited claim and any updated claim text shown in the comparison.
-Use **Tab** for the next proposal or **d Dismiss** to clear the displayed
-one. The queue stays available after the CLI exits and clears when the
-graph closes.
+`graph-authoring` skill delivers a typed plan to the graph. Click the proposal
+on the graph or open **; ? → Review LLM proposals**. Inspect the original
+claim, the plan and its proposed `tests` link.
+
+1. Press **e Edit**, choose a field and press **Enter**.
+2. **Ctrl+S** or **Esc** returns from text to the form, then from the form
+   to the comparison. Edits are still in memory at this point.
+3. Check the cited claim and any updated claim text. From the comparison,
+   **Ctrl+S** or **s** saves the private draft. Recording a scientific
+   change requires a separate review.
+
+Use **Tab** or **Shift+Tab** to move between proposals and **d Dismiss** to
+clear the displayed one. The queue stays available after the CLI exits and
+clears when the graph closes. With focus in the CLI, **Ctrl+S** goes to
+the CLI.
 
 After saving, **g** in the argument-drafts list opens the unrun plan and
 its `tests` link. **h** shows the original proposal, cited revision and your
@@ -1021,7 +1027,7 @@ request. Saving the draft leaves it ready for separate scientific review.
 A returned proposal keeps the original cited card when you browse elsewhere.
 Click its annotation or the AI badge on that card to review it. **Proposals**
 above the graph also opens the queue, including proposals for folded cards.
-**Tab** moves to the next proposal. Proposed edges and cards have distinct
+Proposed edges and cards have distinct
 markers. Receiving, previewing and dismissing them leave saved science
 unchanged.
 

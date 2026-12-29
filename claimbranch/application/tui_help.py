@@ -20,20 +20,26 @@ def topics(app):
 
 def bindings(app):
     graph = app.focus == 'outline'
+    workspace = getattr(app, 'argument', None) if graph and app.navigation == 'graph' and app.lens == 'argument' else None
+    enter = 'Expand branch / read card'
+    if workspace:
+        enter = 'All → Argument' if workspace.assistant else 'Open selected card'
     return [
         ('↑ ↓ ← →' if graph else '↑ ↓', 'Move between nodes' if graph else 'Scroll / select connection'),
-        ('Enter' if graph or app.reading_relation else 'Home End', 'Expand branch / read card' if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
+        ('Enter' if graph or app.reading_relation else 'Home End', enter if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
         ('Space' if graph else 'PgUp PgDn', 'Fold / unfold branch' if graph else 'Scroll page'),
         ('1 / 2', 'Thesis / experiment views'),
         ('n', 'Edit card title, content and properties'),
-        ('Tab · /', 'While editing: next field / format'),
+        ('Tab · /', 'Editor · next field / format'),
+        ('Ctrl+S', 'Card · review changes'),
+        ('Ctrl+S / s', 'LLM draft comparison · save draft'),
         ('d', 'Read card'),
         ('h', 'Source & history'),
         ('r', 'Read connection type and rationale'),
         ('; t', 'Open or return to LLM terminal'),
-        *([('F6', 'Argument / Assistant'), ('A', 'Pin / follow the citation'),
+        *([('F6', 'Argument / Assistant'), ('A', 'Pin / follow in an open terminal'),
            ('D', 'Detach / follow in an open terminal')] if graph else []),
-        ('e', 'Write judgment and reason'),
+        ('e', 'Write judgment and reason' if graph else 'Edit eligible card / judgment'),
         ('Ctrl+N', 'Write a personal note'),
         ('; ?', 'All actions'),
         ('/', 'Find node'),

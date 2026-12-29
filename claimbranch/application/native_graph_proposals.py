@@ -338,6 +338,21 @@ def pending_plans(terminal):
             if proposal.target['project_id'] == project]
 
 
+def open_proposal_review(terminal, proposal_id=None):
+    """The menu and a clicked proposal share one session and a fresh comparison."""
+    plans = pending_plans(terminal)
+    if proposal_id is not None and not any(plan.id == proposal_id for plan in plans):
+        return False  # stale click must not fall through to a different proposal
+    if not hasattr(terminal, 'native_plan_edits'):
+        terminal.native_plan_edits = {}
+    terminal.native_plan_id = proposal_id if proposal_id is not None else (plans[0].id if plans else None)
+    terminal.native_plan_basis = None
+    terminal.native_plan_notice = ''
+    terminal.save_scroll = 0
+    terminal.modal = 'llm-review'
+    return True
+
+
 @dataclass(frozen=True)
 class ProposalCard:
     id: str

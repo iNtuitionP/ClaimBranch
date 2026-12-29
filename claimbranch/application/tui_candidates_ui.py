@@ -138,7 +138,7 @@ class CandidatesUI:
         self.native_edit = proposal
         self.open('form')
 
-    def return_native(self):
+    def return_native(self, *, back=False):
         t = self.terminal
         from .native_graph_proposals import NativeTopology
         if isinstance(self.native_edit, NativeTopology):
@@ -147,15 +147,21 @@ class CandidatesUI:
             if initial['action'] in NATIVE_REVISION_ACTIONS:
                 patch = {key: value for key, value in body.items() if value != self.native_before[key]}
                 if not patch:
-                    raise ContractError('Change at least one field or return to the proposal.')
+                    if back:
+                        return self.resume_comparison('No changes to the recorded item. Previous proposal restored.')
+                    raise ContractError('Change at least one field or press Esc to return to the previous proposal.')
                 replace = {'patch': patch}
             else:
                 replace = {'body': body} if initial['action'] == 'create_edge' else body
             t.native_plan_edits[self.native_edit.id] = deepcopy({**initial, **replace})
         else:
             t.native_plan_edits[self.native_edit.id] = deepcopy(self.record)
+        self.resume_comparison()
+
+    def resume_comparison(self, notice=''):
+        t = self.terminal
         t.native_plan_basis = None
-        t.native_plan_notice = ''
+        t.native_plan_notice = notice
         t.save_scroll, t.modal = 0, 'llm-review'
         self.native_edit = None
 
@@ -414,7 +420,7 @@ class CandidatesUI:
                 self.index = self.form_index
             elif mode == 'form':
                 if self.native_edit:
-                    self.return_native()
+                    self.return_native(back=True)
                 else:
                     self.retain()
                     self.open('list')
@@ -782,7 +788,8 @@ class CandidatesUI:
             for number, (text, _, _) in enumerate(rows[offset:offset + h - 11]):
                 frame.put(6 + number, x + 2, text, 'body', measure - 6)
             frame.cursor = 6 + row - offset, min(w - 4, x + 2 + column)
-            footer = '/ Format · Enter new line · Esc or Ctrl+S returns to form'
+            formatting = '/ Format · ' if self.editing in PROSE_FIELDS else ''
+            footer = formatting + 'Enter new line · Esc or Ctrl+S returns to form'
             detail = buffer.notice or f'{len(buffer.text)}/12000 chars · {len(buffer.text.encode("utf-8"))}/16384 UTF-8 bytes'
         elif mode == 'observation':
             wrapped = [line for text in self.observation_lines() for line in wrap(text, measure)]
@@ -842,7 +849,8 @@ class CandidatesUI:
                 if self.can_record_connection():
                     detail = 'r Review link between recorded cards · Ctrl+S Keep draft'
                 if self.native_edit:
-                    footer, detail = '↑↓ field · Enter edit · Ctrl+S or Esc compare', 'Return to the proposal comparison.'
+                    footer = '↑↓ field · Enter edit · Ctrl+S or Esc compare'
+                    detail = 'Edits stay in this session until you review the proposal.'
             elif mode == 'pick':
                 multiple = self.picking_multiple()
                 picked_mark = lambda key: '[x] ' if key in self.picked else '[ ] '
