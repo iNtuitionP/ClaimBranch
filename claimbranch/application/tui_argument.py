@@ -40,12 +40,15 @@ def split_card(app):
 
 
 def workspace(app, width, height):
+    return active_workspace(app) if width >= 80 and height >= 24 else None
+
+
+def active_workspace(app):
+    """Tab ownership survives a temporary fallback to the compact layout."""
     ui = getattr(app, "argument", None)
     chat = getattr(app, "graph_chat", None)
     if (
         ui
-        and width >= 80
-        and height >= 24
         and app.navigation == "graph"
         and app.lens == "argument"
         and (app.focus == "outline" or split_card(app))
@@ -213,10 +216,10 @@ class Argument:
             detail = "All · A Pin / follow   D Detach / follow   ; t Return to CLI"
         else:
             f.box(x, 3, w, h, "Assistant", False)
-            f.put(6, x + 3, "Choose a CLI with ; t", "accent", w - 6)
-            f.put(8, x + 3, "Your CLI manages sign-in, tools and history.", "body", w - 6)
-            f.put(9, x + 3, "The enabled hook cites on submit.", "body", w - 6)
-            f.put(11, x + 3, "App chat is separate. Find it in ; ? actions.", "muted", w - 6)
+            f.put(6, x + 3, "Choose a CLI · Press ; then t", "accent", w - 6)
+            f.put(7, x + 3, "Type its number and press Enter.", "body", w - 6)
+            f.put(9, x + 3, "Your CLI manages sign-in, tools and history.", "body", w - 6)
+            f.put(10, x + 3, "The enabled hook cites on submit.", "muted", w - 6)
             hints = "F6 Argument   ; t LLM terminal   ↑↓ Siblings"
             detail = "Switching tabs sends nothing."
         f.put(layout.bottom, 2, hints, "top_accent", f.width - 4)

@@ -8,7 +8,7 @@ import zipfile
 
 from scripts.export_runtime_resources import ROOT, check_resources, require_unlinked
 
-MAX_SOURCE_MEMBERS = 188
+MAX_SOURCE_MEMBERS = 190
 
 README = """ClaimBranch experimental personal terminal alpha
 
@@ -68,6 +68,9 @@ in this Python environment, the CLI appears inside ClaimBranch beside All. F6
 switches Argument and Assistant. Click All to navigate. A pins a citation and
 D detaches it. Choose Claude Code, Codex or Gemini CLI. The CLI's
 enabled prompt hook cites the selected node when you submit a question.
+Optional embedded graph reads: prefix the launch command with CLAIMBRANCH_GRAPH_READ=1
+only if your CLI and provider may receive this graph's scientific records.
+Press D with All focused to stop subsequent reads. CLI history may persist.
 From a cited claim in Claude Code or Codex, ask for an unrun experiment and
 open Proposals in the graph or press ; then ? for Actions. Review the original
 citation, edit, save as a draft or dismiss there.

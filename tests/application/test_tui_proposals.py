@@ -282,6 +282,7 @@ class PersonalProviderUITests(unittest.TestCase):
         self.terminal.screen.keypad=lambda *_:None
         self.terminal.screen.timeout=lambda *_:None
         self.terminal.curses.set_escdelay=lambda *_:None
+        self.terminal.curses.nonl=lambda:None
         self.terminal.curses.raw=lambda:None
         self.terminal.curses.typeahead=lambda *_:None
         with redirect_stdout(io.StringIO()), patch.object(self.terminal,'paint'), \

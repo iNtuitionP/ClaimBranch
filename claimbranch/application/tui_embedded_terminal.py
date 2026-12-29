@@ -1,6 +1,10 @@
 """Render one native CLI PTY inside the ClaimBranch frame."""
 from collections import deque
 from dataclasses import dataclass
+from copy import copy
+import re
+import time
+import unicodedata
 import errno
 import fcntl
 import os
@@ -11,8 +15,11 @@ import termios
 
 from claimbranch.core.canonical import ContractError
 from .tui_model import excerpt
+from .tui_input import MAX_INPUT_BYTES
+from .tui_terminal_colors import cell_style
 
 
+PASTE_WRAPPERS = 12
 KEYS = {
     'up': b'\x1b[A', 'down': b'\x1b[B', 'right': b'\x1b[C', 'left': b'\x1b[D',
     'home': b'\x1b[H', 'end': b'\x1b[F', 'page-up': b'\x1b[5~', 'page-down': b'\x1b[6~',
@@ -22,7 +29,8 @@ KEYS = {
     'source': b'\x0f', 'reuse-reason': b'\x12',
 }
 ALTERNATE_SCREEN = {47, 1047, 1049}
-SHARED_PRIVATE_MODES = {1, 25, 2004}
+MOUSE_MODES = {1000, 1002, 1003}
+SHARED_PRIVATE_MODES = {1, 25, 1006, 2004} | MOUSE_MODES
 
 
 @dataclass(frozen=True)
@@ -33,11 +41,56 @@ class TerminalContext:
     hook_seen: bool
 
 
+class TerminalStream:
+    """Consume kitty keyboard pops that pyte 0.8.2 prints as text."""
+    def __init__(self, pyte, screens):
+        self.parser = pyte.ByteStream(screens)
+        self.tail = b''
+
+    def feed(self, data):
+        data = self.tail + data
+        self.tail = b''
+        start = data.rfind(b'\x1b', max(0, len(data) - 12))
+        if start >= 0 and re.fullmatch(rb'\x1b(?:\[(?:<[0-9]{0,9})?)?', data[start:]):
+            self.tail = data[start:]
+            data = data[:start]
+        if data:
+            self.parser.feed(re.sub(rb'\x1b\[<[0-9]{0,9}u', b'', data))
+
+
 class ScreenPair:
     """Direct escape-sequence events to the primary or alternate screen."""
     def __init__(self, pyte, columns, rows, reply):
-        self.primary = pyte.Screen(columns, rows)
+        from wcwidth import wcwidth
+        self.width = wcwidth
+        self.frozen = None
+        class PrimaryScreen(pyte.Screen):
+            def reset(self):
+                self.history = deque(maxlen=300)
+                self.offset = 0
+                super().reset()
+
+            def erase_in_display(self, how=0, *args, **kwargs):
+                if how == 3:
+                    self.history.clear()
+                    self.offset = 0
+                    return
+                super().erase_in_display(how, *args, **kwargs)
+
+            def remember(self, row):
+                self.history.append(dict(self.buffer.get(row, {})))
+                if self.offset:
+                    self.offset = min(self.offset + 1, len(self.history))
+
+            def index(self):
+                top, bottom = self.margins or (0, self.lines - 1)
+                if top == 0 and self.cursor.y == bottom:
+                    self.remember(0)
+                super().index()
+
+        self.primary = PrimaryScreen(columns, rows)
         self.alternate = pyte.Screen(columns, rows)
+        self.origin_mode = pyte.modes.DECOM
         self.screen = self.primary
         for screen in (self.primary, self.alternate):
             screen.write_process_input = reply
@@ -47,11 +100,51 @@ class ScreenPair:
         getattr(self.screen, name)
         return lambda *args, **kwargs: getattr(self.screen, name)(*args, **kwargs)
 
+    def draw(self, data):
+        # pyte aborts the rest of a text run on a variation selector or joiner.
+        if not data.isascii():
+            data = ''.join(c for c in data if self.width(c) > 0 or unicodedata.combining(c))
+        self.screen.draw(data)
+
+    def thaw_if_timed_out(self):
+        if self.frozen is not None and time.monotonic() >= self.deadline:
+            self.frozen = None
+            return True
+        return False
+
+    def report_device_status(self, *params, private=False):
+        # pyte 0.8.2 dispatches DECXCPR with private=True to a handler that
+        # accepts only ordinary DSR. Reply on the active virtual screen.
+        screen = self.screen
+        if params == (6,):
+            row = screen.cursor.y + 1
+            if self.origin_mode in screen.mode and screen.margins is not None:
+                row -= screen.margins.top
+            column = min(screen.cursor.x + 1, screen.columns)
+            prefix = '?' if private else ''
+            screen.write_process_input(f'\x1b[{prefix}{row};{column}R')
+        elif not private and params == (5,):
+            screen.report_device_status(5)
+
+    def report_device_attributes(self, *params, private=False):
+        # A private or multi-parameter reply is not a primary DA request.
+        if not private and params == (0,):
+            self.screen.report_device_attributes(0)
+
     def set_mode(self, *modes, private=False):
+        if private and 2026 in modes and self.frozen is None:
+            # Cells are immutable. Keep the last complete grid between PTY reads.
+            self.frozen = copy(self.screen)
+            self.frozen.cursor = copy(self.screen.cursor)
+            if self.screen is self.primary and self.primary.offset:
+                self.frozen.history = self.primary.history.copy()
+            self.frozen.buffer = {y: dict(line) for y, line in self.screen.buffer.items()}
+            self.deadline = time.monotonic() + .150
         if private and ALTERNATE_SCREEN.intersection(modes):
             if self.screen is self.primary:
                 if 1049 in modes:
                     self.primary.save_cursor()
+                self.primary.offset = 0
                 self.alternate.reset()
                 self.alternate.set_mode(*(mode for mode in SHARED_PRIVATE_MODES
                                           if mode << 5 in self.primary.mode), private=True)
@@ -64,6 +157,8 @@ class ScreenPair:
             self.primary.set_mode(*SHARED_PRIVATE_MODES.intersection(modes), private=True)
 
     def reset_mode(self, *modes, private=False):
+        if private and 2026 in modes:
+            self.frozen = None
         if private and ALTERNATE_SCREEN.intersection(modes):
             if self.screen is self.alternate and 1049 in modes:
                 self.primary.restore_cursor()
@@ -74,20 +169,42 @@ class ScreenPair:
             self.primary.reset_mode(*SHARED_PRIVATE_MODES.intersection(modes), private=True)
 
     def resize(self, columns, rows):
+        # The frozen buffer is independent. Clip it to the new viewport until
+        # the producer completes its synchronized update or the deadline fires.
         for screen in (self.primary, self.alternate):
+            if rows < screen.lines:
+                # pyte drops the top even when the cursor fits. Only scroll
+                # enough to keep the input line in view, trimming below it.
+                shift = max(0, screen.cursor.y + 1 - rows)
+                if screen is self.primary:
+                    for row in range(shift):
+                        self.primary.remember(row)
+                kept = {y - shift: line for y, line in screen.buffer.items()
+                        if shift <= y < shift + rows}
+                screen.buffer.clear()
+                screen.buffer.update(kept)
+                screen.lines = rows
+                screen.cursor.y -= shift
+                screen.set_margins()
             screen.resize(lines=rows, columns=columns)
+            screen.cursor.x = min(screen.cursor.x, columns - 1)
 
 
 class EmbeddedTerminal:
-    def __init__(self, pyte, directory, argv, columns, rows):
+    def __init__(self, pyte, directory, argv, columns, rows, *, picker_key=None):
         self.focused = True
         self.size = (columns, rows)
         self.pending = deque()
         self.queued = 0
         self.notice = ''
+        self.output_error = False
         self.screens = ScreenPair(pyte, columns, rows, lambda text: self.send(text.encode()))
-        self.stream = pyte.ByteStream(self.screens)
+        self.stream = TerminalStream(pyte, self.screens)
         env = {**os.environ, 'TERM': 'xterm-256color'}
+        env.pop('CLAIMBRANCH_PICKER_KEY', None)
+        env.pop('CLAIMBRANCH_GRAPH_CLIENT_KEY', None)
+        if picker_key:
+            env['CLAIMBRANCH_PICKER_KEY'] = picker_key
         self.pid, self.fd = pty.fork()
         if not self.pid:
             try:
@@ -113,13 +230,14 @@ class EmbeddedTerminal:
     def send(self, data):
         if self.fd is None or not data:
             return
-        if self.queued + len(data) > 64 * 1024:
+        if self.queued + len(data) > MAX_INPUT_BYTES + PASTE_WRAPPERS:
             self.notice = 'Input is busy. Try again after the CLI catches up.'
             return
         self.notice = ''
         self.pending.append(data)
         self.queued += len(data)
         self.flush()
+        return True
 
     def flush(self):
         while self.pending and self.fd is not None:
@@ -143,7 +261,7 @@ class EmbeddedTerminal:
 
     def poll(self):
         self.flush()
-        changed = False
+        changed = self.screens.thaw_if_timed_out()
         for _ in range(4):
             try:
                 data = os.read(self.fd, 16_384)
@@ -156,21 +274,58 @@ class EmbeddedTerminal:
             if not data:
                 self.close()
                 return True
-            self.stream.feed(data)
+            try:
+                self.stream.feed(data)
+            except (TypeError, ValueError, LookupError, OverflowError, AssertionError):
+                # Invalid control sequences can reach a pyte handler with
+                # unsupported arguments. Don't forward raw output to the host
+                # or keep accepting input against a partially decoded screen.
+                self.output_error = True
+                self.close()
+                return True
             changed = True
-        return changed
+        return changed and self.screens.frozen is None
+
+    def wheel(self, event):
+        x, y, width, height = getattr(self, 'viewport', (0, 0, 0, 0))
+        if not (x <= event.x < x + width and y <= event.y < y + height):
+            return
+        screen = self.screens.screen
+        if (1006 << 5 in screen.mode and
+                any(mode << 5 in screen.mode for mode in MOUSE_MODES)):
+            button = (64 if event.dy < 0 else 65) if event.dy else (66 if event.dx < 0 else 67)
+            report = f'\x1b[<{button};{event.x - x + 1};{event.y - y + 1}M'
+            self.send(report.encode() * min(8, abs(event.dy or event.dx)))
+        elif screen is self.screens.primary:
+            screen.offset = max(0, min(len(screen.history), screen.offset - 3 * event.dy))
 
     def key(self, event):
+        self.screens.primary.offset = 0
+        if isinstance(event, tuple) and event[0] == 'paste-error':
+            self.notice = event[1]
+            return
         if isinstance(event, tuple) and event[0] in ('paste', 'terminal-sequence'):
             text = event[1]
+            if event[0] == 'paste':
+                if len(text.encode()) > MAX_INPUT_BYTES:
+                    self.notice = 'Paste exceeds 256 KiB. Nothing pasted.'
+                    return
+                if '\x1b' in text or '\0' in text:
+                    self.notice = 'Unsupported paste controls. Nothing pasted.'
+                    return
             if event[0] == 'paste' and (2004 << 5) in self.screens.screen.mode:
-                text = '\x1b[200~' + text.replace('\x1b', '') + '\x1b[201~'
+                text = '\x1b[200~' + text + '\x1b[201~'
             elif event[0] == 'paste':
                 # A paste into a prompt without bracketed paste must not submit.
-                text = ''.join(c if c.isprintable() else ' ' for c in text)
-            self.send(text.encode())
+                if any(not c.isprintable() for c in text):
+                    self.notice = 'CLI needs bracketed paste for multiline text. Nothing pasted.'
+                    return
+            return self.send(text.encode())
         elif isinstance(event, str):
-            self.send(KEYS.get(event, event.encode() if len(event) == 1 else b''))
+            data = KEYS.get(event, event.encode() if len(event) == 1 else b'')
+            if event in ('up', 'down', 'left', 'right', 'home', 'end') and (1 << 5) in self.screens.screen.mode:
+                data = b'\x1bO' + data[-1:]
+            return self.send(data)
 
     def draw(self, frame, x, y, width, height, *, context=None):
         x, y, width, height = frame.panel(x, y, width, height, 'LLM TERMINAL', self.focused, terminal=True)
@@ -190,20 +345,24 @@ class EmbeddedTerminal:
             title = excerpt(context.title, columns, 2 if height >= 18 else 1)
             for index, line in enumerate(title):
                 frame.put(y + 3 + index, x + 2, line, 'muted', columns)
-            body_start = 3 + max(1, len(title))
+            body_start = 5 if height >= 18 else 4
         rows = max(1, height - body_start - 1)
         self.resize(columns, rows)
-        screen = self.screens.screen
+        screen = getattr(self.screens, 'frozen', None) or self.screens.screen
+        self.viewport = (x + 2, y + body_start, columns, rows)
+        offset = getattr(screen, 'offset', 0)
         for row in range(rows):
-            line = screen.buffer.get(row)
+            line = screen.history[row - offset] if row < offset else screen.buffer.get(row - offset)
             if line:
                 for column, cell in line.items():
                     if 0 <= column < columns and cell.data:
-                        style = 'selected' if cell.reverse else 'lead' if cell.bold else 'body'
+                        style = cell_style(cell)
                         frame.put(y + body_start + row, x + 2 + column, cell.data, style, columns - column)
         if self.notice:
             frame.put(y + height - 1, x + 2, self.notice, 'warning', columns)
-        if self.focused and not screen.cursor.hidden:
+        elif offset:
+            frame.put(y + height - 1, x + 2, f'{offset} lines back · Type to return', 'muted', columns)
+        if self.focused and not offset and not screen.cursor.hidden:
             frame.cursor = (y + body_start + min(rows - 1, max(0, screen.cursor.y)),
                             x + 2 + min(columns - 1, max(0, screen.cursor.x)))
 

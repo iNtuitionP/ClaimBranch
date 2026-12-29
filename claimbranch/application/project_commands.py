@@ -153,7 +153,7 @@ def add_personal_project_commands(commands):
             action.add_argument('--title', help='Paper title; prompts when omitted')
             action.add_argument('--thesis', help='Human working thesis; prompts when omitted')
             action.add_argument('--question', help='First unresolved question; prompts when omitted')
-            action.add_argument('--dry-run', action='store_true', help='Preview only; writes nothing')
+            action.add_argument('--dry-run', action='store_true', help='Print the full JSON preview without creating a project')
     for name in ('status','backup','export','restore'):
         action=actions.add_parser(name,help={
             'status':'Inspect saved personal work; close its TUI first',
@@ -461,6 +461,47 @@ def _register_argument(args):
     return 0
 
 
+def _creation_summary(display, profile):
+    # Keep each field on its own logical line. Escape controls and literal
+    # backslashes, including in command-line arguments and file names.
+    def field(value):
+        return repr(value)[1:-1]
+
+    anchor = field(display['anchor_id'])
+    if 'selector' in display:
+        anchor += '  (LaTeX label ' + field(display['selector']['value']) + ')'
+    ai = 'Provider configured, no request sent' if 'personal_llm' in display else 'AI off'
+    summary = '\n'.join((
+        f"Create personal project  /  {profile}  /  {field(display['project_id'])}",
+        '',
+        f"Title       {field(display['title'])}",
+        f"Thesis      {field(display['thesis'])}",
+        f"Question    {field(display['question'])}",
+        '',
+        f"Paper root  {field(display['paper_root'])}",
+        f"Manuscript  {field(display['manuscript'])}  (read-only)",
+        f"Anchor      {anchor}",
+        f"Save in     {field(display['workspace'])}",
+        '',
+        f"Local files are unencrypted. {ai}.",
+        "Creating opens the graph. No evidence or judgment is recorded.",
+    ))
+    if '\\' in summary:
+        summary += '\n' + r'Escapes shown for review only. \\ means one backslash.'
+    return summary
+
+
+def _confirm_creation(display, profile):
+    if 'personal_llm' in display:
+        print(clean(json.dumps(display['personal_llm'], ensure_ascii=False, indent=2)))
+    while True:
+        print(_creation_summary(display, profile), flush=True)
+        answer = input('Type create to save, details for full preview, or Enter to cancel: ')
+        if answer.strip().lower() != 'details':
+            return answer == 'create'
+        print(clean(json.dumps(display, ensure_ascii=False, indent=2)), flush=True)
+
+
 def run_personal_project_command(args):
     from .tui import run_terminal
     saving = False
@@ -526,15 +567,15 @@ def run_personal_project_command(args):
                 on_confirmation='Create personal work and open the terminal; manuscript unchanged.')
             if connection:
                 display['personal_llm'] = connection.profile.readiness()
-            print(clean(json.dumps(display, ensure_ascii=False, indent=2)), flush=True)
             if args.dry_run:
+                print(clean(json.dumps(display, ensure_ascii=False, indent=2)), flush=True)
                 return 0
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             raise ContractError('Project entry needs an interactive terminal; init --dry-run writes nothing.')
         if os.environ.get('TERM', 'dumb') in ('', 'dumb', 'unknown'):
             raise ContractError('A cursor-addressable TERM is required for the workspace.')
         if args.project_action == 'init':
-            if input('Type create to save this personal project, or Enter to cancel: ') != 'create':
+            if not _confirm_creation(display, args.profile):
                 print('Cancelled. No project was created.', flush=True)
                 return 0
             preview.recheck()

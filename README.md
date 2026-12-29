@@ -76,8 +76,9 @@ python3.13 -m claimbranch project init --profile paper \
   --manuscript paper.tex --anchor argument --label sec:argument
 ```
 
-Enter your title, working thesis and first open question. Review the preview
-and type `create`. Use **Add node** to sketch an idea or **Connect** to link
+Enter your title, working thesis and first open question. Check the manuscript
+and save location. Type `details` for the full preview, `create` to save,
+or press Enter to cancel. Use **Add node** to sketch an idea or **Connect** to link
 two recorded cards. After quitting, resume from the ClaimBranch directory.
 
 ```sh
@@ -106,7 +107,9 @@ python3.13 -m venv .venv
 .venv/bin/python -m claimbranch project open --directory "$HOME/claimbranch-work"
 ```
 
-1. Select a claim. Press **;** then **t** to choose a CLI. Use **F6** to switch
+1. Select a claim. Press **;** then **t**. Type the number next to your CLI
+   and press **Enter**. If the list is empty, [check your PATH](docs/development/workflow.md#linked-ai-terminal).
+   Use **F6** to switch
    between Assistant and Argument. Check the folder and hooks before you trust
    them. In Claude Code, the default **No, exit** can return you to the picker.
 2. Check **Next citation**. With the hook enabled, submitting your question can
@@ -117,6 +120,10 @@ python3.13 -m venv .venv
 4. Return to the graph and open **Proposals**. Check the wording and parent.
    Choose **Save draft** or **Dismiss**. Recording a scientific change requires
    a separate review. An AI suggestion cannot confirm evidence.
+
+To explore shared evidence beyond the selected card, [enable graph reads for one run](docs/development/workflow.md#linked-ai-terminal).
+The CLI and its provider may receive scientific records from the current graph.
+A proposal still goes back to the card you cited.
 
 The videos show Claude Code. See the [linked terminal guide](docs/development/workflow.md#linked-ai-terminal)
 and the separate [Codex connection release candidate](docs/development/workflow.md#mac-codex-connection-release-candidate).

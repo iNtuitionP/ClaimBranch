@@ -48,10 +48,12 @@ class EmbeddedTerminalTests(unittest.TestCase):
         app.embedded_terminal = pane
         terminal = Terminal.__new__(Terminal)
         terminal.app, terminal.modal = app, None
-        terminal.live_terminal = SimpleNamespace(focus=lambda: setattr(pane, 'focused', True))
+        terminal.live_terminal = SimpleNamespace(focus=lambda: setattr(pane, 'focused', True), note_enter=lambda: None)
         initial = app.selected_id
         terminal.key('q')
         terminal.key(('paste', ' research\nquestion'))
+        self.assertIn('Nothing pasted', pane.notice)
+        terminal.key(('paste', ' research question'))
         terminal.key('enter')
         until = time.monotonic() + 4
         while time.monotonic() < until:
@@ -81,6 +83,20 @@ class EmbeddedTerminalTests(unittest.TestCase):
             self.assertEqual([b'\x1b[2;9R'], list(pane.pending))
             pane.stream.feed(b'\x1b[?1049l')
             self.assertIn('original', ''.join(pane.screens.screen.display))
+
+    def test_cli_private_cursor_query_after_switching_to_alternate_screen(self):
+        pane = EmbeddedTerminal(emulator(), '.', [sys.executable, '-c', 'input()'], 48, 18)
+        self.addCleanup(pane.close)
+        with patch.object(pane, 'flush'):
+            # Claude Code asks for DECXCPR after folder review. PTY reads can
+            # split the query and include subsequent prompt text in the reply.
+            pane.stream.feed(b'\x1b[3;5H\x1b[?1049h\x1b[4;8H\x1b[?')
+            pane.stream.feed(b'6nReady\x1b[?996n\x1b[?1;2c')
+            self.assertIn('Ready', ''.join(pane.screens.screen.display))
+            pane.stream.feed(b'\x1b[3;9r\x1b[?6h\x1b[2;4H\x1b[?6n')
+            pane.stream.feed(b'\x1b[?1049l\x1b[?6n\x1b[5n')
+            self.assertEqual([b'\x1b[?4;8R', b'\x1b[?2;4R', b'\x1b[?3;5R', b'\x1b[0n'],
+                             list(pane.pending))
 
     def test_split_marks_keyboard_focus_and_updates_citation_in_place(self):
         pane = EmbeddedTerminal(emulator(), '.', [sys.executable, '-c', 'input()'], 48, 18)
@@ -127,6 +143,48 @@ class EmbeddedClickTerminalTests(unittest.TestCase):
     send = helper.TerminalProcessTests.send
     expect = helper.TerminalProcessTests.expect
     assert_restored = helper.TerminalProcessTests.assert_restored
+
+    def test_picker_echo_does_not_wait_for_the_next_key_or_idle_tick(self):
+        self.resize(120, 32)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('ARGUMENT GRAPH')
+        self.send(';t', 'Choose a CLI (q to close)')
+        # Wait for each local echo before sending another character. A burst
+        # would wake a keyboard-only wait and hide the extra 100 ms per key.
+        samples = []
+        for key in '가나다라마바사':
+            start = time.monotonic()
+            self.send(key, key)
+            samples.append(time.monotonic() - start)
+        # A multibyte key may arrive in more than one read.
+        time.sleep(.03)
+        after = len(self.output)
+        key = '한'.encode()
+        os.write(self.master, key[:1])
+        time.sleep(.003)
+        os.write(self.master, key[1:])
+        self.expect('한', after=after)
+        self.send('\x15q\r', 'LLM terminal disconnected')
+        self.send('q')
+        self.assert_restored(0)
+        self.assertLess(sorted(samples)[3], .085, samples)
+
+    def test_bad_cli_output_keeps_graph_and_allows_another_picker(self):
+        self.resize(120, 32)
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / 'claude'
+            program.write_text(f'#!{sys.executable}\n' +
+                               "import os, time\nos.write(1, b'\\x1b[1;2;3H')\ntime.sleep(10)\n")
+            program.chmod(0o700)
+            with patch.dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH']):
+                self.launch(navigation='graph', ai_off=True, monochrome=True)
+            self.expect('ARGUMENT GRAPH')
+            self.send(';t', 'Choose a CLI (q to close)')
+            self.send('1\r', 'Cannot display CLI output')
+            self.send(';t', 'Choose a CLI (q to close)')
+            self.send('q\r', 'LLM terminal disconnected')
+            self.send('q')
+            self.assert_restored(0)
 
     def test_clicking_add_node_opens_the_type_chooser(self):
         self.resize(120, 38)
@@ -177,7 +235,14 @@ class EmbeddedClickTerminalTests(unittest.TestCase):
             executable.write_text(f'#!{sys.executable}\n' + """import json, os, shlex, subprocess
 from pathlib import Path
 settings = json.loads(Path('.claude/settings.json').read_text())
+n = 0
+def question():
+    global n
+    n += 1
+    print('QUESTION_' + str(n), flush=True)
+    input()
 command = settings['hooks']['UserPromptSubmit'][0]['hooks'][0]['command']
+question()
 reply = subprocess.run(shlex.split(command), input=b'{}', capture_output=True, check=True)
 citation = json.loads(reply.stdout)
 print(citation['systemMessage'], flush=True)
@@ -194,11 +259,13 @@ for revision in (
     {'action': 'edit_node', 'node_id': 'thesis', 'patch': {'title': 'Measured differences'}},
     {'action': 'edit_edge', 'edge_id': 'edge-thesis', 'patch': {'rationale': 'Limit to this model.'}},
 ):
+    question()
     reply = subprocess.run(shlex.split(command), input=b'{}', capture_output=True, check=True)
     turn = json.loads(json.loads(reply.stdout)['hookSpecificOutput']['additionalContext'].splitlines()[-1])['edit_turn']
     receipt = subprocess.run(helper + ['propose-topology', turn], input=json.dumps(revision).encode(),
                              capture_output=True, check=True)
     assert json.loads(receipt.stdout)['status'] == 'queued'
+question()
 reply = subprocess.run(shlex.split(command), input=b'{}', capture_output=True, check=True)
 turn = json.loads(json.loads(reply.stdout)['hookSpecificOutput']['additionalContext'].splitlines()[-1])['edit_turn']
 change = {'action': 'create_edge', 'body': {'source_id': 'claim-pruning', 'target_id': 'thesis',
@@ -206,6 +273,7 @@ change = {'action': 'create_edge', 'body': {'source_id': 'claim-pruning', 'targe
 receipt = subprocess.run(helper + ['propose-topology', turn], input=json.dumps(change).encode(),
                          capture_output=True, check=True)
 assert json.loads(receipt.stdout)['status'] == 'queued'
+question()
 reply = subprocess.run(shlex.split(command), input=b'{}', capture_output=True, check=True)
 turn = json.loads(json.loads(reply.stdout)['hookSpecificOutput']['additionalContext'].splitlines()[-1])['edit_turn']
 plan = {'objective': 'Blind comparison', 'conditions': 'Same model family',
@@ -222,11 +290,84 @@ raise SystemExit(1)
             self.expect('ARGUMENT GRAPH')
             self.send(';t', 'Choose a CLI (q to close)')
             self.expect('Review the prompt, then select Yes to continue.')
-            self.send('1\r', 'Claude Code exited (code 1).')
+            self.send('1\r', 'QUESTION_1')
+            for n in range(2, 6):
+                self.send('q\r', 'QUESTION_' + str(n))
+            self.send('q\r', 'Claude Code exited (code 1).')
             self.expect('proposal for @thesis · Open Actions to review.')
             self.expect('ClaimBranch · @thesis')
             self.send('\x1c2\x0c', 'EVIDENCE GRAPH')
             self.send('\x1cq\r', 'LLM terminal disconnected')
             self.send('q', 'Pending LLM proposals')
             self.send('y')
+            self.assert_restored(0)
+
+    def test_all_detach_then_cli_literal_d_without_citation(self):
+        self.resize(120, 38)
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / 'codex'
+            program.write_text(f'#!{sys.executable}\n' + r"""
+import json, os, subprocess, sys
+print('LOCAL_READY', flush=True)
+assert input() == 'D한'
+cmd = [sys.executable, '-I', os.environ['CLAIMBRANCH_GRAPH_HELPER'], 'hook',
+       os.environ['CLAIMBRANCH_GRAPH_ENDPOINT'], 'UserPromptSubmit']
+data = json.loads(subprocess.check_output(cmd, input=b'{}'))
+print('NO_REFERENCE' if data['hookSpecificOutput']['additionalContext'] ==
+      'No graph node is cited for this turn.' else 'UNEXPECTED_REFERENCE', flush=True)
+input()
+""")
+            program.chmod(0o700)
+            with patch.dict(os.environ, PATH=directory):
+                self.launch(navigation='graph', ai_off=True, monochrome=True)
+            self.expect('ARGUMENT GRAPH')
+            self.send(';t', 'Choose a CLI (q to close)')
+            self.send('1\r', 'LOCAL_READY')
+            self.send('\x1b[<0;15;6M\x1b[<0;15;6m')
+            self.send('D', 'Detached')
+            self.send(';t')
+            self.send('D한\r', 'NO_REFERENCE')
+            self.send('\r', 'Choose a CLI (q to close)')
+            self.send('q\r', 'LLM terminal disconnected')
+            self.send('q')
+            self.assert_restored(0)
+
+    def test_opt_in_graph_picker_uses_session_settings_and_resizes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / 'codex'
+            program.write_text(f'#!{sys.executable}\n' + r"""
+import json, os, subprocess, sys
+assert 'CLAIMBRANCH_PICKER_KEY' not in os.environ
+assert 'mcp_servers.claimbranch.command=' in str(sys.argv)
+assert os.environ['CLAIMBRANCH_GRAPH_CLIENT_KEY'] not in str(sys.argv)
+cmd = [sys.executable, '-I', os.environ['CLAIMBRANCH_GRAPH_HELPER']]
+print('TEST_READY', flush=True)
+for index in range(3):
+    assert input() == 'read'
+    raw = subprocess.check_output(cmd + ['hook', os.environ['CLAIMBRANCH_GRAPH_ENDPOINT'],
+                                         'UserPromptSubmit'], input=b'{}')
+    context = json.loads(raw)['hookSpecificOutput']['additionalContext']
+    hook = json.loads(context.splitlines()[-1])
+    args = {'context_id':hook['context_id'], 'names':['obs-1']}
+    reply = json.loads(subprocess.check_output(cmd + ['read','open_nodes'], input=json.dumps(args).encode()))
+    assert {'claim-comparison', 'claim-pruning-detail'} <= {e['to'] for e in reply['relations']}
+    print('FOUND_' + str(index), flush=True)
+input()
+""")
+            program.chmod(0o700)
+            self.resize(80, 24)
+            with patch.dict(os.environ, PATH=directory, CLAIMBRANCH_GRAPH_READ='1'):
+                self.launch(navigation='graph', ai_off=True)
+            self.expect('ARGUMENT GRAPH')
+            self.send(';t', 'Choose a CLI (q to close)')
+            self.send('1\r', 'TEST_READY')
+            self.send('read\r', 'FOUND_0')
+            for index, size in enumerate(((120,38), (180,46)), 1):
+                after = len(self.output)
+                self.resize(*size)
+                self.expect('LLM TERMINAL', after=after)
+                self.send('read\r', 'FOUND_' + str(index))
+            self.send('\r', 'Choose a CLI (q to close)')
+            self.send('q\r', 'LLM terminal disconnected')
+            self.send('q')
             self.assert_restored(0)
