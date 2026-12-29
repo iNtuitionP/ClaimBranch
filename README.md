@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/iNtuitionP/ClaimBranch/actions/workflows/docs.yml"><img src="https://img.shields.io/github/actions/workflow/status/iNtuitionP/ClaimBranch/docs.yml?branch=main&style=flat-square&label=checks" alt="GitHub checks"></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square" alt="Python 3.13"></a>
-  <a href="https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.7"><img src="https://img.shields.io/badge/status-experimental%20alpha-8754CD?style=flat-square" alt="Experimental alpha"></a>
+  <a href="https://github.com/iNtuitionP/ClaimBranch/releases"><img src="https://img.shields.io/badge/status-experimental%20alpha-8754CD?style=flat-square" alt="Experimental alpha"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="MIT license"></a>
 </p>
 
@@ -59,8 +59,8 @@ The bundled example uses a different synthetic paper. It lasts for one session.
 
 [Python setup and troubleshooting](docs/development/workflow.md#personal-terminal-alpha-source)
 
-[Alpha.7](https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.7)
-uses the earlier graph layout. Use `main` for the layout in the videos.
+Prefer a ZIP? Get the [latest experimental build](https://github.com/iNtuitionP/ClaimBranch/releases).
+Use alpha.8 or newer for the focused cards and optional graph reads.
 
 ## Your own paper
 
@@ -123,6 +123,7 @@ python3.13 -m venv .venv
 
 To explore shared evidence beyond the selected card, [enable graph reads for one run](docs/development/workflow.md#linked-ai-terminal).
 The CLI and its provider may receive scientific records from the current graph.
+A green **●** in **All** briefly marks records returned to the CLI.
 A proposal still goes back to the card you cited.
 
 The videos show Claude Code. See the [linked terminal guide](docs/development/workflow.md#linked-ai-terminal)

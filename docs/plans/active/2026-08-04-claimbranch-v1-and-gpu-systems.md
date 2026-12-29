@@ -46,9 +46,19 @@ preview. Continue G7 feedback separately.
   or detach. Stop that response and signal redraw on a valid final write.
   Opus 5.6 found that moving to a private idea hid recent returns. Reproduced,
   fixed and re-reviewed. All 91 focused checks passed, including PTYs.
-- [ ] G3. Verify the real clients with one synthetic prompt each, local
-  controlled replies, offline controls and the distribution.
-- [ ] G4. Publish only after the pull request passes hosted CI.
+- [x] G3. One authorized synthetic question per signed-in client through
+  native noninteractive runs with generated hooks and read tools. Claude
+  Code 2.1.358 returned four pages and Codex 0.180.0 returned two. Both
+  identified the comparison claim and scoped the wording to mask seed 42
+  and the fixed split. Accepted history stayed unchanged. Separate loopback
+  runs verified human cancellation, draft saving and offline provenance
+  with unchanged manuscript and history. All 12 source ZIP checks passed.
+  These live answers were prose. They do not establish an automatic edit
+  or a physical terminal usability result.
+- [ ] G4. Publish alpha.8 only after the pull request passes hosted CI.
+  Check the published source archive and digest against the merged tree.
+  Use the [releases](https://github.com/iNtuitionP/ClaimBranch/releases)
+  and linked checks for the final publication state.
 
 **Research task.** The researcher can
 ask about a selected claim, follow shared evidence to a second claim, find
