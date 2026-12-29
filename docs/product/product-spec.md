@@ -1052,7 +1052,10 @@ refinement keeps small content-bearing base cards and enlarges only the selected
 card with more source text. Relative branch order and base navigation remain
 stable; only lower cards in the same column move to avoid overlap. Focus never
 unfolds a branch implicitly. Available pane width expands rank spacing and the
-focus allowance. When the graph exceeds the viewport, panning and the
+focus allowance. Use available height for the focused statement, including
+the comparison and unit. Keep a distinct recorded value visible if the
+statement omits it. Mark truncation when a record still needs the full
+reader. When the graph exceeds the viewport, panning and the
 selected-source reader keep the record accessible.
 Inspecting one relation reveals its actual type and prioritizes that trace.
 Visual occlusion cannot delete a relation or replace its recorded direction. Full graph, contextual reading and

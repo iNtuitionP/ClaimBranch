@@ -1,5 +1,6 @@
 """A cell-based graph canvas over the existing read-only paper projection."""
 from dataclasses import dataclass
+import re
 
 from .tui_model import cell_width, char_width, clip, excerpt, wrap
 from .tui_cards import overview_copy
@@ -198,6 +199,14 @@ def _card_wrap(app, text, width):
     return list(cache[key])
 
 
+def measurement_match(content, text):
+    value = content.get('value')
+    unit = (content.get('metric') or {}).get('unit')
+    if value is not None and unit:
+        literal = re.escape(f'{value} {unit}')
+        return re.search(r'(?<!\d[ ,])(?<![\w.+−-])' + literal + r'(?![\w/])', text)
+
+
 def card_lines(app, key, width, *, expanded=None):
     if expanded is None:
         expanded = key == app.selected_id
@@ -208,20 +217,28 @@ def card_lines(app, key, width, *, expanded=None):
     if expanded and content.get('title'):
         original = content.get('statement') or content.get('objective') or content.get('question')
         if original and original != content['title']:
-            lines += _card_wrap(app, original, width - 4)
-    source_rows = (6 if expanded else 2 if compact else 4) - bool(app.note(key).strip() and not compact)
-    if expanded:
-        source_rows = max(2, min(source_rows, app.graph_size[1] - 2 -
-                                bool(app.note(key).strip() and not compact)))
+            lines = [clip(content['title'], width - 4)] + _card_wrap(app, original, width - 4)
+    note_rows = int(bool(app.note(key).strip() and not compact))
+    source_rows = (max(2, app.graph_size[1] - 2 - note_rows) if expanded
+                   else (2 if compact else 4) - note_rows)
+    if expanded and app.graph_root:
+        # The local lens reserves space for the other endpoints.
+        source_rows = min(source_rows, 6 - note_rows)
     extra = None
     if not copy:
         metric = content.get('metric') or {}
         if app.nodes[key]['kind'] == 'observation' and content.get('value') is not None:
             extra = str(content['value']) + (' ' + metric['unit'] if metric.get('unit') else ' · unit not recorded')
+            # Suppress only an exact, visible measurement. A rounded, signed
+            # or corrected value must not disappear behind a similar number.
+            if expanded:
+                visible = lines if len(lines) <= source_rows else lines[:source_rows - 1]
+                if measurement_match(content, ' '.join(visible)):
+                    extra = None
         elif content.get('measurement'):
             table = content['measurement']
             extra = f"{len(table.get('rows', []))} rows × {len(table.get('columns', []))} columns · d read"
-        elif content.get('conditions'):
+        elif content.get('conditions') and len(lines) < source_rows:
             extra = content['conditions']
     # A compact observation keeps its subject before optional detail. Exact
     # values remain in focused source and the full reader, never fabricated.
@@ -261,6 +278,10 @@ def graph_scene(app):
     card_w = max(24, min(30, (available_w - (count - 1) * 8 - 6) // count))
     gap_x = (max(8, min(16, (available_w - count * card_w - 6) // (count - 1)))
              if count > 1 else 8)
+    if getattr(app, 'argument', None) and available_h < 12:
+        # A short viewport needs wider lines. Reserve the corridor before
+        # selection so navigation never moves an unrelated column.
+        gap_x = 16
     labels = {key: app.node_label(key) for key in ranks}
     headings = {key: node_heading(app, key, card_w - 3) for key in ranks}
     # Canonical type/draft labels are never clipped to force a nominal fit.
@@ -763,8 +784,17 @@ def paint_scene(frame, app, scene, left, top, visible_w, visible_h, px, py):
             put(box.x + 1, box.y + box.height - 1, badge, 'warning' if flags or statuses else style)
         if compact and note:
             put(box.x + box.width - 3, box.y + box.height - 1, '✎', style)
-        for dy, line in enumerate(card_lines(app, key, box.width), 1):
-            put(box.x + 2, box.y + dy, clip(line, box.width - 4), body)
+        lines = card_lines(app, key, box.width)
+        match = measurement_match(app.nodes[key]['content'], ' '.join(lines)) if selected else None
+        start = 0
+        for dy, line in enumerate(lines, 1):
+            text = clip(line, box.width - 4)
+            put(box.x + 2, box.y + dy, text, body)
+            if match and start < match.end() and start + len(text) > match.start():
+                left_index = max(0, match.start() - start)
+                put(box.x + 2 + cell_width(text[:left_index]), box.y + dy,
+                    text[left_index:match.end() - start], 'selected_meta')
+            start += len(line) + 1
         if note and not compact:
             note_style = "selected_meta" if selected else "accent" if key in focused_nodes else "graph_dim"
             put(box.x + 2, box.y + box.height - 2, clip("✎ " + note, box.width - 4), note_style)

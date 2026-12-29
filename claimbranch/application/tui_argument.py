@@ -93,6 +93,7 @@ class Argument:
         self.overlay = Overlay()
         self.top = 0
         self.pan = (0, 0)
+        self.pan_limit = None
         self.follow = True
         self.tree_scroll = False
         self.previous = None
@@ -307,20 +308,21 @@ class Argument:
         f.box(x, 3, w, end - 3, "ARGUMENT GRAPH", not self.tree_focus)
         editing = split_card(recorded)
         top = 4
+        legend = 4 if end < 21 else 5
         if not editing:
             at = x + 2
             for kind, mark in MARKS.items():
-                f.put(5, at, mark + " " + kind, kind)
+                f.put(legend, at, mark + " " + kind, kind)
                 at += len(kind) + 5
             if w >= 69:
-                f.put(5, at, "↗ Shared reference", "muted")
-            top = 7 + draw_authoring_controls(f, recorded, x + 2, 6, w - 4)
+                f.put(legend, at, "↗ Shared reference", "muted")
+            top = legend + 2 + draw_authoring_controls(f, recorded, x + 2, legend + 1, w - 4)
 
         # The editor crops the same scene. Do not rank, wrap or route again
         # using only the selected neighbors or the narrower editor width.
         width, height = w - 2, end - top - 2
         full_width = f.width - x - 2
-        app.graph_size = full_width, end - 9
+        app.graph_size = full_width, end - legend - 4 if editing else height
         scene = graph_scene(app)
         chosen = scene.boxes.get(app.selected_id)
         if not chosen:
@@ -336,6 +338,7 @@ class Argument:
         py = max(0, min(py, scene.height - height))
         if not editing:
             self.pan = px, py
+            self.pan_limit = max(0, scene.width - width), max(0, scene.height - height)
         left = x + 1
         paint_scene(f, app, scene, left, top, width, height, px, py)
         for key, rect in f.graph_hits.items():
@@ -360,9 +363,13 @@ class Argument:
         f.put(end - 2, x + 2, " · ".join(labels) or "No connections", "muted", w - 4)
 
     def pan_by(self, dx, dy):
-        self.follow = False
         x, y = self.pan
-        self.pan = max(0, x + dx), max(0, y + dy)
+        nx, ny = max(0, x + dx), max(0, y + dy)
+        if self.pan_limit is not None:
+            nx, ny = min(nx, self.pan_limit[0]), min(ny, self.pan_limit[1])
+        if (nx, ny) != self.pan:
+            self.follow = False
+            self.pan = nx, ny
 
     def go(self, app, peer):
         row = app.selected_row()
@@ -382,6 +389,8 @@ class Argument:
                 None,
             )
             path = occurrence.path[:-1] if occurrence else app._paths[peer]
+        if any(key in app.collapsed for key in path[:-1]):
+            path = next((r.path for r in app.rows() if r.node_id == peer), path)
         app.select(peer, path=path)
 
     def act(self, app, action):

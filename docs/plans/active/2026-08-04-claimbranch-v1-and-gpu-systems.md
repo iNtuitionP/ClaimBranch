@@ -29,9 +29,23 @@ The first iteration targets one observed source of friction.
 ### Integrated terminal, graph and UX plan
 
 **Local outcome, 2026-12-29.** All 16 planned goals reached their local
-checkpoints. A6 and A7 are previews only. Next, review those treatments
-with the owner before changing the visible UI. Continue G7 feedback
-separately. No publication or remote CI run in this change.
+checkpoints. The owner then approved the focused card and single citation
+preview. Continue G7 feedback separately.
+
+**Approved workspace follow-up, 2026-12-29.** Four delivery steps.
+
+- [x] G1 (#45). Keep the selected statement readable with its units and
+  comparison. The pre-change click probe opened a folded owner of E1 and
+  replaced its visible sibling E2 with P1. A wheel event at the boundary
+  also lost E1 after resizing. Both probes now pass as tests. Preserve
+  compact siblings in the local lens. Opus 5.6 identified a false match
+  inside a grouped number and duplicate values on long statements. Both
+  reproduced, were fixed and passed re-review. All 108 focused checks passed.
+- [ ] G2 (#46). Show a single reference and transient returned records.
+  Stop partial deliveries on invalidation. Keep CLI formatting.
+- [ ] G3. Verify the real clients with one synthetic prompt each, local
+  controlled replies, offline controls and the distribution.
+- [ ] G4. Publish only after the pull request passes hosted CI.
 
 **Research task.** The researcher can
 ask about a selected claim, follow shared evidence to a second claim, find
