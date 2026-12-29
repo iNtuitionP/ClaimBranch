@@ -22,7 +22,7 @@ def bindings(app, width=80, height=24):
     from .tui_argument import workspace as argument_workspace
     graph = app.focus == 'outline'
     workspace = argument_workspace(app, width, height) if graph else None
-    return_to_graph = workspace and workspace.assistant and getattr(app, 'embedded_terminal', None)
+    return_to_graph = workspace and workspace.assistant
     if workspace and workspace.overlay.selected(app):
         return [
             ('Enter', 'All → Argument' if return_to_graph else 'Edit private draft'),
@@ -48,7 +48,9 @@ def bindings(app, width=80, height=24):
         ('1 / 2', 'Thesis / experiment views'),
         ('n', 'Edit card title, content and properties'),
         ('Tab · /', 'Editor · next field / format'),
-        ('Ctrl+S', 'Card · review changes'),
+        ('Ctrl+S', 'Writing · save private draft' if app.nodes[app.selected_id]['kind']=='manuscript-anchor'
+         else 'Card · review changes'),
+        *([('Ctrl+G', 'Writing · read linked manuscript')] if app.nodes[app.selected_id]['kind']=='manuscript-anchor' else []),
         ('Ctrl+S / s', 'LLM draft comparison · save draft'),
         ('d', 'Read card'),
         ('h', 'Source & history'),

@@ -26,6 +26,152 @@ also withhold judgment. Preserve the distinction between evidence, reasoning
 and proposed changes in the [product principles](../../product/product-spec.md#4-product-principles).
 The first iteration targets one observed source of friction.
 
+### Direct card editing goals
+
+**2026-12-29 · Implemented and checked locally, 5/5.** Next, observe an
+unaided researcher trying the task below. The preceding [terminal and graph work](#integrated-terminal-graph-and-ux-plan)
+remains the baseline. This follow-up tests the November
+[in-place editing decisions](../../designs/2026-09-22-episode-review.md#in-place-card-editing-reference-assessment)
+and December [card beside the graph](../../designs/2026-09-22-episode-review.md#card-beside-the-graph)
+against the same research task for every source of writing.
+
+**Researcher outcome.** Follow a result used by two claims. Open an
+Assistant's proposed experiment, immediately rewrite the objective in
+your own words, inspect the shared counterevidence and return to the same
+draft. Save it privately, reopen it and identify the original suggestion,
+your edits and the question still undecided. Stopping here is a successful
+outcome. The measured result, recorded claims and manuscript stay unchanged.
+Repeat the writing task without a client.
+
+**Interaction contract.** A graph click selects.
+Enter opens the selection. Clicking an explicit proposal annotation or
+opening its queue item is also an open action. Keep the same writing
+experience across these entry points. Show the active field, the current
+owner of input and a truthful save state with English labels. Keep the
+author's language. Retain the full reader and explicit comparison as
+deliberate actions. The following are the local acceptance checks.
+
+1. [x] **UX1 · P0 · Write safely on first open.** Open a proposed unrun
+   experiment at Objective with a visible caret, original suggestion,
+   cited claim and proposed tests link available for comparison. On open
+   and reopen, typing `d`, `s`, `q`, `e`, punctuation or Korean must
+   insert text without a mode switch. Explicit dismissal of an edited
+   proposal must allow cancellation. Observe two idle checkpoints with
+   and without a previous manual candidate owner. No write under that
+   owner. Keep a separate, visible Save draft action bound to the reviewed
+   content and current target. On stale input preserve the edit and require
+   a fresh comparison. On save and restart expect exactly one private draft
+   with the original AI contribution. Check both paths in
+   `tui.py`, `native_graph_proposals.py` and `test_personal_project`.
+2. [x] **UX2 · P0 · Resume in the same document.** After UX1, open that
+   saved plan from the list and draft graph. The first character edits
+   Objective. Apply the same rule to the main prose of eligible recorded
+   cards, manual drafts and private ideas. New blank ideas may start at
+   Title. Reuse the card document and field navigation where possible.
+   Keep separate save rules for each kind. Tab and Shift+Tab reach Title,
+   Statement, Scope and applicable fields without a separate form. Enter
+   in prose adds a line. Closed choices keep their picker and fixed labels.
+   Esc backs out one level. Keep notes separate. Check
+   `tui_candidates_ui.py`, `tui_playground.py`, `test_tui_candidates` and
+   `test_playground` with AI off, session return and private restart.
+3. [x] **UX3 · P1 · Place the caret at the clicked text.** With UX2's
+   document visible, click an active or rendered sentence and type at
+   that source position. Test first and last characters, blank lines,
+   wrapped Korean, combining characters, wide glyphs, scrolling and resize.
+   Ignore stale coordinates. On ambiguous rendered spans, reveal the source
+   and require a precise placement before applying input. Preserve keyboard
+   entry and selection of other nodes. Check `tui_card_document.py`,
+   `Terminal.click_card_editor` and `test_tui_card_edit`.
+4. [x] **UX4 · P1 · Read while formatting.** After UX2, render inactive
+   sections and expose Markdown only in the active section. Keep source
+   and revision details available on demand. Leave material limitations,
+   values, units and AI influence visible. Offer headings, lists, quotes,
+   tables and eligible templates from a blank prose line. Test both sides
+   of the caret. Paths, URLs and paste must stay literal. Esc closes the
+   menu first and undo restores the query. Check both proposal and recorded
+   paths in `tui_graph_edit.py`, `tui_markdown_menu.py` and `test_tui_terminal`.
+5. [x] **UX5 · P1 · Keep the research path and focus.** Rehearse UX1–4
+   end to end. Keep All visible beside Argument and Nearby at supported
+   sizes. Opening a card reveals it beside the same map. Switching to
+   Assistant replaces the right workspace. Enter in All returns from
+   Assistant to the selected occurrence with the card closed, with or
+   without a running CLI. A second Enter opens the card. Enter in a
+   focused CLI stays there. Preserve the draft, review target, sibling
+   context, typed links and hidden objections through resize and return.
+   Verify visible Add node, Add branch and Connect controls, one-level
+   template return, contextual help, undo and redo. Check `tui_argument.py`,
+   `test_tui_focus`, `test_terminal_fidelity` and actual PTY input.
+
+**Boundaries.** UX1–5 introduce no new AI authority. Use the
+[product principles](../../product/product-spec.md#4-product-principles).
+Opening a card creates no revision. Pending proposals stay session-only
+until explicit private save. Never label an unsaved buffer as saved.
+Ctrl+S in a card can request a private save or a visible review as the
+card permits. It cannot record a scientific change. Keep human rationale
+and confirmation, append-only evidence corrections, read-only manuscripts
+and visible authorship. No new persistent storage for pending proposals,
+automatic graph changes or wholesale layout replacement is planned.
+
+#### W1 private writing follow-up
+
+A user opening the first manuscript connection could not write on it.
+Enter now opens a private Markdown draft on active main. The linked
+passage can be read independently. Check the [writing oracle](../../validation/cases/saturation.md#private-writing-on-a-manuscript-anchor)
+and [usage and compatibility](../../development/workflow.md#personal-project-writing-in-the-terminal)
+before using a previous build on the same project.
+
+#### Direct editing baseline and verification
+
+Reproduced locally on `ad2b26f` with synthetic fixtures. These are gaps
+against the targets above. The baseline proposal comparison advertised
+command keys, so the first row is an intentional old interaction that
+conflicts with immediate writing.
+
+| Goal | Reproduce on the baseline | Observed | Required |
+| --- | --- | --- | --- |
+| UX1 | Edit a proposed experiment, back out twice, close comparison, reopen its annotation, type d. Separately open a fresh one and type s. | d removed the proposal and its session edit. s saved the original private draft. | Both letters are objective text while writing. No dismissal or save. |
+| UX2 | Open the kept plan in the candidate list with Enter, type 한글 | Form selected claim_id. Objective stayed `Repeat trial`. | Objective becomes `Repeat trial한글` without Down and Enter. |
+| UX3 | At 160×42, click b in `Alpha beta.` in the active Statement and type X | `Alpha beta.X` | `Alpha Xbeta.` |
+| UX4 | Home on the line `results.csv`, type slash then Enter | Heading `# results.csv` | Literal slash, newline, then `results.csv` |
+| UX5 | In All beside Assistant at 80×24 press Enter, first without a child then with a connected stub | Without a child the editor opened. With a child the card stayed closed. | Both return to the same occurrence with the card closed. |
+
+For each goal first turn its baseline into a failing regression. Run the
+affected modules, inspect the rendered result and rerun after independent
+review. From the repository root use Python 3.13 with the optional terminal
+dependency already available. Start with
+`PYTHONPATH=.:tests python3.13 -m unittest application.test_tui_card_edit application.test_tui_candidates application.test_personal_project application.test_playground application.test_tui_focus application.test_terminal_fidelity`.
+Run the targeted real-terminal cases in `application.test_tui_terminal`
+and `python3.13 scripts/check_docs.py`. Check 160×42, 80×24 and 48×18
+fallback. Reopen the private project after each save and compare the
+history manifest and exact edited fields. Exercise failed writes, stale
+targets and cancellation. Roll back a failing editor change by retaining
+the existing review path and original writing. Mark a goal complete only
+with its own evidence. A human first-use observation remains separate.
+
+#### Direct editing local results
+
+Verified 2026-12-29 with synthetic records and Python 3.13. The five
+baseline discrepancies above now have regression coverage.
+
+| Goal | Evidence from the working tree |
+| --- | --- |
+| UX1 | A real PTY with a local test CLI submitted a plan through the graph helper. A mouse click, letters, Korean input and idle checkpoints left it editable. Comparison and Save draft produced one reopened AI draft. The personal-project tests cover cancellation, a stale target, previous manual ownership and failed writes. |
+| UX2 | The list and draft graph open Objective. A second private save preserves the proposal identity, original wording and AI lineage. Private Body, Title, type, session return, undo and restart are covered in the playground and terminal tests. |
+| UX3 | At 160×42 the click on b produced Alpha Xbeta. Tests cover wide characters, combining marks, wrapped text, ambiguous Markdown and layout changes between press and release. |
+| UX4 | Slash at the start of an existing path stayed literal. On an empty line, Heading 2 inserted Markdown and undo recovered the query. The new-idea and private-card paths preserve literal pastes. |
+| UX5 | With and without a child, Enter in All returned to the selected argument before opening the card. A focused client kept its input. The terminal tests exercise manual claim, parent, supporting and qualifying edges, review and restart. Card checks include 160×42, 80×24 and 48×18. |
+
+The verification set covers 439 distinct application tests across the
+editor, personal project, graph, proposal, recovery and terminal modules.
+Runs were incremental. After the initial failures, reran affected cases
+and suites including the changed PTY interactions. The CLI used for the
+linked-plan exercise was a test double. No real paper or paid research
+request was needed. Three static Claude Opus 5.6 reviews identified
+placement, small-window escape, type retention, stale target display and
+removed-card warning issues. The fixes keep pending private text available
+through undo. Physical trackpad behavior and unaided usability still need
+a human observation. No publication is part of this pass.
+
 ### Integrated terminal, graph and UX plan
 
 **Local outcome, 2026-12-29.** All 16 planned goals reached their local
@@ -6339,6 +6485,16 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-29 — Implemented [private manuscript writing](#w1-private-writing-follow-up)
+  for the initial connection and registered passages.
+
+- [x] 2026-12-29 — Implemented [UX1–5](#direct-card-editing-goals).
+  See [direct editing local results](#direct-editing-local-results)
+  for regression evidence and the outstanding user observation.
+
+- [x] 2026-12-29 14:15 KST — Set [UX1–5](#direct-card-editing-goals) and
+  independently reproduced the baseline. All five implementation goals were open at baseline.
+
 - [x] 2026-12-29 — Implemented terminal routing, shared scientific reads and
   client adapters. See [integrated verification](#integrated-terminal-graph-and-ux-plan)
   for goal status, limits and remaining work.
@@ -11139,6 +11295,13 @@ The executable milestone names used throughout this plan are:
 
 ## Surprises & Discoveries
 
+- 2026-12-29 — W1 has no registered block metadata. The registered-link
+  editor therefore could not serve as its writing surface.
+
+- 2026-12-29 — Direct typing works for a recorded statement. Opening
+  an experiment proposal or kept plan enters a different input mode.
+  See the [reproductions](#direct-editing-baseline-and-verification).
+
 - 2026-12-29 — The new terminal palette and graph projection added two
   Python modules. The 188-member artifact check correctly stopped packaging
   before publication. The inventory now checks for both modules and exactly
@@ -12250,6 +12413,14 @@ The executable milestone names used throughout this plan are:
 
 ## Decision Log
 
+- 2026-12-29 — Key private prose by anchor within the project. Use
+  project-work v32 when writing exists. Keep link revisions separate
+  and expose only anchor identity to the Assistant.
+
+- 2026-12-29 — Plan around the researcher's first keystroke and the
+  meaning of save for each card. Preserve the existing review, origin and
+  correction boundaries. See [UX1–5](#direct-card-editing-goals).
+
 - 2026-12-29 — [ADR 0042](../../architecture/decisions/0042-session-graph-reads.md)
   separates on-demand retrieval from the original edit capability. The
   app keeps existing tab layouts and user-selected native models.
@@ -13280,6 +13451,22 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- 2026-12-29 — W1 passed a synthetic terminal save and restart with
+  Korean prose and unchanged manuscript and history. Local regression
+  checks covered 265 tests. Opus flagged blank graph labels for whitespace
+  titles. The graph now falls back to the original name.
+
+- 2026-12-29 — The first keystroke now edits the main sentence across
+  personal drafts and the proposal opens a separate comparison before save.
+  [Local checks](#direct-editing-local-results) cover the five discrepancies.
+  G7 still needs a first-use observation.
+
+- 2026-12-29 — Three reviewers reported five distinct discrepancies.
+  All reproduced. The 56 baseline control tests passed. Screen doubles
+  and a stub CLI exercised the discrepancies. Separate PTY controls
+  passed. Physical pointer behavior and new interface usability remain
+  unverified. No runtime changes were made in this review.
 
 - 2026-12-29 — Confirmed disclosure and recovery with synthetic records.
   A returned relation does not establish that a researcher understood or

@@ -1,7 +1,8 @@
 """Application-owned section labels; authored headings never change field identity."""
 
 LABELS = {
-    'title': 'Title', 'scope': 'Scope', 'question': 'Question', 'objective': 'Objective',
+    'description': 'Description', 'manuscript_draft': 'Manuscript draft',
+    'markdown': 'Body', 'title': 'Title', 'scope': 'Scope', 'question': 'Question', 'objective': 'Objective',
     'method': 'Method', 'conditions': 'Conditions', 'value': 'Observed value',
     'source_ref': 'Source reference', 'metric.name': 'Metric', 'metric.definition': 'Metric definition',
     'metric.unit': 'Unit', 'metric.comparison': 'Comparison', 'reason': 'Reason for change',
@@ -10,7 +11,7 @@ LABELS = {
     'source_id': 'From', 'target_id': 'To', 'kind': 'Anchor kind', 'expresses': 'Expresses',
     'plots': 'Plots', 'parents': 'Parent anchors',
 }
-PROSE_FIELDS = frozenset(('statement', 'scope', 'question', 'objective', 'method',
+PROSE_FIELDS = frozenset(('description', 'manuscript_draft', 'markdown', 'statement', 'scope', 'question', 'objective', 'method',
                          'conditions', 'metric.definition', 'metric.comparison', 'reason', 'rationale'))
 
 

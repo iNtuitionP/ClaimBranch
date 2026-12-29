@@ -67,6 +67,32 @@ class ManuscriptAnchorTests(unittest.TestCase):
         path.unlink();self.assertEqual('unavailable-or-unsupported',inspect_anchor(anchor)['status'])
         self.assertIn('abstract',PaperService(project.work.history).anchor_impact(['C'])['potentially_affected_anchor_ids'])
 
+    def test_private_writing_survives_anchor_registration_project_updates_and_backup(self):
+        from claimbranch.application import playground
+        from claimbranch.application.project_work import ProjectWork
+        key = self.project.source_location()['anchor_id']
+        project = self.project.with_writing_card(key,title='Main',description='Summary',markdown='Private')
+        with self.assertRaises(ContractError):
+            project.with_writing_card('C',title='Wrong',description='',markdown='')
+        with self.assertRaises(ContractError):
+            project.with_writing_card(key,title='Too long'*31,description='',markdown='')
+        malformed = decode(project.payload,purpose='project')
+        malformed['writing_cards'] *= 2
+        with self.assertRaises(ContractError):
+            ProjectWork(encode(malformed,purpose='project'))
+        registered,_ = self.register('abstract', project=project)
+        retained = registered.with_writing_card('abstract',title='Abstract',description='',markdown='Second')
+        changed = retained.with_playground(playground.remember_type(retained.playground, 'Question'))
+        with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
+            store.save(self.project,preview=self.preview)
+            store.save(project)
+            store.save(changed)
+            restored = split_personal_backup(store.backup())
+        self.assertEqual('Question',restored.playground['types'][0]['name'])
+        self.assertEqual('Second',restored.writing_card('abstract')['markdown'])
+        self.assertEqual('Private',restored.writing_card(key)['markdown'])
+        self.assertEqual(registered.work.history.manifest(),restored.work.history.manifest())
+
     def test_anchored_frame_writing_prior_origin_and_backup_return(self):
         with PersonalProjectStore.create(self.work,project_id=self.project.project_id) as store:
             store.save(self.project,preview=self.preview)

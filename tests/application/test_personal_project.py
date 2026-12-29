@@ -32,6 +32,7 @@ class PersonalProjectTests(unittest.TestCase):
         self.clicked_plan(edit=False)
 
     def clicked_plan(self, *, edit):
+        from claimbranch.application.tui import Frame
         from unittest.mock import Mock
         from claimbranch.application.personal_project import PersonalProjectRecovery
         from claimbranch.application.tui import Terminal
@@ -70,9 +71,9 @@ class PersonalProjectTests(unittest.TestCase):
                 terminal.paint()
                 x, y, *_ = terminal._paint_proposal_hits[proposal.id]
                 press(PrimaryClick(x, y))
-                self.assertEqual('llm-review', terminal.modal)
+                self.assertEqual('draft-document', terminal.modal)
                 if edit:
-                    for event in ('e', 'enter', ('paste', ' 한글')):
+                    for event in (*'dseq;', 'enter', ('paste', ' 한글')):
                         press(event)
                     # An idle checkpoint must not treat an unsaved CLI proposal
                     # as an ordinary unfinished candidate for the last owner.
@@ -81,17 +82,62 @@ class PersonalProjectTests(unittest.TestCase):
                         self.assertTrue(terminal.checkpoint())
                         self.assertTrue(app.uncheckpointed_editor)
                         self.assertNotIn('한글'.encode(), store.load().payload)
-                    for event in ('keep', 'keep'):
-                        press(event)
+                    press('escape')
+                    self.assertIsNone(terminal.modal)
+                    press(PrimaryClick(x, y))
+                    press('d')
+                    self.assertTrue(terminal.buffers[0].text.endswith('dseq;\n 한글d'))
+                    press('keep')
                     self.assertEqual('llm-review', terminal.modal)
+                    comparison = terminal.draw_modal(Frame(120, 38)).plain()
+                    self.assertIn('AI original · Objective', comparison)
+                    self.assertIn('Your edit · Objective', comparison)
+                    press('d')
+                    self.assertIn('Discard', terminal.native_plan_notice)
+                    press('escape')
+                    self.assertIn(proposal.id, terminal.native_plans)
                     self.assertIn('한글', terminal.native_plan_edits[proposal.id]['body']['objective'])
                     press('e')
                     press('escape')
                     self.assertFalse(app.paper.candidates(*proposal.owner).records)
+                else:
+                    press('s')
+                    self.assertEqual('draft-document', terminal.modal)
+                    press('undo')
+                    press('escape')
+                    from claimbranch.application.native_graph_proposals import open_proposal_review
+                    self.assertTrue(open_proposal_review(terminal))
+                    self.assertEqual('draft-document', terminal.modal)
+                    press('keep')
                 press('keep' if edit else 's')
                 self.assertEqual('candidate-list', terminal.modal)
                 self.assertNotIn(proposal.id, terminal.native_plans)
                 self.assertNotIn(proposal.id, terminal.native_plan_edits)
+                press('enter')
+                doc = terminal.document
+                self.assertEqual('objective', doc.fields[doc.field][0])
+                for height, width in ((42,160), (24,80), (18,48)):
+                    frame = terminal.draw_modal(Frame(width,height))
+                    self.assertIn('AI DRAFT', frame.plain())
+                    self.assertIsNotNone(frame.cursor)
+                press(('paste', '한글'))
+                self.assertTrue(doc.record['body']['objective'].endswith('한글'))
+                press('undo')
+                press('escape')
+                press('g')
+                editor = terminal._candidates_ui
+                editor.graph.select(proposal.id)
+                press('enter')
+                self.assertEqual('draft-document', terminal.modal)
+                press('d')
+                self.assertTrue(editor.record['body']['objective'].endswith('d'))
+                press('undo')
+                press('escape')
+                self.assertEqual('candidate-graph', terminal.modal)
+                press('enter')
+                press(('paste', ' revised'))
+                press('keep')
+                self.assertEqual('candidate-list', terminal.modal)
         with self.store() as store:
             saved = store.load()
             self.assertEqual(project.work.history.manifest(), saved.work.history.manifest())
@@ -99,6 +145,8 @@ class PersonalProjectTests(unittest.TestCase):
             self.assertEqual([proposal.id], list(restored.records))
             self.assertEqual('한글' in restored.records[proposal.id]['body']['objective'], edit)
             self.assertTrue(restored.origins[proposal.id].ai_influenced)
+            self.assertTrue(restored.records[proposal.id]['body']['objective'].endswith(' revised'))
+            self.assertIn(b'Repeat trial', restored.origins[proposal.id].payload)
 
     def test_linked_cli_plan_is_edited_and_saved_once_with_original_citation(self):
         self.assert_native_plan_round_trip()
@@ -138,10 +186,9 @@ class PersonalProjectTests(unittest.TestCase):
             terminal.draw_modal(Frame(104, 34))
             terminal.modal_key('e')
             editor = candidates_ui(terminal)
-            editor.key('enter')  # Objective in the existing typed plan form.
-            editor.key(('paste', ' / 사람 평가 추가'))
-            editor.key('keep')
-            editor.key('keep')
+            self.assertEqual('draft-document', terminal.modal)
+            terminal.modal_key(('paste', ' / 사람 평가 추가'))
+            terminal.modal_key('keep')
             edited = terminal.native_plan_edits[proposal.id]
             self.assertIn('사람 평가 추가', edited['body']['objective'])
             with self.assertRaisesRegex(ContractError, 'Compare the current preview'):

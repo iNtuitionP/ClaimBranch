@@ -149,6 +149,26 @@ class Scene:
                 edges.add(edge["key"])
         return nodes, edges
 
+    def map_neighbor(self, node_id, direction):
+        """Move within a column or to the closest row in the adjacent column."""
+        boxes = self.navigation_boxes if self.navigation_boxes is not None else self.boxes
+        origin = boxes[node_id]
+        x, y = origin.center
+        candidates = []
+        for key, box in boxes.items():
+            dx, dy = box.center[0] - x, box.center[1] - y
+            if direction in ("left", "right"):
+                if (direction == "left" and dx < 0) or (direction == "right" and dx > 0):
+                    candidates.append((abs(dx), abs(dy), key))
+            else:
+                # Side-by-side cards can differ by a row without being stacked.
+                if direction == "up" and box.y + box.height > origin.y:
+                    continue
+                if direction == "down" and box.y < origin.y + origin.height:
+                    continue
+                candidates.append((dx != 0, dx * dx + 4 * dy * dy, key))
+        return min(candidates)[-1] if candidates else node_id
+
     def neighbor(self, node_id, direction):
         boxes = self.navigation_boxes if self.navigation_boxes is not None else self.boxes
         x, y = boxes[node_id].center
@@ -214,7 +234,9 @@ def card_lines(app, key, width, *, expanded=None):
     copy = overview_copy(app, key) if compact and not expanded else None
     content = app.nodes[key]['content']
     lines = list(copy) if copy else _card_wrap(app, app.caption(key), width - 4)
-    if expanded and content.get('title'):
+    if app.nodes[key]['kind'] == 'manuscript-anchor' and app.graph_title(key) != app.title(key):
+        lines = _card_wrap(app, app.graph_title(key), width - 4)
+    elif expanded and content.get('title'):
         original = content.get('statement') or content.get('objective') or content.get('question')
         if original and original != content['title']:
             lines = [clip(content['title'], width - 4)] + _card_wrap(app, original, width - 4)

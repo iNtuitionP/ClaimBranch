@@ -644,15 +644,25 @@ comprehension and host behavior remain separate from frame timings and CI.
 
 ### Centered argument and shared paths
 
-The default wide terminal keeps All on the left. Lay out the entire unfolded
+The default wide terminal keeps All on the left. A press anywhere on
+the All or Argument Graph background gives that pane the keyboard.
+Use the Assistant accent and a ▸ marker on its title. A card, disclosure
+or button requires a matching release before it activates. While editing,
+a background click leaves the caret in the editor.
+
+Lay out the entire unfolded
 argument by depth and draw the part that fits, including partial cards. Keep
 the original layout width when a reader or editor occupies the right side.
 Emphasize incident links and dim more distant branches. A shared observation
 stays on the map while any occurrence remains visible. Arrows point to
 recorded targets regardless of which node has focus. Nearby shows siblings
-of this occurrence. The All column marks support, challenge and qualification
-independently from indentation. A mixed group uses ± and the relation reader
-exposes individual connections. Count hidden edges by key, including those at
+of this occurrence. In Argument, use the compact card positions for arrow
+navigation so enlarging the focused card cannot change the next target.
+Move vertically within a column first. A sideways card with overlapping
+rows does not count as a vertical target. Use the visible occurrence of
+a shared card when another path is folded. The All column marks support,
+challenge and qualification independently from indentation. A mixed group
+uses ± and the relation reader exposes individual connections. Count hidden edges by key, including those at
 reference leaves. A shared record can still be visible on a different path.
 
 ### Card beside the graph
@@ -662,6 +672,24 @@ gives the right half of the argument area to the Markdown editor. At 80×24 the
 three panes use 22, 29 and 29 columns. Smaller supported sizes use a full
 editor. Scrolling or resizing retains the field and owner. A click on a
 different node closes the card and selects that occurrence.
+
+Recorded cards, proposed plans, kept drafts and existing private ideas
+share the section layout. Start with the main sentence in source form.
+Render the other sections for reading. Keep the field label, writing state,
+Back and the applicable action visible. A proposal says Compare. Its original
+wording and the researcher's changes appear in the comparison before Save
+draft. Category fields keep their picker. A click targets the painted text
+in terminal cells and becomes invalid after a layout change.
+
+### Writing beside a manuscript connection
+
+Opening W1 or a registered passage from the argument starts in the
+Markdown draft. Keep the graph visible at split widths. Show the private
+title and description on the card and identify the linked manuscript
+separately. Reading TeX temporarily replaces the card, hides the caret
+and returns to the same draft on Back. A changed or unavailable source
+shows its status without discarding input. Registered links keep their
+own review action.
 
 ### Private ideas in the same graph
 

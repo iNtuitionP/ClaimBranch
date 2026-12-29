@@ -200,6 +200,74 @@ class PrivateGraphTests(unittest.TestCase):
         self.assertEqual(key,self.pg.state['cards'][0]['id'])
         self.assertEqual(self.fixture.project.work.history.manifest(),self.store.load().work.history.manifest())
 
+    def test_removed_idea_warns_before_removal_and_undo_recovers_session_text(self):
+        t = self.t
+        for key in ('tab','enter','A','enter','enter','x','escape','delete'):
+            t.key(key)
+        self.assertIn('Unsaved edits', self.pg.draw(Frame(120,38)).plain())
+        t.key('enter')
+        self.assertFalse(self.pg.has_pending_edits)
+        t.key('undo')
+        self.assertTrue(self.pg.has_pending_edits)
+        self.pg.finish(self.pg.state['cards'][0]['id'])
+        t.key('enter')
+        self.assertEqual('x',t.buffers[1].text)
+
+    def test_new_idea_formatting_closes_one_level_and_pasted_paths_stay_literal(self):
+        t = self.t
+        for key in ('tab','enter',('paste','Idea'),'tab','/','h','2'):
+            t.key(key)
+        self.assertIsNotNone(self.pg.format_menu)
+        self.pg.draw(Frame(120,38))
+        t.key('escape')
+        self.assertEqual('playground-card', t.modal)
+        self.assertEqual('/h2', t.buffers[1].text)
+        for key in ('enter',('paste','/results.csv'),'home','/','backtab'):
+            t.key(key)
+        self.assertEqual('/h2\n//results.csv',t.buffers[1].text)
+        self.assertEqual(0, self.pg.field)
+
+    def test_private_body_resumes_without_a_write_and_keeps_title_and_prose(self):
+        t = self.t
+        self.pg.save(playground.remember_type(self.pg.state, 'Question'))
+        t.key('tab')
+        t.key('enter')
+        t.key(('paste', 'My idea'))
+        t.key('enter')
+        t.key('enter')
+        self.assertEqual('draft-document', t.modal)
+        t.key('\x14')
+        for key in ('d', 'enter', '/', 'h', '2', 'enter', ('paste','한글'), 'escape'):
+            t.key(key)
+        self.assertIsNone(t.modal)
+        t.key('enter')
+        t.key('enter')
+        t.key('/')
+        t.screen = SimpleNamespace(getmaxyx=lambda: (24,47))
+        t.key('escape')
+        self.assertEqual('draft-document', t.modal)
+        t.key('escape')
+        self.assertIsNone(t.modal)
+        t.screen = SimpleNamespace(getmaxyx=lambda: (38,120))
+        t.key('enter')
+        t.key('undo')
+        t.key('undo')
+        t.key('escape')
+        self.assertEqual('', self.pg.state['cards'][0]['markdown'])
+        t.key('q')
+        self.assertEqual('quit', t.modal)
+        self.assertIn('Unsaved edits', t.draw_modal(Frame(120,38)).plain())
+        t.key('escape')
+        t.key('enter')
+        self.assertEqual('d\n## 한글', t.buffers[1].text)
+        t.key('backtab')
+        t.key('!')
+        t.key('keep')
+        card = self.store.load().playground['cards'][0]
+        self.assertEqual(('My idea!', 'd\n## 한글'), (card['title'],card['markdown']))
+        self.assertEqual(self.pg.state['types'][0]['id'], card['type_id'])
+        self.assertFalse(self.pg.pending_cards)
+
     def test_disconnect_rewire_remove_and_branch_undo(self):
         state,key=playground.add_card(self.pg.state,episode='local',ref='main',title='Idea')
         state=playground.attach_card(state,key,playground.record_reference('O'),record_ids=self.app.nodes)

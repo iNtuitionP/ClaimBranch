@@ -482,6 +482,202 @@ class ArgumentSplitEditorTests(unittest.TestCase):
         term.app.argument = Argument()
         return store,term
 
+    def test_default_writing_card_is_editable_without_registering_a_block(self):
+        from claimbranch.application.native_graph_proposals import citation_record
+        from claimbranch.application.personal_archive import split_personal_backup
+        store, t = self.start()
+        app = t.app
+        source = self.project.source_location()
+        key = source['anchor_id']
+        file = source['paper_root'] / source['manuscript']
+        raw = file.read_bytes()
+        app.select(key)
+        manifest = app.paper.history.manifest()
+        self.assertEqual('W1',app.node_label(key))
+        self.assertNotIn('block',app.nodes[key]['content'])
+        t.key('enter')
+        self.assertEqual('draft-document', t.modal)
+        for w,h in ((160,42),(80,24),(48,18)):
+            frame = t.draw_modal(compose(app,w,h))
+            self.assertIn('PRIVATE WRITING',frame.plain())
+            self.assertIsNotNone(frame.cursor)
+        for keypress in ('d','enter','/','h','2','enter',('paste','한글 본문'),'tab',
+                         ('paste','Private title'),'tab',('paste','**Description**'),'\x07'):
+            t.key(keypress)
+        reader = t.draw_modal(compose(app,160,42))
+        self.assertIn('TEX · READ ONLY', reader.plain())
+        self.assertIsNone(reader.cursor)
+        self.assertNotIn('unavailable',reader.plain())
+        t.key('x')
+        t.key('keep')
+        self.assertTrue(t.document.source_open)
+        t.key('escape')
+        self.assertEqual('draft-document', t.modal)
+        t.key('escape')
+        self.assertIsNone(t.modal)
+        self.assertEqual({},store.load().writing_card(key))
+        t.key('q')
+        self.assertIn('Unsaved writing', t.draw_modal(Frame(120,38)).plain())
+        t.key('escape')
+        t.key('n')
+        self.assertEqual(0,t.document.field)
+        self.assertEqual('Private title',t.buffers[0].text)
+        t.key('keep')
+        self.assertIsNone(t.modal)
+        self.assertIn('Private title',compose(app,160,42).plain())
+        self.assertNotIn('Private title',app.title(key))
+        expected = dict(anchor_id=key,title='Private title',description='**Description**',markdown='d\n## 한글 본문')
+        t.key('enter')
+        self.assertEqual('d\n## 한글 본문',t.buffers[2].text)
+        t.key('escape')
+        app.recovery.save(app)
+        restored = split_personal_backup(store.backup())
+        self.assertEqual(expected,restored.writing_card(key))
+        self.assertEqual(manifest,restored.work.history.manifest())
+        self.assertEqual(raw,file.read_bytes())
+        self.assertEqual({},citation_record(app.view,key)['fields'])
+
+    def test_registered_writing_opens_the_correct_tex_and_keeps_link_review(self):
+        from claimbranch.application.tui_argument import Argument
+        store,_ = self.start()
+        self.project,_ = CardEditTests.GraphEditTests.register(self,'abstract')
+        store.save(self.project)
+        t = self.terminal(store)
+        t.app.argument = Argument()
+        t.app.select('abstract')
+        t.key('enter')
+        self.assertEqual('draft-document', t.modal)
+        t.key('\x07')
+        self.assertIn('Synthetic text only.',t.document.source_buffer.text)
+        t.key('escape')
+        t.key('escape')
+        t.key('V')
+        self.assertEqual('graph-edit-fields',t.modal)
+
+    def test_large_multibyte_draft_remains_editable_after_save_refusal(self):
+        store,t = self.start()
+        key = self.project.source_location()['anchor_id']
+        t.app.select(key)
+        t.key('enter')
+        t.key(('paste','한' * 5462))
+        t.key('keep')
+        self.assertIn('UTF-8 bytes',t.document.card_notice)
+        self.assertFalse(store.load().writing_card(key))
+        self.assertEqual('한' * 5462,t.buffers[2].text)
+        t.key('backspace')
+        t.key('keep')
+        self.assertEqual('한' * 5461,store.load().writing_card(key)['markdown'])
+
+    def test_blank_private_title_keeps_the_link_name_visible(self):
+        store,t = self.start()
+        key = self.project.source_location()['anchor_id']
+        t.app.select(key)
+        original = t.app.graph_title(key)
+        t.key('n')
+        t.key(('paste','   '))
+        t.key('keep')
+        self.assertEqual(original,t.app.graph_title(key))
+
+    def test_writing_save_failure_and_changed_source_keep_draft_separate(self):
+        store,t = self.start()
+        source = self.project.source_location()
+        key = source['anchor_id']
+        file = source['paper_root'] / source['manuscript']
+        t.app.select(key)
+        t.key('enter')
+        t.key(('paste','private'))
+        before = file.read_bytes()
+        file.write_bytes(before+b'\n% changed\n')
+        t.key('\x07')
+        self.assertIn('Source changed',t.document.source_buffer.text)
+        t.key('escape')
+        with patch.object(t.app.recovery,'_write_checkpoint',side_effect=OSError('Failed write')):
+            t.key('keep')
+        self.assertEqual('draft-document',t.modal)
+        self.assertIn('Failed write',t.document.card_notice)
+        self.assertEqual('private',t.buffers[2].text)
+        self.assertFalse(store.load().writing_card(key))
+        t.key('keep')
+        self.assertEqual('private',store.load().writing_card(key)['markdown'])
+        self.assertEqual(before+b'\n% changed\n',file.read_bytes())
+
+    def test_all_returns_to_the_same_map_before_editing_with_or_without_cli(self):
+        _, t = self.start()
+        sent = []
+        for child in (None, SimpleNamespace(focused=False, key=sent.append, draw=lambda *a,**kw:None)):
+            t.app.embedded_terminal = child
+            t.key('terminal-focus')
+            if child:
+                child.focused = False
+            path = t.app.selected_path
+            self.assertTrue(t.app.argument.assistant)
+            t.key('enter')
+            self.assertIsNone(t.modal)
+            self.assertFalse(t.app.argument.assistant)
+            self.assertEqual(path, t.app.selected_path)
+            t.key('enter')
+            self.assertEqual('graph-edit-text', t.modal)
+            t.key('escape')
+            self.assertFalse(sent)
+
+    def test_click_source_offsets_wrap_blank_lines_and_markdown_safety(self):
+        from unittest.mock import Mock
+        from claimbranch.application.tui_input import PrimaryClick, PrimaryButton
+        _, t = self.start()
+        t.screen, t.curses, t.styles, t._paint_layout = Mock(), Mock(), {}, None
+        t.screen.getmaxyx.return_value = (42,160)
+        t.app.mouse_scroll = True
+        ui = graph_edit_ui(t)
+
+        def press(*events):
+            for event in events:
+                t.key(event)
+                t.paint()
+
+        def point(text, column=0):
+            return next((left+column,y) for y,left,_,hit in t._paint_card_actions[2]
+                        if isinstance(hit,tuple) and hit[-1] == text)
+
+        press('enter', 'enter', ('paste', 'Alpha beta.'))
+        buf = dict(ui.fields)['statement']
+        press(PrimaryClick(*point('Alpha beta.',6)), 'X')
+        self.assertTrue(buf.text.endswith('Alpha Xbeta.'))
+        press('undo','end','enter',('paste', '한글x\u0301Z'))
+        press(PrimaryClick(*point('한글x\u0301Z',1)), '!')
+        self.assertTrue(buf.text.endswith('!한글x\u0301Z'))
+        press('undo')
+        press(PrimaryClick(*point('한글x\u0301Z',5)), '?')
+        self.assertTrue(buf.text.endswith('한글x\u0301?Z'))
+        press('end','enter',('paste','가'*40+'END'))
+        last = buf.segments(ui.card.measure-4)[-1][0]
+        press(PrimaryClick(*point(last,0)), 'x')
+        self.assertTrue(buf.text.endswith('x'+last))
+        press('tab')
+        press(PrimaryClick(*point('Alpha beta.',10)), 'Y')
+        self.assertTrue('Alpha betaY.' in buf.text)
+        press('end','enter',('paste','**bold**'),'tab')
+        press(PrimaryClick(*point('bold')), 'd')
+        self.assertIn('Markdown source', ui.card_notice)
+        self.assertIn('**bold**', buf.text)
+        press(PrimaryClick(*point('**bold**',2)), 'd')
+        self.assertIn('**dbold**', buf.text)
+        x,y = point('**dbold**')
+        cursor = buf.cursor
+        t.key(PrimaryButton(x,y,True))
+        t.screen.getmaxyx.return_value = (24,80)
+        t.key(PrimaryButton(x,y,False))
+        self.assertEqual(cursor, buf.cursor)
+        self.assertEqual([0,2,3], ui.card.literal_offsets('a\n\nb', ['a','','b']))
+
+    def test_slash_before_existing_path_is_literal(self):
+        _, t = self.start()
+        t.key('enter')
+        buf = dict(graph_edit_ui(t).fields)['statement']
+        for key in ('enter',('paste','results.csv'),'home','/','enter'):
+            t.key(key)
+        self.assertEqual('graph-edit-text', t.modal)
+        self.assertTrue(buf.text.endswith('/\nresults.csv'))
+
     def test_f6_cannot_transfer_input_from_an_active_editor(self):
         store,t = self.start()
         t.key('enter')

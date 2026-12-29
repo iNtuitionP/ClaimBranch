@@ -350,6 +350,11 @@ def open_proposal_review(terminal, proposal_id=None):
     terminal.native_plan_notice = ''
     terminal.save_scroll = 0
     terminal.modal = 'llm-review'
+    from .tui_candidates_ui import candidates_ui
+    from .tui_retention import personal
+    current = next((item for item in plans if item.id == terminal.native_plan_id), None)
+    if isinstance(current, (NativePlan, NativeNodeDraft)) and personal(terminal.app):
+        candidates_ui(terminal).edit_native(current, plan_record(terminal, current), direct=True)
     return True
 
 
@@ -436,6 +441,18 @@ def review_plan(terminal):
         terminal.native_plan_basis = (active.id, revision, digest(record))
     except ContractError as error:
         details.insert(0, ('Target unavailable', str(error)))
+    if isinstance(active, (NativePlan, NativeNodeDraft)) and record != active.amendment:
+        from .tui_graph_edit import flatten
+        from .tui_sections import field_label
+        current_values = dict(flatten(record['body']))
+        changes = []
+        for field, before in flatten(active.amendment['body']):
+            after = current_values[field]
+            if before != after:
+                label = field_label(record['kind'], field)
+                changes.extend(((f'AI original · {label}', before or '(empty)'),
+                                (f'Your edit · {label}', after or '(empty)')))
+        details[1:1] = changes
     if getattr(terminal, 'native_plan_notice', ''):
         details.insert(0, ('Review status', terminal.native_plan_notice))
     return f'LLM PROPOSALS · {len(plans)} pending', details

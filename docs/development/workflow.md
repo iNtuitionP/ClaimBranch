@@ -737,9 +737,17 @@ EOF at the creation prompt cancels before writing. Interrupted/failed setup may
 retain incomplete disposable children: preserve them and retry in a fresh private
 folder with working Git. The command does not delete or overwrite those children.
 
-At 80×24 or larger, start in Argument. Press **g** to focus All. Up and Down
-stay under the displayed parent. Left folds or goes to the parent. Right
-expands or enters a child. **↗** marks a shared reference. Right stays there.
+At 80×24 or larger, start in Argument. Click the title, border or blank
+space in **All** or **Argument Graph** to switch keyboard focus and keep
+the selected node. Look for **▸** and the blue border on the active pane.
+
+In Argument, **↑** and **↓** move to the next
+card in the same column, even across parents. At the end of a column they
+can reach a card diagonally above or below. **←** and **→** move to the
+closest row in the adjacent column. Folded branches stay folded.
+
+Press **g** to focus All. Up and Down stay under the displayed parent.
+Left folds or goes to the parent. Right expands or enters a child. **↗** marks a shared reference. Right stays there.
 Use **g** on a reference in All to visit its original and **Esc** to return.
 In Argument, browse the connections with **[** and **]**. Press **r** to read
 individual relations, including parallel links. **+** indicates supports,
@@ -816,6 +824,19 @@ Use **; ? → Remove node** to review removal of a claim, interpretation or
 unrun plan. The comparison lists its affected links. The action may ask
 you to reassign a dependent claim or plan first. **; ? → Removed nodes**
 shows the original card, the reason and writing saved with its owner.
+
+To draft a passage, select **W1** or another manuscript anchor on active
+main in a personal project. Press **Enter** in the argument to write
+Markdown immediately. **Tab** cycles through title, description and draft.
+**n** starts at the title. **Ctrl+G** reads the linked TeX passage when
+its source still matches. **Esc** returns to the draft. From the editor,
+**Esc** keeps unsaved text for this session only. Reopen the card and
+press **Ctrl+S** to save privately. The title appears on the graph.
+For a registered passage, use **V** on the map to review link changes.
+
+The first saved writing card uses project-work v32. Keep a backup from
+before that save if you need to reopen the project in an older build.
+Private backups include these drafts. The original TeX file stays unchanged.
 
 Press **d** for the full reader. In the main workspace a click selects a
 node. Use the disclosure triangle to expand or fold it. For a read-only
@@ -1004,24 +1025,38 @@ See [ADR 0042](../architecture/decisions/0042-session-graph-reads.md) for the li
 For the linked-terminal authoring slice, select a claim and ask Claude Code or
 Codex explicitly to propose an unrun experiment. The session's
 `graph-authoring` skill delivers a typed plan to the graph. Click the proposal
-on the graph or open **; ? → Review LLM proposals**. Inspect the original
-claim, the plan and its proposed `tests` link.
+on the graph or open **; ? → Review LLM proposals**.
 
-1. Press **e Edit**, choose a field and press **Enter**.
-2. **Ctrl+S** or **Esc** returns from text to the form, then from the form
-   to the comparison. Edits are still in memory at this point. Automatic
-   checkpoints skip the proposal. Closing the session or pressing **d** in
-   the comparison discards the unsaved proposal and its edits.
-3. Check the cited claim and any updated claim text. From the comparison,
-   **Ctrl+S** or **s** saves the private draft. Recording a scientific
-   change requires a separate review.
+1. Start typing in **Objective**. Letters such as **s** and **d** are text.
+   **Tab** and **Shift+Tab** move between sections. **Enter** adds a line
+   in prose or opens a picker on a fixed choice. **Esc** steps back and
+   keeps edits in this session. Pending proposals have no checkpoint.
+2. Press **Ctrl+S Compare**. Check the original suggestion, your edits,
+   the cited claim, any newer wording and the proposed tests link.
+   **e** returns to writing.
+3. In the comparison, **Ctrl+S** or **s** saves the private draft. Recording
+   a scientific change requires a separate review.
 
-Use **Tab** or **Shift+Tab** to move between proposals and **d Dismiss** to
-clear the displayed one. The queue stays available after the CLI exits and
+In the comparison use **Tab** or **Shift+Tab** to move between proposals.
+**d** dismisses the displayed proposal. For an edited proposal, press
+**d** again to discard it or **Esc** to cancel. The queue stays available after the CLI exits and
 clears when the graph closes. With focus in the CLI, **Ctrl+S** goes to
 the CLI.
 
-After saving, **g** in the argument-drafts list opens the unrun plan and
+After saving, **Enter** on a kept draft in the list or its graph opens the
+main text again. **Ctrl+S** keeps changes to this draft. **Esc** retains
+unfinished candidate input separately. **Ctrl+O** opens the field list.
+In a private idea, **Enter** opens Body, **Shift+Tab** reaches Title and
+**Ctrl+T** changes type. Use **Ctrl+S** before quitting to keep these edits.
+Private idea edits left with **Esc** last only for the current session.
+
+Click a sentence to position the caret. If Markdown hides source characters,
+click again in the revealed source or move the caret before typing. A slash
+on an otherwise empty prose line offers formatting. A pasted slash or a
+slash beside existing text stays literal. **Esc** closes the menu and keeps
+the query. Undo after insertion restores it.
+
+**g** in the argument-drafts list opens the unrun plan and
 its `tests` link. **h** shows the original proposal, cited revision and your
 edits. Use **; ? → Open argument drafts** for the owning claim when you
 return. Your private project and its backup retain the draft and its
@@ -1038,7 +1073,7 @@ unchanged.
 
 You can also ask for a draft claim or interpretation. In **Review LLM
 proposals**, read its proposed statement and any `part-of` or `interprets`
-links. Use **e Edit** and **s Save draft**. A draft with no selected links
+links. Write in **Statement**, compare with **Ctrl+S**, then **s Save draft**. A draft with no selected links
 appears under **Unlinked** in the draft graph. Select it and press **c Connect**
 to choose the recorded parent or observations while keeping the same draft
 identity. **h** in the argument drafts list shows the original proposal and

@@ -6,9 +6,11 @@ index and keep its progress current.
 
 - [ClaimBranch graph contract to live-paper validation](2026-08-04-claimbranch-v1-and-gpu-systems.md)
   — active execution from canonical scope lock through finite H0/H1 evidence
-  and preregistered V0 live-paper validation. Next resume at the
-  [integrated terminal, graph and UX plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#integrated-terminal-graph-and-ux-plan)
-  under [G7 first-use feedback and repair](2026-08-04-claimbranch-v1-and-gpu-systems.md#g7-first-use-feedback-and-repair).
+  and preregistered V0 live-paper validation. Observe first use of the
+  [direct card editing goals](2026-08-04-claimbranch-v1-and-gpu-systems.md#direct-card-editing-goals)
+  after local verification under [G7 first-use feedback and repair](2026-08-04-claimbranch-v1-and-gpu-systems.md#g7-first-use-feedback-and-repair).
+  The [integrated terminal, graph and UX plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#integrated-terminal-graph-and-ux-plan)
+  records the preceding Assistant work.
   The [Argument workspace integration](2026-08-04-claimbranch-v1-and-gpu-systems.md#argument-workspace-integration)
   records the W1–W6 delivery behind the current TUI.
   The [checkpoint and graph responsiveness plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#checkpoint-and-graph-responsiveness-implementation-plan)

@@ -63,6 +63,32 @@ class TerminalProcessTests(unittest.TestCase):
                                         cwd=ROOT, env=env, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         **({'start_new_session': True} if no_job_control else {'process_group': 0}))
 
+    def test_clicking_all_and_argument_backgrounds_switches_arrow_routing(self):
+        self.resize(187, 52)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('▸ ARGUMENT GRAPH')
+        self.send('*\x0c', '10/10 visible')
+        self.send('\x1b[C\x1b[C\x1b[C\x0c', '› R1 RUN')
+        self.send('\x1b[<0;1;4M\x1b[<0;1;4m\x0c', '▸ All')
+        self.send('\x1b[A\x0c', '› R1 RUN')
+        self.send('\x1b[<0;46;5M\x1b[<0;46;5m\x0c', '▸ ARGUMENT GRAPH')
+        self.send('\x1b[A\x0c', '› P1 UNRUN PLAN')
+        self.send('q')
+        self.assert_restored(0)
+
+    def test_argument_spatial_navigation_in_actual_terminal(self):
+        self.resize(187, 52)
+        self.launch(navigation='graph', ai_off=True, monochrome=True)
+        self.expect('ARGUMENT GRAPH')
+        self.send('*\x0c', '10/10 visible')
+        self.send('\x1b[C\x0c', '› C1 MAIN')
+        self.send('\x1b[C\x0c', '› E1 · 2 claims')
+        self.send('\x1b[A\x0c', '› C3 SUBCLAIM')
+        self.send('\x1b[B\x0c', '› E1 · 2 claims')
+        self.send('\x1b[D\x0c', '› C1 MAIN')
+        self.send('q')
+        self.assert_restored(0)
+
     def test_all_sibling_navigation_in_actual_terminal(self):
         self.launch(navigation='graph', ai_off=True)
         self.expect('Nearby')
@@ -295,6 +321,11 @@ class TerminalProcessTests(unittest.TestCase):
         self.send('\t\r', 'Enter Keep draft')
         self.send('\x1b[200~What did the rubric miss?\x1b[201~\r', 'Private draft saved')
         self.send('\x0c', 'What did the rubric miss?')
+        self.send('\r', 'PRIVATE IDEA')
+        self.send('dseq;\r/h2\r\x1b[200~한글\x1b[201~', '한글')
+        self.send('\x1b', 'ARGUMENT GRAPH')
+        self.send('\r\x0c', '한글')
+        self.send('\x13', 'Private draft saved')
         self.send('\x1b[3~', 'Remove private draft and its links?')
         self.send('\x1b', 'ARGUMENT GRAPH')
         # Redraw so curses emits the whole message, not just the changed suffix.
@@ -306,6 +337,7 @@ class TerminalProcessTests(unittest.TestCase):
             saved = store.load()
         card, = saved.playground['cards']
         self.assertEqual('What did the rubric miss?', card['title'])
+        self.assertEqual('dseq;\n## 한글', card['markdown'])
         self.assertIsNone(card['type_id'])
         self.assertFalse(project_workspace(saved).review.candidate_works)
         self.assertEqual(fixture.project.work.history.manifest(), saved.work.history.manifest())
@@ -633,16 +665,16 @@ class TerminalProcessTests(unittest.TestCase):
             self.send('c','PERSONAL RECORD PREVIEW')
             self.send('\x1b[F\x0c','Enter record')
             self.send('\n','Personal research recorded and saved')
-            self.send(';?'+'\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
-            self.send('\n','CLAIM LEVEL'); self.send('\n','WRITE A CLAIM')
-            self.send('\x1b[B\n','PARENT'); self.send('\n','WRITE A CLAIM')
-            for index, value in ((2,'잡음 입력에서 지연이 늘어난다.'),(3,'Measured hardware only.')):
-                self.send('\x1b[H'+'\x1b[B'*index+'\n','Ctrl+S returns')
-                self.send('\x1b[200~'+value+'\x1b[201~\x13','WRITE A CLAIM')
+            self.send(';?'+'\x1b[H'+'\x1b[B'*5+'\n','DRAFT · claim')
+            self.send('\x1b[200~잡음 입력에서 지연이 늘어난다.\x1b[201~\tMeasured hardware only.\t\n','CLAIM LEVEL')
+            self.send('\n','DRAFT · claim')
+            self.send('\t\n','PARENT')
+            self.send('\n','DRAFT · claim')
             self.send('\x13','YOUR ARGUMENT DRAFTS')
             for target, relationship, rationale in (('claim','supports','24 ms exceeds the clean 20 ms baseline.'),
                                                      ('thesis','qualifies','Only the measured hardware is covered.')):
-                self.send('l','WRITE A SCIENTIFIC CHANGE')
+                self.send('l','DRAFT · scientific-edge')
+                self.send('\x0f\x1b[H','WRITE A SCIENTIFIC CHANGE')
                 self.send('\n','FROM / SOURCE'); self.send('\x1b[B\n','WRITE A SCIENTIFIC CHANGE')
                 self.send('\x1b[B\n','TO / CLAIM')
                 self.send(('\x1b[F' if target=='claim' else '\x1b[H')+'\n','WRITE A SCIENTIFIC CHANGE')

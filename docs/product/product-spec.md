@@ -900,8 +900,32 @@ offer the same editing and comparison steps as one opened from the queue.
 Only the comparison can save a proposed experiment as a private draft.
 Saving never records a change to the scientific graph.
 
+In a saved personal project, every manuscript anchor on active main,
+including the initial W1 connection, can own a private title, description
+and Markdown draft. The title labels the local graph. The draft follows
+the anchor across episodes and is included in the private project backup.
+Reading the linked passage is a separate, read-only action. Saving private
+writing never changes a scientific link, edits TeX, resolves manuscript
+debt or adds prose to the Assistant's anchor citation.
+
+In the personal workspace, opening a draft for writing gives the main
+sentence keyboard focus immediately. A new private idea can begin with
+a title. Ordinary letters in prose never dismiss a suggestion or save it.
+Returning from a draft preserves unfinished text with its original owner.
+A pending suggestion or unsaved private idea edit stays in the session.
+If rendered Markdown obscures the intended insertion point, reveal its
+source and wait for precise placement. Closing a formatting menu takes
+one step back. The focused pane owns Enter, including when All sits
+beside an Assistant that has no running client.
+
 
 The default workspace keeps All beside the selected argument and Nearby.
+In Argument, arrow keys follow the positions of unfolded cards across
+parent boundaries. In All, vertical movement stays under the current parent.
+Clicking either pane's border or blank space transfers keyboard focus
+without moving the selection. A visible marker and the active border
+identify the pane receiving the next arrow key. Both panes respect the
+same folds.
 Selection emphasizes direct relationships while retaining the whole unfolded
 argument. Opening a card narrows the visible area of the same map. Any part
 of a sibling card inside that area stays visible and selectable. A

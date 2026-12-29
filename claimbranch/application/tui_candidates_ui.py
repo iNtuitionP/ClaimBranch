@@ -1,4 +1,5 @@
 """Manual reasoning construction, bound to an explicit existing-node work."""
+from .tui_markdown_menu import blank_line
 from .tui_retention import personal, recovery_copy
 from copy import deepcopy
 
@@ -66,7 +67,7 @@ class CandidatesUI:
         self.index, self.notice = 0, ''
         self.terminal.modal = 'candidate-' + mode
 
-    def enter(self, action, *, peer=None):
+    def enter(self, action, *, peer=None, inline=True):
         self.native_edit = None
         if action == 'new-kind':
             self.quick_title = None
@@ -113,7 +114,15 @@ class CandidatesUI:
         else:
             self.open('list')
 
-    def edit_native(self, proposal, record):
+        if inline and action in ('claim', 'branch', 'interpretation', 'experiment-plan'):
+            self.document()
+
+    def document(self, back=None):
+        if personal(self.app):
+            from .tui_card_document import DraftDocument
+            DraftDocument(self, back=back)
+
+    def edit_native(self, proposal, record, *, direct=False):
         from .native_graph_proposals import NativeTopology
         if isinstance(proposal, NativeTopology):
             if record['action'] in NATIVE_REVISION_ACTIONS:
@@ -137,6 +146,8 @@ class CandidatesUI:
             self.fields = tuple(field for field in FORM_FIELDS[record['kind']] if field != 'claim_id')
         self.native_edit = proposal
         self.open('form')
+        if not isinstance(proposal, NativeTopology):
+            self.document(None if direct else 'llm-review')
 
     def return_native(self, *, back=False):
         t = self.terminal
@@ -372,8 +383,11 @@ class CandidatesUI:
         return self.app.paper.service.project_draft(ref, records, episode_id=episode)
 
     def dispatch(self, event):
+        mode = self.terminal.modal
         try:
             self.key(event)
+            if mode == 'candidate-list' and self.terminal.modal == 'candidate-form' and event in ('n','p','i','l'):
+                self.document(mode)
         except (ContractError, ValueError) as error:
             self.notice = str(error)
             self.app.message = str(error)
@@ -471,7 +485,7 @@ class CandidatesUI:
             if event == 'keep':
                 self.key('escape')
             elif (event == '/' and self.editing in PROSE_FIELDS
-                  and not t.buffers[0].text[:t.buffers[0].cursor].rsplit('\n', 1)[-1].strip()):
+                  and blank_line(t.buffers[0])):
                 from .tui_markdown_menu import MarkdownMenu
                 self.markdown = MarkdownMenu(t.buffers[0], kind=self.record['kind'])
             else:
@@ -515,7 +529,7 @@ class CandidatesUI:
                 if title_buffer and title_buffer.text.strip():
                     ui.service.retain(ui.entry_id, 'observation', title_buffer.text.strip())
             else:
-                self.enter(kind)
+                self.enter(kind, inline=False)
                 first = {'claim': 'statement', 'interpretation': 'statement', 'experiment-plan': 'objective'}[kind]
                 if title_buffer:
                     self.record['body'][first] = title_buffer.text.strip()
@@ -524,6 +538,8 @@ class CandidatesUI:
             if title_buffer:
                 self.quick_buffers.pop(self.quick_owner, None)
             self.quick_title = None
+            if t.modal == 'candidate-form':
+                self.document('candidate-list')
         elif mode == 'owners' and event == 'enter' and self.owners:
             self.owner_key = self.owners[self.index]
             self.app.open_work_key(self.owner_key)
@@ -635,6 +651,8 @@ class CandidatesUI:
                 self.record = deepcopy(records[key])
                 self.fields = (EDIT_FIELDS if key in self.app.review.records() else FORM_FIELDS)[self.record['kind']]
                 self.open('form')
+                if key not in self.app.review.records():
+                    self.document('candidate-list')
             elif key and event == 'h':
                 origin = self.work.origins.get(key)
                 from claimbranch.core.canonical import decode
@@ -664,7 +682,8 @@ class CandidatesUI:
         graph = self.graph
         self.work.require_current()
         key = graph.selected_id
-        if event in ('c', 'e', 'd') and key in self.work.records:
+        edit = event == 'enter' and graph.focus == 'outline' and personal(self.app)
+        if (edit or event in ('c', 'e', 'd')) and key in self.work.records:
             record = self.work.records[key]
             if event == 'd':
                 self.remove_id = key
@@ -678,6 +697,8 @@ class CandidatesUI:
                             'interpretation': 'observation_ids'}[record['kind']]
                 self.index = self.fields.index(relation)
                 self.edit_field()
+            else:
+                self.document('candidate-graph')
             return
         if event == 'enter':
             if graph.focus == 'links' and graph.links():
@@ -735,6 +756,8 @@ class CandidatesUI:
                 frame.fill(y, 0, w, 'canvas')
             commands = ('Arrows · Enter read · c Connect · e Edit · d Remove' if self.graph.selected_id in self.work.records
                         else 'Arrows · Enter read/follow · r links · Tab reason')
+            if personal(self.app) and self.graph.selected_id in self.work.records and self.graph.focus == 'outline':
+                commands = 'Arrows · Enter edit · c Connect · d Remove · r Links'
             frame.put(h - 3, 2, commands, 'top_accent', w - 4)
             frame.put(h - 2, 2, 'Esc ' + ('map' if self.graph.focus != 'outline' else 'owning work'), 'top_muted', w - 4)
             frame.put(h - 1, 2, 'Not accepted · f fit · HJKL pan' + (' · source AI influence retained' if self.source_ai else ''), 'top_warning', w - 4)

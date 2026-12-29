@@ -8,6 +8,7 @@ import sys
 import time
 
 from claimbranch.core.canonical import ContractError
+from .tui_markdown_menu import blank_line
 from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, excerpt, wrap
 from .tui_graph import graph, graph_scene, move_graph
 from .tui_argument import Argument, active_workspace, workspace as argument_workspace
@@ -905,6 +906,8 @@ class Terminal:
         return None if received_suffix else "escape"
 
     def draw_modal(self, frame, *, review_width=None):
+        if self.modal == 'draft-document':
+            return self.document.draw(frame)
         if self.modal.startswith('playground-'):
             from .tui_playground import playground_ui
             return playground_ui(self).draw(frame)
@@ -1070,6 +1073,10 @@ class Terminal:
                            ("SESSION-ONLY WORK WILL BE DISCARDED", ', '.join(excluded_work(self.app))),
                            ("y / discard listed work and exit", "n or Esc / return to your work")]
             editor = getattr(self, '_candidates_ui', None)
+            if getattr(self, 'pending_writing', None):
+                content.insert(0, ('Manuscript drafts', 'Unsaved writing will be lost on quit.'))
+            if getattr(getattr(self, '_playground_ui', None), 'has_pending_edits', False):
+                content.insert(0, ('Private ideas', 'Unsaved edits will be lost on quit.'))
             if editor and any(buffer.text.strip() for buffer in editor.quick_buffers.values()):
                 content.insert(0, ('Unkept card titles',
                                    'Return to Add node to keep your title before closing the workspace.'))
@@ -1221,7 +1228,7 @@ class Terminal:
         self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
         self._paint_proposal_hits = frame.proposal_hits if not self.modal else {}
-        self._argument_hits = frame.argument_hits if self.modal in (None,'graph-edit-text') else ()
+        self._argument_hits = frame.argument_hits if self.modal in (None,'graph-edit-text','draft-document') else ()
         self._paint_reader = ((self.reader_click_context(), frame.reader_hits, frame.reader_edit_hit)
                               if not self.modal else None)
         self._paint_graph_controls = frame.graph_control_hits if not self.modal else ()
@@ -1229,6 +1236,17 @@ class Terminal:
         self._paint_action_hits = ((width, height), self._paint_graph_context, frame.action_hits)
 
     def modal_key(self, event):
+        if self.modal == 'draft-document':
+            self.document.dispatch(event)
+            return None
+        if getattr(self, '_dismiss_edit', None) is not None:
+            armed = self._dismiss_edit
+            self._dismiss_edit = None
+            self.native_plan_notice = ''
+            if event != 'd' or armed != self.native_plan_id:
+                return None
+        else:
+            armed = None
         if (self.modal or '').startswith('playground-'):
             from .tui_playground import playground_ui
             playground_ui(self).dispatch(event)
@@ -1286,6 +1304,8 @@ class Terminal:
         if self.modal.startswith('candidate-'):
             from .tui_candidates_ui import candidates_ui
             candidates_ui(self).dispatch(event)
+            if self.modal == 'candidate-form' and getattr(self,'document',None):
+                self.document.resume_picker()
             return None
         if self.modal == 'actions':
             from .tui_actions import actions_ui
@@ -1342,7 +1362,7 @@ class Terminal:
                 self.app.focus, self.modal = "detail", None
             elif event == "tab":
                 self.buffers[0].insert("    ")
-            elif event == '/' and not self.buffers[0].text[:self.buffers[0].cursor].rsplit('\n', 1)[-1].strip():
+            elif event == '/' and blank_line(self.buffers[0]):
                 from .tui_markdown_menu import MarkdownMenu
                 kind = self.app.nodes[self.app.selected_id]['kind']
                 self.note_format = MarkdownMenu(self.buffers[0], kind=kind)
@@ -1403,6 +1423,12 @@ class Terminal:
                         self.save_scroll = 0
                     return None
                 if event == 'd':
+                    if (not armed and proposal.id in getattr(self, 'native_plan_edits', {})
+                            and plan_record(self, proposal) != proposal.amendment):
+                        self._dismiss_edit = proposal.id
+                        self.native_plan_notice = 'Discard your edits and this proposal? d Discard · Esc Cancel'
+                        self.save_scroll = 0
+                        return None
                     del self.native_plans[plans.pop(current).id]
                     getattr(self, 'native_plan_edits', {}).pop(proposal.id, None)
                 else:
@@ -1563,7 +1589,7 @@ class Terminal:
                 if event.pressed:
                     self._focus_press = target, now
                 elif previous and previous[0]==target and now-previous[1]<=.5:
-                    if self.modal == 'graph-edit-text':
+                    if self.modal in ('graph-edit-text','draft-document'):
                         self.modal_key('escape')
                     else:
                         self.app.back()
@@ -1583,7 +1609,8 @@ class Terminal:
         action = next((key for y, left, right, key in painted[2]
                        if event.y == y and left <= event.x < right), None)
         if action is None:
-            if self.modal == 'graph-edit-text':
+            if self.modal == 'graph-edit-text' or (self.modal == 'draft-document'
+                    and not self.document.slash and self.document.back is None):
                 self.select_from_card(event, previous, layout)
             return
         target = event.x, event.y, action, layout, context
@@ -1591,7 +1618,12 @@ class Terminal:
         if event.pressed:
             self._focus_press = target, now
         elif previous and previous[0] == target and now - previous[1] <= .5:
-            self.modal_key(action)
+            if isinstance(action, tuple) and action[0] == 'caret':
+                card = self.document.card if self.modal == 'draft-document' else self._graph_edit_ui.card
+                left = next(left for y, left, _, hit in painted[2] if hit is action)
+                card.place(action, event.x - left)
+            else:
+                self.modal_key(action)
 
     def click_focus(self, event):
         previous = getattr(self, '_focus_press', None)
@@ -1668,6 +1700,11 @@ class Terminal:
         if ui:
             for x, y, w, h, action in reversed(getattr(self, '_argument_hits', ())):
                 if x <= event.x < x+w and y <= event.y < y+h:
+                    if event.pressed and action[0] != 'tab':
+                        self._graph_control = None
+                        ui.focus_surface(action[0])
+                    if action[0] in ('all', 'graph'):
+                        return  # A background press only transfers the keyboard.
                     target = (event.x, event.y, action, layout, context)
                     now = time.monotonic()
                     if event.pressed:
@@ -1732,6 +1769,11 @@ class Terminal:
             elif self.modal == 'graph-edit-slash' and event.dy:
                 from .tui_graph_edit import graph_edit_ui
                 graph_edit_ui(self).dispatch('down' if event.dy>0 else 'up')
+            elif self.modal == 'draft-document' and event.dy:
+                if getattr(self.document, 'source_open', False):
+                    self.document.dispatch('down' if event.dy>0 else 'up')
+                elif not self.document.slash:
+                    self.document.card.scroll(event.dy)
             elif self.modal in ('graph-edit-text','graph-edit-markdown') and event.dy:
                 from .tui_graph_edit import graph_edit_ui
                 editor=graph_edit_ui(self)
@@ -1792,10 +1834,12 @@ class Terminal:
                 if event == 'escape':
                     return None
         if isinstance(event, PrimaryDrag):
+            # A drag can return to its starting cell. Keep focus, cancel activation.
+            self._focus_press = None
             return None
         if isinstance(event, PrimaryButton):
             self._command_prefix = False
-            if self.modal in ('graph-edit-text', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
+            if self.modal in ('graph-edit-text', 'draft-document', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
                 self.click_card_editor(event)
             elif self.modal == 'actions':
                 from .tui_actions import actions_ui
@@ -1909,9 +1953,10 @@ class Terminal:
                     session.toggle_detach()
                 return None
         if (event == 'enter' and not getattr(self, '_command_prefix', False)
-                and app.focus == 'outline' and embedded and not embedded.focused):
+                and app.focus == 'outline' and (not embedded or not embedded.focused)
+                and getattr(getattr(app, 'argument', None), 'assistant', False)):
             ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
-            if ui and ui.assistant:
+            if ui:
                 ui.switch(app, False)
                 return None
         if getattr(app,'argument',None) and app.focus=='outline':
@@ -2063,6 +2108,8 @@ class Terminal:
             chat_writing = bool(chat and chat.has_drafts())
             editor = getattr(self, '_candidates_ui', None)
             quick_writing = bool(editor and any(buffer.text.strip() for buffer in editor.quick_buffers.values()))
+            quick_writing |= bool(getattr(self, 'pending_writing', None))
+            quick_writing |= bool(getattr(getattr(self, '_playground_ui', None), 'has_pending_edits', False))
             proposal_pending = bool(getattr(self, 'native_plans', None))
             if app.recovery:
                 if self.checkpoint():

@@ -36,6 +36,12 @@ TEMPLATES = {
 }
 
 
+def blank_line(buffer):
+    before, after = buffer.text[:buffer.cursor], buffer.text[buffer.cursor:]
+    return (len(buffer.text) < 12000 and not before.rsplit('\n', 1)[-1].strip()
+            and not after.split('\n', 1)[0].strip())
+
+
 class MarkdownMenu:
     def __init__(self, buffer, *, kind=None):
         self.buffer = buffer

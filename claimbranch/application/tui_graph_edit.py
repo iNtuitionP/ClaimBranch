@@ -3,6 +3,7 @@ from copy import deepcopy
 from claimbranch.core.canonical import ContractError
 from claimbranch.core.graph_edits import NATIVE_REVISION_ACTIONS
 from claimbranch.core.graph_vocabulary import SCIENTIFIC_EDGE_TYPES,NODE_KINDS
+from .tui_markdown_menu import blank_line
 from .graph_edits import card_draft_record, editable_record, prepare_edits, recheck_edits
 from .tui_project_source import exact_path_buffer
 from .tui_model import wrap
@@ -35,6 +36,13 @@ class GraphEditUI:
         if not isinstance(app.recovery,PersonalProjectRecovery) or app.paper.history.schema_version not in (4, 5, 14, 18):
             raise ContractError('Card editing requires a saved paper project. Use Ctrl+N for a separate note or ; for new drafts.')
         if app.ref!='main' or app.view['episode']['status']!='active':raise ContractError('Choose active main before recording a revision')
+        key = record_id or app.selected_id
+        node = app.nodes.get(key, {})
+        if (proposal is None and node.get('kind') == 'manuscript-anchor'
+                and (inline or 'block' not in node['content'])):
+            from .tui_card_document import WritingDocument
+            WritingDocument(self.terminal, key, title_first=not body_first)
+            return
         app.recovery.save(app)
         target_key=(app.episode_id,record_id or app.selected_id)
         retained = getattr(app, 'card_edits', {}).get(target_key)
@@ -191,6 +199,8 @@ class GraphEditUI:
     def key_event(self,event):
         if isinstance(event,str):event={'keep':'ctrl-s','source':'ctrl-o','reuse-reason':'ctrl-r','\x0b':'ctrl-k','\x0e':'ctrl-n','\x06':'ctrl-f','\x10':'ctrl-p'}.get(event,event)
         term=self.terminal;app=term.app;mode=term.modal
+        if mode=='graph-edit-text' and self.card_body() and self.card.guard(event):
+            return
         if mode=='graph-edit-slash':
             h,w=term.screen.getmaxyx()
             if (w<48 or h<18) and event!='escape':return
@@ -282,9 +292,9 @@ class GraphEditUI:
                 editable=editable_sections(self)
                 position=editable.index(self.field) if self.field in editable else 0
                 self.field=editable[(position+(1 if event=='tab' else -1))%len(editable)]
-            elif event=='/' and name in PROSE_FIELDS and not buf.text[:buf.cursor].rsplit('\n',1)[-1].strip() and len(buf.text)<12000:
+            elif event=='/' and name in PROSE_FIELDS and blank_line(buf):
                 from .tui_markdown_menu import MarkdownMenu
-                self.slash=MarkdownMenu(buf);term.modal='graph-edit-slash';self.retain()
+                self.slash=MarkdownMenu(buf,kind=self.record['kind']);term.modal='graph-edit-slash';self.retain()
             elif event=='ctrl-s':
                 term.modal='graph-edit-fields';self.key_event(event)
             elif self.choice_field():

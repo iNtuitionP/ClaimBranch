@@ -19,6 +19,8 @@ class PlaygroundUI:
         self.template_edits = {}
         self.histories = {}
         self.buffers = {}
+        self.pending_cards = {}
+        self.format_menu = None
         self.return_buffer = None
         self.scope = None
         self.integrated = False
@@ -55,6 +57,15 @@ class PlaygroundUI:
 
     def owner(self):
         return (self.app.recovery.project.project_id, self.app.episode_id, self.app.ref, self.app.recovery)
+
+    @property
+    def has_pending_edits(self):
+        # Keep the buffer available for undo, but a removed idea is no
+        # longer a live draft the researcher can open before quitting.
+        if not self.pending_cards:
+            return False
+        current = {item['id'] for item in self.state['cards']}
+        return any(key in current for _, key in self.pending_cards)
 
     def history(self):
         from .tui_private_graph import History
@@ -201,6 +212,8 @@ class PlaygroundUI:
             card=next(c for c in self.state['cards'] if c['id']==key)
             self.card_form(title=card['title'],markdown=card['markdown'],type_id=card['type_id'],key=key)
             self.quick=False
+            from .tui_card_document import DraftDocument
+            DraftDocument(self, private=True)
         elif action in ('template','branch-template'):
             self.integrated=False
             self.name_form('Save branch template' if action=='branch-template' else 'Save card template')
@@ -332,6 +345,17 @@ class PlaygroundUI:
             for v in self.state['links'] if v['source']['id']==self.card_key]
 
     def dispatch(self, event):
+        t = self.terminal
+        if self.format_menu:
+            if not self.format_menu.key(event):
+                self.format_menu = None
+            return
+        if (t.modal in ('playground-card','playground-template') and event == '/'
+                and self.field == len(t.buffers) - 1):
+            from .tui_markdown_menu import MarkdownMenu, blank_line
+            if blank_line(t.buffers[-1]):
+                self.format_menu = MarkdownMenu(t.buffers[-1])
+                return
         try:
             if self.terminal.modal=='playground-adopt':
                 self.notice=''
@@ -423,8 +447,8 @@ class PlaygroundUI:
         t,mode=self.terminal,self.terminal.modal
         if mode in ('playground-card', 'playground-template'):
             template = mode == 'playground-template'
-            if event == 'tab':
-                self.field = (self.field + 1) % len(t.buffers)
+            if event in ('tab', 'backtab', 'shift-tab'):
+                self.field = (self.field + (1 if event == 'tab' else -1)) % len(t.buffers)
             elif event == '\x14':
                 types = [None, *(item['id'] for item in self.state['types'])]
                 self.type_id = types[(types.index(self.type_id) + 1) % len(types)]
@@ -516,6 +540,8 @@ class PlaygroundUI:
                 if mode=='playground-remove':
                     out.put(6,4,'[Remove]    Esc Cancel','warning')
                     out.card_actions.append((6,4,12,'remove'))
+                    if (self.scope, self.card_key) in self.pending_cards:
+                        out.put(8,4,'Unsaved edits return only if you undo before quitting.', 'warning', measure)
                 else:
                     self.show_choices(out,mode,6,measure)
                     hints='Enter Reconnect   x Detach' if mode=='playground-links' else 'Enter Link'
@@ -584,6 +610,10 @@ class PlaygroundUI:
                     out.put(h-3,4,'Enter Keep draft · Tab Markdown · Ctrl+T Type · Esc Back','top_accent',measure)
                     out.put(h-2,4,'Private · related to '+(self.app.title(self.anchor['id']) if self.anchor['kind']=='record' else 'current draft'),'muted',measure)
         out.put(h - 1, 2, self.notice, 'top_warning', w - 4)
+        if mode in ('playground-card','playground-template') and self.field == len(t.buffers) - 1:
+            out.put(h-2,4,'/ Format on a blank line', 'top_muted',measure)
+        if self.format_menu:
+            self.format_menu.draw(out)
         return out
 
 

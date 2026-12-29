@@ -706,9 +706,15 @@ Give one shared observation two uses under different parents. Change one test
 projection to challenges and the other to qualifies. Check the marks, the
 named endpoints and the exact return path after visiting the primary
 occurrence. Fold the branch containing the reference and count the hidden
-challenge once. The other use stays visible. Exercise the same parent
-boundaries with keyboard, mouse and wheel, including a stale release after a
-fold. Check that the recorded history is unchanged.
+challenge once. The other use stays visible. Press the All border and
+then the Argument Graph background. On each press check the active border,
+title marker, unchanged selection and arrow routing before mouse release.
+In All, keep Up and Down
+under the displayed parent. In Argument, move between vertically adjacent
+cards with different parents and horizontally between unrelated cards.
+Reaching the shared card must keep the hidden path folded. Check mouse and
+wheel behavior, including a stale release after a fold. Check that the
+recorded history is unchanged.
 
 ### Split card ownership
 
@@ -718,6 +724,34 @@ Click another node and reopen each card. Only the original contains the text.
 Reopen after saving and again after reverting to the original. Check the
 private draft disappears, the original history survives, and a failed
 checkpoint never appears saved.
+
+Open a linked CLI plan twice, once by annotation and once from the queue.
+Type d, s, e, q, punctuation and Korean. Allow two idle checkpoints with and
+without a prior manual editor. Verify no draft was saved. Compare, cancel
+dismissal, change the target before saving and require a fresh comparison.
+Save once and reopen. Check Objective, original AI wording, the tests link
+and unchanged recorded history. Enter on the kept plan in the list and
+draft graph edits Objective. With AI off repeat the typing exercise in a
+manual draft and an existing private idea. Retain type and text on Back.
+
+Click before a wide glyph, after a combining sequence, on a wrapped row
+and in rendered prose. A hidden delimiter requires another placement.
+Change terminal size between press and release and verify no movement.
+Insert slash before an existing path, then on an empty line. Only the
+second opens formatting. Cancel and undo separately. From All beside
+Assistant, with and without a child, Enter returns to the same occurrence
+and the next Enter opens it. A focused CLI owns both keystrokes.
+
+### Private writing on a manuscript anchor
+
+Open W1 on active main before registering another passage. Type directly,
+change the title and description, read the linked TeX and return. Escape
+and reopen to see the unsaved draft. Simulate a failed save and check
+that the text remains editable. Save, reopen and restore a private backup.
+The title labels W1 locally. Verify the exact original manuscript bytes,
+unchanged research history and identity-only Assistant citation. Register
+a second passage, check that it reads its own block and that link review
+remains available. A changed file must produce a warning in the reader.
 
 ### Shared evidence to private idea
 
