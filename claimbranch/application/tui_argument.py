@@ -214,7 +214,8 @@ class Argument:
             pane.draw(f, x, 3, w, h, context=context)
             f.argument_hits.append((x, 3, w, h, ("tab", True)))
             focus = "LLM terminal" if pane.focused else "All"
-            hints = f"Keyboard: {focus}   F6 Argument   Click All to navigate   Drag to copy"
+            action = "Enter to CLI   Drag to copy" if pane.focused else "Enter for Argument   Click terminal to type"
+            hints = f"Keyboard: {focus}   {action}   F6 Argument"
             detail = "All · A Pin / follow   D Detach / follow   ; t Return to CLI"
         else:
             f.box(x, 3, w, h, "Assistant", False)

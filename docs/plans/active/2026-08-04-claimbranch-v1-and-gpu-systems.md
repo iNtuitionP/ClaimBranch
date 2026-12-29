@@ -268,6 +268,25 @@ read checks also passed after clearing a stale refusal notice. Opus
 caught menu navigation and click regressions and reviewed the fixes.
 No paid research prompt, real clipboard overwrite or new release.
 
+**2026-12-29 · Assistant input and Enter.** With All active, pressing the
+terminal and hitting Enter before mouse release opened the graph instead of
+submitting. Give the pressed panel the keyboard immediately, keep matched
+release for node actions and return from All to Argument without opening
+the editor. A PTY regression submits Korean text once and resumes the same
+child. Cache rendered CLI lines by cell content and style, skip unchanged
+curses rows and wait for the child echo before repainting ordinary input.
+Invalidate on resize even when the original dimensions return, a case
+caught in Opus review.
+
+On macOS, a local raw echo client filled the panel and echoed 34 individual
+ASCII keys 21 ms apart after each response. From writing the key to seeing
+it on the outer PTY, median latency fell from 31.67 to 1.27 ms at 213×56
+and from 21.24 to 0.96 ms at 120×32. A separate synchronized input-line
+redraw measured 4.33 ms median at 213×56. These are local observations,
+not provider timings or measurements of a real Claude session. The
+[acceptance cases](../../validation/cases/saturation.md) also cover split
+UTF-8, selection and restored terminal ownership.
+
 **Execution and recovery.** Each goal gets an intent check, a failing
 case or baseline, implementation, result review, scoped Opus cross-review
 and a rerun after corrections. Record evidence and the remaining count in

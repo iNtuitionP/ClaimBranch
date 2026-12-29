@@ -750,6 +750,14 @@ two writes 3 ms apart and verify that it appears intact. Clear the line,
 close the picker and check terminal restoration. Separate local echo
 from provider latency.
 
+On a filled screen, verify that a one-line echo leaves unchanged rows alone.
+Shrink and restore the window before painting again. Check the rightmost
+text and colors. With All focused, press in the terminal, type Korean text
+and Enter before release. The child must receive the line once. Click All,
+scroll the terminal, then press Enter. Keep the current node visible in
+Argument without submitting to the CLI or opening an editor. Return to the
+same running child and verify drag selection still works.
+
 Replay a synchronized redraw in fragments, including a Korean prompt,
 a color change and a variation selector. Check the complete frame and
 cursor after release and timeout. Wrap the citation title with a live

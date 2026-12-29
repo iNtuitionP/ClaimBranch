@@ -851,8 +851,13 @@ kind. You can also begin with an empty field or choose a single format.
 Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
 inside the ClaimBranch screen. The Argument workspace keeps All next to the CLI
-at 80 × 24 and above. Other graph layouts split at 112 columns. Click either visible panel to give it keyboard focus when mouse
-input is enabled. Click a visible graph card to select it and focus the
+at 80 × 24 and above. When mouse input is enabled, press anywhere in
+the terminal panel to direct typing and Enter to the CLI immediately.
+Click **All** to navigate. Enter there returns to Argument with the selected
+node, and a second Enter opens the card. The footer shows which panel has
+the keyboard. Scrolling alone keeps focus in place.
+
+Other graph layouts split at 112 columns. Click a visible graph card to select it and focus the
 graph in the same action. This also works in the graph without a CLI.
 Clicking an empty part of the graph or the CLI panel preserves selection.
 **F6** or `Ctrl+\` also moves focus and switches

@@ -866,7 +866,10 @@ single citation line previews the next question's target. Briefly mark
 visible records returned to the client in All. Preserve the current selection
 and never present a returned record as proof of use or understanding. The
 embedded pane should show CLI output as it arrives, including a single
-echoed key before the next keystroke. The client owns sign-in, submission
+echoed key before the next keystroke. In the All and Assistant layout,
+the pressed panel owns the next key even before pointer release. Enter
+in the terminal belongs to the CLI. Enter in All returns to Argument at
+the selected node without opening an editor. The client owns sign-in, submission
 and history. Following a private idea supplies
 no citation. A visible pin has its own verified target. A detached session
 supplies none. When a delayed native hook disagrees with a pending

@@ -440,15 +440,24 @@ class EmbeddedTerminal:
         viewport = (x + 2, y + body_start, columns, rows)
         if viewport != getattr(self, 'viewport', None):
             self.selection = self.copy_button = None
+            self._lines = {}
         self.viewport = viewport
         offset = getattr(screen, 'offset', 0)
-        for row in range(rows):
+        left, top, _, _ = viewport
+        for row in range(rows if not self.selection else 0):
             line = screen.history[row - offset] if row < offset else screen.buffer.get(row - offset)
-            if line:
-                for column, cell in line.items():
-                    if 0 <= column < columns and cell.data:
-                        style = cell_style(cell)
-                        frame.put(y + body_start + row, x + 2 + column, cell.data, style, columns - column)
+            if not line:
+                self._lines.pop(row, None)
+                continue
+            # pyte mutates each row in place, but its individual cells are
+            # immutable. Compare a shallow snapshot including ANSI styles.
+            if line == self._lines.get(row):
+                frame.cells[top + row][left:left + columns] = self.visible[row]
+                continue
+            self._lines[row] = dict(line)
+            for column, cell in line.items():
+                if 0 <= column < columns and cell.data:
+                    frame.put(top + row, left + column, cell.data, cell_style(cell), columns - column)
         if self.notice:
             frame.put(y + height - 1, x + 2, self.notice, 'warning', columns)
         elif offset:
@@ -457,7 +466,6 @@ class EmbeddedTerminal:
             frame.cursor = (y + body_start + min(rows - 1, max(0, screen.cursor.y)),
                             x + 2 + min(columns - 1, max(0, screen.cursor.x)))
 
-        left, top, _, _ = viewport
         if self.selection:
             for i, cells in enumerate(self.selection.cells):
                 frame.cells[top + i][left:left + columns] = cells

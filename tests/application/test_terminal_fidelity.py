@@ -198,6 +198,84 @@ class TerminalFidelityTests(unittest.TestCase):
                 self.assertIn('Nothing pasted', self.pane.notice)
                 self.assertEqual(2, len(self.pane.pending))
 
+    def test_pointer_down_owns_enter_even_before_release_and_all_returns_to_argument(self):
+        from claimbranch.application.tui_argument import Argument
+        from claimbranch.application.tui_input import PrimaryButton, Wheel
+        ui = self.app.argument = Argument()
+        ui.switch(self.app, True)
+        t = self.term
+        def paint():
+            frame = compose(self.app, 120, 38)
+            t._paint_layout = (120, 38, tuple(panes(self.app, 120, 38)), None)
+            t._paint_graph_context = t.graph_click_context()
+            t._argument_hits = frame.argument_hits
+            return frame
+        paint()
+        t.key(PrimaryButton(1, 3, True))
+        self.assertFalse(self.pane.focused)
+        t.key(PrimaryButton(1, 3, False))
+        for row in (3, 12):
+            paint()
+            t.key(PrimaryButton(95, row, True))
+            self.assertTrue(self.pane.focused)
+            t.key('enter')
+            t.key(PrimaryButton(95, row, False))
+            self.pane.send.assert_called_once_with(b'\r')
+            self.pane.send.reset_mock()
+            self.assertTrue(ui.assistant)
+            self.assertIsNone(t.modal)
+            paint()
+            t.key(PrimaryButton(2, 3, True))
+            t.key(PrimaryButton(2, 3, False))
+            self.assertFalse(self.pane.focused)
+            self.app.mouse_scroll = True
+            t.key(Wheel(95, 12, dy=-1))
+            self.assertFalse(self.pane.focused)
+        t.key('enter')
+        self.assertFalse(ui.assistant)
+        self.assertEqual('outline', self.app.focus)
+        self.assertIsNone(t.modal)
+        self.pane.send.assert_not_called()
+
+    def test_coalesced_resize_rewrites_unchanged_terminal_rows(self):
+        from claimbranch.application.tui_argument import Argument
+        self.app.argument = Argument()
+        self.app.argument.switch(self.app, True)
+        t = self.term
+        t.curses, t.styles, t.terminal_palette = Mock(), {}, Mock()
+        self.pane.stream.feed(b'unchanged')
+        with patch('os.get_terminal_size', side_effect=OSError):
+            t.paint()
+            t.screen.addstr.reset_mock()
+            t.paint()
+            t.screen.addstr.assert_not_called()
+            for width in (100, 120):
+                t.screen.getmaxyx.return_value = 38, width
+                t.key('resize')
+            t.paint()
+            self.assertTrue(any('unchanged' in call.args[2] for call in t.screen.addstr.call_args_list))
+
+    def test_only_changed_cli_lines_are_rendered_and_erased_cells_disappear(self):
+        from claimbranch.application import tui_embedded_terminal as cli
+        pane = self.pane
+        pane.stream.feed(b'first row\r\nsecond row\r\nthird row')
+        pane.draw(Frame(120, 38), 36, 3, 84, 32)
+        with patch.object(cli, 'cell_style', wraps=cli.cell_style) as style:
+            pane.stream.feed(b'\r\x1b[2K!')
+            f = Frame(120, 38)
+            pane.draw(f, 36, 3, 84, 32)
+            self.assertIn('first row', f.plain())
+            self.assertNotIn('third row', f.plain())
+            self.assertIn('!', f.plain())
+            self.assertLessEqual(style.call_count, pane.viewport[2])  # one erased line at most
+            style.reset_mock()
+            pane.draw(Frame(120, 38), 36, 3, 84, 32)
+            style.assert_not_called()
+        pane.stream.feed(b'\x1b[2J')
+        f = Frame(120, 38)
+        pane.draw(f, 36, 3, 84, 32)
+        self.assertNotIn('first row', f.plain())
+
     def test_split_click_survives_resize_and_small_warning_blocks_input(self):
         from claimbranch.application.tui_input import PrimaryClick
         t = self.term

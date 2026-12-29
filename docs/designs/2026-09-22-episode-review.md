@@ -679,8 +679,10 @@ keep action. The existing scientific review remains responsible for recording
 any selected change.
 
 The Argument and Assistant tabs switch the right pane. F6 preserves tree focus
-across a round trip. A click in the native pane transfers keyboard focus. The
-CLI controls its prompt and renders its own text. App chat keeps its separate
+across a round trip. Transfer keyboard focus on pointer press in the All
+and terminal panes. Require a matched release for row actions. The footer
+names the input owner and Enter action. The CLI controls its prompt and
+renders its own text. App chat keeps its separate
 question buffer. An active editor keeps its input until the researcher leaves
 it.
 

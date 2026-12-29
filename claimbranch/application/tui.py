@@ -27,7 +27,7 @@ CLI_KEY_WAIT_MS = 8
 class Frame:
     def __init__(self, width, height):
         self.width, self.height = width, height
-        self.cells = [[(" ", "canvas") for _ in range(width)] for _ in range(height)]
+        self.cells = [[(" ", "canvas")] * width for _ in range(height)]
         self.cursor = None
         self.terminal_focused = False
         self.graph_hits = {}
@@ -692,14 +692,17 @@ class Terminal:
 
         # Curses may already hold input that isn't visible on stdin. Drain
         # only one event so a change of focus still takes effect immediately.
-        event = self.read(CLI_KEY_WAIT_MS)
+        # Do not hold up a ready PTY for the keyboard timeout. Keep a
+        # continuation window when a real key starts arriving on stdin.
+        ready = select.select([sys.stdin], [], [], 0)[0]
+        event = self.read(CLI_KEY_WAIT_MS if ready else 0)
         if event is not None or self.pending:
             return event
         # Wake for child output (including local echo) as well as keyboard
         # input. Keep the idle tick for checkpoints and pending proposals.
         writable = [embedded.fd] if embedded.pending else []
         readers = [sys.stdin, embedded.fd]
-        deadline = time.monotonic() + (IDLE_TICK_MS - CLI_KEY_WAIT_MS) / 1000
+        deadline = time.monotonic() + IDLE_TICK_MS / 1000
         live = getattr(self, 'live_terminal', None)
         if live and hasattr(live, 'peers'):
             if len(live.peers) < live.MAX_PEERS:
@@ -1118,6 +1121,7 @@ class Terminal:
         try:
             width, height = os.get_terminal_size(sys.stdin.fileno())
             if width > 0 and height > 0 and self.screen.getmaxyx() != (height, width):
+                self._cli_frame = None
                 self.curses.resizeterm(height, width)
         except (OSError, ValueError):
             pass
@@ -1166,17 +1170,22 @@ class Terminal:
             frame.fill(height - 3, 0, width, 'canvas')
             frame.put(height - 3, 2, 'Command prefix · ? Actions · t LLM terminal · Esc cancel',
                       'top_accent', width - 4)
-        self.screen.erase()
         layout = (width, height, tuple(panes(self.app, width, height)), self.modal)
         showing_cli = bool(embedded and not self.modal and any(p[0] == 'embedded' for p in layout[2]))
         if getattr(self, 'mouse', None):
             self.mouse.set_drag(showing_cli)
         if embedded and not showing_cli:
             embedded.selection = embedded.copy_button = None
+        previous = getattr(self, '_cli_frame', None) if showing_cli and layout == self._paint_layout else None
+        self._cli_frame = None
+        if previous is None:
+            self.screen.erase()
         if layout != self._paint_layout:
             self.screen.clearok(True)
         c = self.curses
         for y, row in enumerate(frame.cells):
+            if previous is not None and row == previous[y]:
+                continue
             x = 0
             while x < width:
                 start, style = x, row[x][1]
@@ -1206,6 +1215,8 @@ class Terminal:
         except c.error:
             pass
         self.screen.refresh()
+        if showing_cli:
+            self._cli_frame = frame.cells
         self._paint_layout = layout
         self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
@@ -1592,6 +1603,14 @@ class Terminal:
         layout = tuple(panes(self.app, width, height))
         if (width, height, layout, None) != self._paint_layout:
             return
+        # Focus belongs to a box on press. Waiting for release loses fast
+        # keystrokes and long clicks. Activating a row still needs both events.
+        if event.pressed and embedded and [p[0] for p in layout] == ['all', 'embedded']:
+            for kind, x, y, w, h in layout:
+                if kind in ('all', 'embedded') and x <= event.x < x+w and y <= event.y < y+h:
+                    embedded.focused = kind == 'embedded'
+                    self._graph_control = None
+                    break
         reader_context = self.reader_click_context()
         painted = getattr(self, '_paint_reader', None)
         if painted and painted[0] == reader_context:
@@ -1861,6 +1880,9 @@ class Terminal:
             self.screen.clearok(True)
             return None
         if event in ("redraw", "resize"):
+            # A shrink followed by a grow can leave the layout unchanged
+            # even though curses discarded part of its backing screen.
+            self._cli_frame = None
             self.screen.clearok(True)
             return None
         if self.modal:
@@ -1889,6 +1911,12 @@ class Terminal:
                     session.toggle_pin()
                 else:
                     session.toggle_detach()
+                return None
+        if (event == 'enter' and not getattr(self, '_command_prefix', False)
+                and app.focus == 'outline' and embedded and not embedded.focused):
+            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            if ui and ui.assistant:
+                ui.switch(app, False)
                 return None
         if getattr(app,'argument',None) and app.focus=='outline':
             from .tui_playground import available,playground_ui
@@ -2339,11 +2367,16 @@ class Terminal:
                 # Dispatch in arrival order; no prefetched Python queue can
                 # cross a modal's freshly painted confirmation barrier.
                 deadline = time.monotonic() + .012
+                repaint = bool(changed)
                 for _ in range(32):
                     if self.stopping is not None: return self.stopping
                     embedded = getattr(self.app, 'embedded_terminal', None)
                     if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, PrimaryDrag, Wheel)):
+                        # Local echo is owned by the PTY. A plain forwarded
+                        # key doesn't change the view until the child replies.
+                        repaint |= bool(embedded.selection or embedded.notice or embedded.screens.primary.offset)
                         self.key(event)
+                        repaint |= bool(embedded.notice)
                         if _ == 31 or time.monotonic() >= deadline:
                             break
                         # Batch ready keys without waiting for another key
@@ -2354,6 +2387,7 @@ class Terminal:
                         if event is None:
                             break
                         continue
+                    repaint = True
                     chat = getattr(self.app, 'graph_chat', None)
                     if (not self.modal and not getattr(self, '_command_prefix', False)
                             and not (chat and chat.focus) and isinstance(event, str) and event not in
@@ -2382,7 +2416,8 @@ class Terminal:
                     event = self.read(0)
                     if event is None:
                         break
-                self.paint()
+                if repaint:
+                    self.paint()
         finally:
             try:
                 try:
