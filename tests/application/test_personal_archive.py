@@ -98,6 +98,46 @@ class PersonalArchiveTests(unittest.TestCase):
                 self.store.backup()
         self.assertEqual(changed, checkpoint.read_bytes())
 
+    def test_restore_checks_saved_bytes_without_replaying_the_written_project(self):
+        backup = self.store.backup()
+        destination = self.folder('restored')
+        validate = ProjectWork.__post_init__
+        with patch.object(ProjectWork, '__post_init__', autospec=True, side_effect=validate) as replay:
+            restored = PersonalProjectStore.restore_backup(backup, destination)
+            # Validate the archive and the save. Readback must still check disk.
+            self.assertEqual(2, replay.call_count)
+        with PersonalProjectStore(destination) as reopened:
+            self.assertEqual(restored.payload, reopened.load().payload)
+
+    def test_restore_detects_a_checkpoint_changed_after_save(self):
+        backup = self.store.backup()
+        destination = self.folder('restored')
+        save = PersonalProjectStore._save_restored
+        checkpoint = destination / 'personal.cbp'
+
+        def change_after_save(store, project):
+            save(store, project)
+            checkpoint.write_bytes(b'changed after save')
+
+        with patch.object(PersonalProjectStore, '_save_restored', change_after_save):
+            with self.assertRaisesRegex(ContractError, 'work changed outside this session'):
+                PersonalProjectStore.restore_backup(backup, destination)
+        self.assertEqual(b'changed after save', checkpoint.read_bytes())
+        self.assertEqual(backup, self.store.backup())
+
+    def test_restore_cli_checks_project_before_writing_in_preview_and_actual_restore(self):
+        archive = self.folder('archive')
+        destination = self.folder('restored')
+        with PersonalArchive(archive) as output:
+            output.write(self.store.backup())
+        for flags in (('--dry-run',), ()):
+            with self.subTest(flags=flags):
+                code, out, err = self.invoke('restore', '--directory', str(destination),
+                    '--archive-directory', str(archive), '--project-id', 'different-project', *flags)
+                self.assertNotEqual(0, code)
+                self.assertIn('Backup belongs to another project', out + err)
+                self.assertEqual([], list(destination.iterdir()))
+
     def test_corrupt_newer_wrong_project_and_export_are_not_restore_backups(self):
         backup=self.store.backup(); project=self.store.load()
         destination=self.folder('new')

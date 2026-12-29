@@ -28,6 +28,11 @@ NUMBER = {'type': 'string', 'minLength': 1, 'maxLength': 24, 'pattern': '^(0|[1-
 ASSOCIATION_LIMIT = 16
 PLAYGROUND_PROJECT = 'claimbranch.project-work/v30'
 BOUND_PROJECT = 'claimbranch.project-work/v31'
+WRITING_PROJECT = 'claimbranch.project-work/v32'
+PRIVATE_PROJECTS = (PLAYGROUND_PROJECT, BOUND_PROJECT, WRITING_PROJECT)
+WRITING_TEXT = {'type': 'string', 'minLength': 0, 'maxLength': 12000, 'x-utf8-maxBytes': 16_384}
+WRITING_CARDS = array(obj(anchor_id=ID, title={**WRITING_TEXT, 'maxLength': 240, 'x-utf8-maxBytes': 960},
+                          description=WRITING_TEXT, markdown=WRITING_TEXT), 65, 1)
 IDENTITY = obj(device=NUMBER, inode=NUMBER)
 from claimbranch.core.research_schema import MANUSCRIPT_SOURCE as SOURCE
 
@@ -212,17 +217,21 @@ def _selector_upgrade(before,after):
 
 
 def project_work_schema(version=1):
-    if type(version) is int and version in (30,31):
+    if type(version) is int and version in (30,31,32):
         from .playground import SCHEMA, BOUND_SCHEMA
         variants = []
         for base_version in range(10, 30):
             base = project_work_schema(base_version)
             base['properties'].update(
                 base_schema=base['properties']['schema'],
-                schema={'const': PLAYGROUND_PROJECT if version==30 else BOUND_PROJECT},
+                schema={'const': PRIVATE_PROJECTS[version-30]},
                 playground=SCHEMA if version==30 else BOUND_SCHEMA,
             )
             base['required'].extend(('base_schema', 'playground'))
+            if version == 32:
+                base['properties'].update(playground={'oneOf': [SCHEMA, BOUND_SCHEMA]},
+                                          writing_cards=WRITING_CARDS)
+                base['required'].append('writing_cards')
             variants.append({key: value for key, value in base.items() if not key.startswith('$')})
         return {
             '$schema': 'https://json-schema.org/draft/2020-12/schema',
@@ -242,13 +251,21 @@ def project_work_schema(version=1):
 
 def _playground_base(value):
     base = dict(value)
-    if base.get('schema') in (PLAYGROUND_PROJECT,BOUND_PROJECT):
+    if base.get('schema') in PRIVATE_PROJECTS:
+        if base['schema'] == WRITING_PROJECT:
+            base.pop('writing_cards', None)
         base['schema'] = base.pop('base_schema', None)
         base.pop('playground', None)
     return base
 
 
-def _with_playground(value, playground):
+def _with_playground(value, playground, writing=None):
+    if writing:
+        if playground is None:
+            from .playground import empty_playground
+            playground = empty_playground()
+        return {**value, 'schema': WRITING_PROJECT, 'base_schema': value['schema'],
+                'playground': playground, 'writing_cards': writing}
     if playground is None:
         return value
     return {**value, 'schema': BOUND_PROJECT if 'bindings' in playground else PLAYGROUND_PROJECT, 'base_schema': value['schema'], 'playground': playground}
@@ -501,17 +518,32 @@ class ProjectWork:
             raise ContractError('Project checkpoint requires an object.')
         base = _playground_base(stored)
         playground = None
-        if stored.get('schema') in (PLAYGROUND_PROJECT,BOUND_PROJECT):
+        writing = None
+        if stored.get('schema') == WRITING_PROJECT:
+            from claimbranch.core.research_schema import normalize as schema_normalize
+            writing = schema_normalize(stored.get('writing_cards'), WRITING_CARDS, profile='paper')
+        if stored.get('schema') in PRIVATE_PROJECTS:
             from .playground import validate_playground
             if base['schema'] not in tuple(f'claimbranch.project-work/v{version}' for version in range(10, 30)):
                 raise ContractError('Unsupported playground base project version.')
             playground = validate_playground(stored.get('playground'))
         value = normalize(base, {'oneOf': [PROJECT, PROJECT_V2, PROJECT_V3, PROJECT_V4, PROJECT_V5, PROJECT_V6, PROJECT_V7, PROJECT_V8, PROJECT_V9, PROJECT_V10, PROJECT_V11, PROJECT_V12, PROJECT_V13, PROJECT_V14, PROJECT_V15, PROJECT_V16, PROJECT_V17, PROJECT_V18, PROJECT_V19, PROJECT_V20, PROJECT_V21, PROJECT_V22, PROJECT_V23, PROJECT_V24, PROJECT_V25, PROJECT_V26, PROJECT_V27, PROJECT_V28, PROJECT_V29]})
-        if canonical_bytes(_with_playground(value, playground)) != self.payload:
+        if canonical_bytes(_with_playground(value, playground, writing)) != self.payload:
             raise ContractError('canonical project work required')
         work = self.work
         if playground is not None and work.history.schema_version not in (4, 5, 14, 18):
             raise ContractError('Playground data needs a personal paper profile.')
+        if writing:
+            anchors = {decode(work.history.seed)['anchor_id']}
+            if work.history.has_manuscript_anchors:
+                anchors.update(work.history.view('main').get('manuscript_anchors', {}))
+            for card in writing:
+                key = card['anchor_id']
+                if key not in anchors:
+                    raise ContractError('Unknown or duplicate manuscript writing target.')
+                anchors.remove(key)
+                if any(c in card['title'] for c in '\r\n'):
+                    raise ContractError('Writing titles must fit on one line.')
         native = value['schema'] == 'claimbranch.project-work/v29'
         if native != (decode(work.payload)['schema'] == 'claimbranch.paper-work/v33'):
             raise ContractError('Native draft project/work mismatch')
@@ -607,8 +639,27 @@ class ProjectWork:
     def playground(self):
         return decode(self.payload).get('playground')
 
+    @cached_property
+    def _writing(self):
+        return {row['anchor_id']: row for row in decode(self.payload).get('writing_cards', [])}
+
+    def writing_card(self, anchor_id):
+        return dict(self._writing.get(anchor_id, {}))
+
+    def with_writing_card(self, anchor_id, *, title, description, markdown):
+        stored = decode(self.payload)
+        cards = dict(self._writing)
+        if title or description or markdown:
+            cards[anchor_id] = dict(anchor_id=anchor_id, title=title, description=description, markdown=markdown)
+        else:
+            cards.pop(anchor_id, None)
+        return ProjectWork(canonical_bytes(_with_playground(
+            _playground_base(stored), stored.get('playground'), list(cards.values()))))
+
     def with_playground(self, value):
-        return ProjectWork(canonical_bytes(_with_playground(_playground_base(decode(self.payload)), value)))
+        stored = decode(self.payload)
+        return ProjectWork(canonical_bytes(_with_playground(
+            _playground_base(stored), value, stored.get('writing_cards'))))
 
     def with_work(self, work, *, critique_source=None):
         _check_history_extension(self.work, work)
@@ -627,7 +678,7 @@ class ProjectWork:
             value['schema'] = 'claimbranch.project-work/v29' if value['work']['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if value['work']['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if value['work']['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if value['work']['schema']=='claimbranch.paper-work/v30' else 'claimbranch.project-work/v25' if value['work']['schema']=='claimbranch.paper-work/v29' else 'claimbranch.project-work/v24' if value['schema']=='claimbranch.project-work/v24' or value['work']['schema']=='claimbranch.paper-work/v28' else 'claimbranch.project-work/v23' if value['work']['schema']=='claimbranch.paper-work/v27' else 'claimbranch.project-work/v22' if value['schema']=='claimbranch.project-work/v22' or value['work']['schema']=='claimbranch.paper-work/v26' else 'claimbranch.project-work/v'+str(int(value['work']['schema'].rsplit('/v',1)[1])-4)
             if value['schema']=='claimbranch.project-work/v22':value.setdefault('critique_sources',[])
             if value['schema'] in ('claimbranch.project-work/v12','claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28'): value.setdefault('import_input_sha256',None)
-        return ProjectWork(canonical_bytes(_with_playground(value, stored.get('playground'))))
+        return ProjectWork(canonical_bytes(_with_playground(value, stored.get('playground'), stored.get('writing_cards'))))
 
     def relocate(self, preview):
         if type(preview) is not AssociationPreview:
@@ -660,7 +711,7 @@ class ProjectWork:
         value['transitions'] = transitions + [_transition('source-refresh', before, preview['source'])]
         # Nested writing/reviews retain their exact original context. A refreshed
         # file association is not scientific reconciliation or renewed consent.
-        return ProjectWork(canonical_bytes(_with_playground(value, stored.get('playground'))))
+        return ProjectWork(canonical_bytes(_with_playground(value, stored.get('playground'), stored.get('writing_cards'))))
 
     def source_status(self):
         value = decode(self.payload)

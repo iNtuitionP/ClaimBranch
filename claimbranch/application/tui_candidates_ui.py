@@ -1,4 +1,5 @@
 """Manual reasoning construction, bound to an explicit existing-node work."""
+from .tui_markdown_menu import blank_line
 from .tui_retention import personal, recovery_copy
 from copy import deepcopy
 
@@ -9,6 +10,18 @@ from claimbranch.core.canonical import ContractError
 from .tui_model import TerminalWorkspace, wrap
 from .tui_review import EDIT_FIELDS, FIELD_LABELS as LABELS
 from .tui_sections import PROSE_FIELDS
+
+
+def draft_groups(app):
+    if not personal(app):
+        return {}
+    groups = {}
+    for key, work in app.review.candidate_works.items():
+        if work.owner[:2] == (app.episode_id, app.ref):
+            ids = work.pending_ids(app.nodes) | app.review.candidate_inputs.get(key, {}).keys()
+            if ids:
+                groups[key] = len(ids)
+    return groups
 
 
 FORM_FIELDS = {'claim': ('role', 'parent_ids', 'statement', 'scope'),
@@ -66,7 +79,7 @@ class CandidatesUI:
         self.index, self.notice = 0, ''
         self.terminal.modal = 'candidate-' + mode
 
-    def enter(self, action, *, peer=None):
+    def enter(self, action, *, peer=None, inline=True):
         self.native_edit = None
         if action == 'new-kind':
             self.quick_title = None
@@ -77,6 +90,12 @@ class CandidatesUI:
                 self.open('quick-card')
             else:
                 self.open('new-kind')
+            return
+        if action == 'drafts':
+            self.owners = list(draft_groups(self.app))
+            self.open('owners')
+            if len(self.owners) == 1:
+                self.dispatch('enter')
             return
         if action == 'owners':
             self.owners = [key for key, work in self.app.review.candidate_works.items()
@@ -113,7 +132,15 @@ class CandidatesUI:
         else:
             self.open('list')
 
-    def edit_native(self, proposal, record):
+        if inline and action in ('claim', 'branch', 'interpretation', 'experiment-plan'):
+            self.document()
+
+    def document(self, back=None):
+        if personal(self.app):
+            from .tui_card_document import DraftDocument
+            DraftDocument(self, back=back)
+
+    def edit_native(self, proposal, record, *, direct=False):
         from .native_graph_proposals import NativeTopology
         if isinstance(proposal, NativeTopology):
             if record['action'] in NATIVE_REVISION_ACTIONS:
@@ -137,8 +164,10 @@ class CandidatesUI:
             self.fields = tuple(field for field in FORM_FIELDS[record['kind']] if field != 'claim_id')
         self.native_edit = proposal
         self.open('form')
+        if not isinstance(proposal, NativeTopology):
+            self.document(None if direct else 'llm-review')
 
-    def return_native(self):
+    def return_native(self, *, back=False):
         t = self.terminal
         from .native_graph_proposals import NativeTopology
         if isinstance(self.native_edit, NativeTopology):
@@ -147,15 +176,21 @@ class CandidatesUI:
             if initial['action'] in NATIVE_REVISION_ACTIONS:
                 patch = {key: value for key, value in body.items() if value != self.native_before[key]}
                 if not patch:
-                    raise ContractError('Change at least one field or return to the proposal.')
+                    if back:
+                        return self.resume_comparison('No changes to the recorded item. Previous proposal restored.')
+                    raise ContractError('Change at least one field or press Esc to return to the previous proposal.')
                 replace = {'patch': patch}
             else:
                 replace = {'body': body} if initial['action'] == 'create_edge' else body
             t.native_plan_edits[self.native_edit.id] = deepcopy({**initial, **replace})
         else:
             t.native_plan_edits[self.native_edit.id] = deepcopy(self.record)
+        self.resume_comparison()
+
+    def resume_comparison(self, notice=''):
+        t = self.terminal
         t.native_plan_basis = None
-        t.native_plan_notice = ''
+        t.native_plan_notice = notice
         t.save_scroll, t.modal = 0, 'llm-review'
         self.native_edit = None
 
@@ -366,8 +401,11 @@ class CandidatesUI:
         return self.app.paper.service.project_draft(ref, records, episode_id=episode)
 
     def dispatch(self, event):
+        mode = self.terminal.modal
         try:
             self.key(event)
+            if mode == 'candidate-list' and self.terminal.modal == 'candidate-form' and event in ('n','p','i','l'):
+                self.document(mode)
         except (ContractError, ValueError) as error:
             self.notice = str(error)
             self.app.message = str(error)
@@ -414,7 +452,7 @@ class CandidatesUI:
                 self.index = self.form_index
             elif mode == 'form':
                 if self.native_edit:
-                    self.return_native()
+                    self.return_native(back=True)
                 else:
                     self.retain()
                     self.open('list')
@@ -465,7 +503,7 @@ class CandidatesUI:
             if event == 'keep':
                 self.key('escape')
             elif (event == '/' and self.editing in PROSE_FIELDS
-                  and not t.buffers[0].text[:t.buffers[0].cursor].rsplit('\n', 1)[-1].strip()):
+                  and blank_line(t.buffers[0])):
                 from .tui_markdown_menu import MarkdownMenu
                 self.markdown = MarkdownMenu(t.buffers[0], kind=self.record['kind'])
             else:
@@ -494,6 +532,14 @@ class CandidatesUI:
             return
         length = (len(NEW_NODES) if mode == 'new-kind' else len(self.owners) if mode == 'owners' else len(self.fields) if mode == 'form' else
                   len(self.choices) if mode == 'pick' else len(self.items()))
+        if mode in ('owners', 'list') and isinstance(event, tuple) and event[0] == 'draft-row':
+            if not 0 <= event[1] < length:
+                return
+            self.index = event[1]
+            self.notice = ''
+            if mode == 'list':
+                return
+            event = 'enter'
         if event in ('up', 'k', 'down', 'j', 'home', 'end', 'page-up', 'page-down'):
             self.index = (0 if event == 'home' else max(0, length - 1) if event == 'end' else
                           max(0, min(length - 1, self.index + {'up': -1, 'k': -1, 'down': 1, 'j': 1, 'page-up': -5, 'page-down': 5}[event])))
@@ -509,7 +555,7 @@ class CandidatesUI:
                 if title_buffer and title_buffer.text.strip():
                     ui.service.retain(ui.entry_id, 'observation', title_buffer.text.strip())
             else:
-                self.enter(kind)
+                self.enter(kind, inline=False)
                 first = {'claim': 'statement', 'interpretation': 'statement', 'experiment-plan': 'objective'}[kind]
                 if title_buffer:
                     self.record['body'][first] = title_buffer.text.strip()
@@ -518,6 +564,8 @@ class CandidatesUI:
             if title_buffer:
                 self.quick_buffers.pop(self.quick_owner, None)
             self.quick_title = None
+            if t.modal == 'candidate-form':
+                self.document('candidate-list')
         elif mode == 'owners' and event == 'enter' and self.owners:
             self.owner_key = self.owners[self.index]
             self.app.open_work_key(self.owner_key)
@@ -620,6 +668,9 @@ class CandidatesUI:
                 else:
                     self.work.refresh_source()
                     self.notice = 'Source binding refreshed. Drafts retained; validate graph and review again.'
+            elif personal(self.app) and (event in ('a', 'A') or event == 'R' and self.work.origins):
+                from .tui_personal import personal_ui
+                personal_ui(t).start_draft_review(self, key)
             elif event == 'R':
                 self.app.open_work_key(self.owner_key)
                 self.app.review.prepare_changes()
@@ -629,6 +680,8 @@ class CandidatesUI:
                 self.record = deepcopy(records[key])
                 self.fields = (EDIT_FIELDS if key in self.app.review.records() else FORM_FIELDS)[self.record['kind']]
                 self.open('form')
+                if key not in self.app.review.records():
+                    self.document('candidate-list')
             elif key and event == 'h':
                 origin = self.work.origins.get(key)
                 from claimbranch.core.canonical import decode
@@ -658,7 +711,8 @@ class CandidatesUI:
         graph = self.graph
         self.work.require_current()
         key = graph.selected_id
-        if event in ('c', 'e', 'd') and key in self.work.records:
+        edit = event == 'enter' and graph.focus == 'outline' and personal(self.app)
+        if (edit or event in ('c', 'e', 'd')) and key in self.work.records:
             record = self.work.records[key]
             if event == 'd':
                 self.remove_id = key
@@ -672,6 +726,8 @@ class CandidatesUI:
                             'interpretation': 'observation_ids'}[record['kind']]
                 self.index = self.fields.index(relation)
                 self.edit_field()
+            else:
+                self.document('candidate-graph')
             return
         if event == 'enter':
             if graph.focus == 'links' and graph.links():
@@ -729,6 +785,8 @@ class CandidatesUI:
                 frame.fill(y, 0, w, 'canvas')
             commands = ('Arrows · Enter read · c Connect · e Edit · d Remove' if self.graph.selected_id in self.work.records
                         else 'Arrows · Enter read/follow · r links · Tab reason')
+            if personal(self.app) and self.graph.selected_id in self.work.records and self.graph.focus == 'outline':
+                commands = 'Arrows · Enter edit · c Connect · d Remove · r Links'
             frame.put(h - 3, 2, commands, 'top_accent', w - 4)
             frame.put(h - 2, 2, 'Esc ' + ('map' if self.graph.focus != 'outline' else 'owning work'), 'top_muted', w - 4)
             frame.put(h - 1, 2, 'Not accepted · f fit · HJKL pan' + (' · source AI influence retained' if self.source_ai else ''), 'top_warning', w - 4)
@@ -782,7 +840,8 @@ class CandidatesUI:
             for number, (text, _, _) in enumerate(rows[offset:offset + h - 11]):
                 frame.put(6 + number, x + 2, text, 'body', measure - 6)
             frame.cursor = 6 + row - offset, min(w - 4, x + 2 + column)
-            footer = '/ Format · Enter new line · Esc or Ctrl+S returns to form'
+            formatting = '/ Format · ' if self.editing in PROSE_FIELDS else ''
+            footer = formatting + 'Enter new line · Esc or Ctrl+S returns to form'
             detail = buffer.notice or f'{len(buffer.text)}/12000 chars · {len(buffer.text.encode("utf-8"))}/16384 UTF-8 bytes'
         elif mode == 'observation':
             wrapped = [line for text in self.observation_lines() for line in wrap(text, measure)]
@@ -842,7 +901,8 @@ class CandidatesUI:
                 if self.can_record_connection():
                     detail = 'r Review link between recorded cards · Ctrl+S Keep draft'
                 if self.native_edit:
-                    footer, detail = '↑↓ field · Enter edit · Ctrl+S or Esc compare', 'Return to the proposal comparison.'
+                    footer = '↑↓ field · Enter edit · Ctrl+S or Esc compare'
+                    detail = 'Edits stay in this session until you review the proposal.'
             elif mode == 'pick':
                 multiple = self.picking_multiple()
                 picked_mark = lambda key: '[x] ' if key in self.picked else '[ ] '
@@ -866,6 +926,8 @@ class CandidatesUI:
                 private=private_origins(self.app)
                 for key, record in self.items().items():
                     status = ('SELECTED' if key in self.work.selected else 'OMITTED') if key in self.work.records else 'UNKEPT FORM'
+                    if key in self.work.origins and self.work.origins[key].ai_influenced:
+                        status += ' · AI draft'
                     if key in self.inputs and key in self.work.records:
                         status += ' · UNKEPT EDITS'
                     kind_label = 'UNRUN PLAN' if record['kind'] == 'experiment-plan' else record['kind'].upper()
@@ -879,12 +941,31 @@ class CandidatesUI:
                 if selected and selected['id'] in self.work.origins:
                     footer = 'Enter edit · h source · g graph · Esc map'
                 detail = 'Space select · d remove · u unkeep\nb judgment · R reviews kept · s refresh'
+                if personal(self.app) and selected:
+                    chosen = self.work.selected
+                    included = selected['id'] in chosen
+                    button = '[Omit · Space]' if included else '[Select · Space]'
+                    actions = [(button, ' ')] if selected['id'] in self.work.record_ids else [('[Edit · Enter]', 'enter')]
+                    if chosen:
+                        actions.insert(0, (f'[Review & add {len(chosen)} · A]', 'a'))
+                    actions.append(('[Preview graph · g]', 'g'))
+                    col = x
+                    for label, command in actions:
+                        if col + len(label) <= x + measure:
+                            frame.put(4, col, label, 'top_accent')
+                            frame.card_actions.append((4, col, col + len(label), command))
+                            col += len(label) + 1
+                    detail = ('Only selected drafts and required changes enter review.' if chosen else
+                              'Select a kept draft first. No changes recorded.') + '\nd remove · u unkeep · b judgment · s refresh'
             visible = max(1, (h - 12) // 3)
             offset = max(0, self.index - visible + 1)
             for row, (label, text) in enumerate(items[offset:offset + visible]):
                 active, y = row + offset == self.index, 5 + row * 3
                 frame.fill(y, x, measure, 'selected' if active else 'body')
                 frame.put(y, x, ('› ' if active else '  ') + label, 'selected_meta' if active else 'heading', measure)
+                if mode in ('owners', 'list') and personal(self.app):
+                    for line in range(y, min(y + 3, h - 6)):
+                        frame.card_actions.append((line, x, x + measure, ('draft-row', row + offset)))
                 preview = wrap(text, measure - 3)
                 for line, value in enumerate(preview[:2]):
                     frame.put(y + 1 + line, x + 3, value, 'body', measure - 3)

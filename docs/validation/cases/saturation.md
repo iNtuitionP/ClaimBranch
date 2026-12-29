@@ -706,9 +706,15 @@ Give one shared observation two uses under different parents. Change one test
 projection to challenges and the other to qualifies. Check the marks, the
 named endpoints and the exact return path after visiting the primary
 occurrence. Fold the branch containing the reference and count the hidden
-challenge once. The other use stays visible. Exercise the same parent
-boundaries with keyboard, mouse and wheel, including a stale release after a
-fold. Check that the recorded history is unchanged.
+challenge once. The other use stays visible. Press the All border and
+then the Argument Graph background. On each press check the active border,
+title marker, unchanged selection and arrow routing before mouse release.
+In All, keep Up and Down
+under the displayed parent. In Argument, move between vertically adjacent
+cards with different parents and horizontally between unrelated cards.
+Reaching the shared card must keep the hidden path folded. Check mouse and
+wheel behavior, including a stale release after a fold. Check that the
+recorded history is unchanged.
 
 ### Split card ownership
 
@@ -719,6 +725,34 @@ Reopen after saving and again after reverting to the original. Check the
 private draft disappears, the original history survives, and a failed
 checkpoint never appears saved.
 
+Open a linked CLI plan twice, once by annotation and once from the queue.
+Type d, s, e, q, punctuation and Korean. Allow two idle checkpoints with and
+without a prior manual editor. Verify no draft was saved. Compare, cancel
+dismissal, change the target before saving and require a fresh comparison.
+Save once and reopen. Check Objective, original AI wording, the tests link
+and unchanged recorded history. Enter on the kept plan in the list and
+draft graph edits Objective. With AI off repeat the typing exercise in a
+manual draft and an existing private idea. Retain type and text on Back.
+
+Click before a wide glyph, after a combining sequence, on a wrapped row
+and in rendered prose. A hidden delimiter requires another placement.
+Change terminal size between press and release and verify no movement.
+Insert slash before an existing path, then on an empty line. Only the
+second opens formatting. Cancel and undo separately. From All beside
+Assistant, with and without a child, Enter returns to the same occurrence
+and the next Enter opens it. A focused CLI owns both keystrokes.
+
+### Private writing on a manuscript anchor
+
+Open W1 on active main before registering another passage. Type directly,
+change the title and description, read the linked TeX and return. Escape
+and reopen to see the unsaved draft. Simulate a failed save and check
+that the text remains editable. Save, reopen and restore a private backup.
+The title labels W1 locally. Verify the exact original manuscript bytes,
+unchanged research history and identity-only Assistant citation. Register
+a second passage, check that it reads its own block and that link review
+remains available. A changed file must produce a warning in the reader.
+
 ### Shared evidence to private idea
 
 Show two claims with the same statement and different uses of one observation.
@@ -727,6 +761,12 @@ and restart with AI disabled. Compare the card, typed target and backup. Undo
 a branch insertion or reconnect without changing any scientific record. Refuse
 mismatched targets and stale input. Inject a failed undo and check the last
 saved state.
+
+On a real PTY, create a private draft, check **?** for its own bindings,
+send forward Delete and cancel removal. Undo and redo the creation with
+Ctrl+_ and Ctrl+Y. Reopen and verify one draft and unchanged science.
+Switch to Assistant without a client. Tab and Shift+Tab must not focus
+hidden Argument buttons or cause Enter to add a node.
 
 ### Private candidate return
 
@@ -750,6 +790,36 @@ two writes 3 ms apart and verify that it appears intact. Clear the line,
 close the picker and check terminal restoration. Separate local echo
 from provider latency.
 
+On a filled screen, verify that a one-line echo leaves unchanged rows alone.
+Shrink and restore the window before painting again. Check the rightmost
+text and colors. With All focused, press in the terminal, type Korean text
+and Enter before release. The child must receive the line once. Click All,
+scroll the terminal, then press Enter. Keep the current node visible in
+Argument without submitting to the CLI or opening an editor. Return to the
+same running child and verify drag selection still works.
+
+In a fresh personal project, click an Assistant experiment proposal directly
+on the graph before opening Actions. Edit a field in Korean. Wait through
+two idle checkpoints before leaving the field. The session must stay open
+and the edit must not appear in an unfinished manual draft. Repeat after
+using a manual draft editor, which may still have an owner. Press Ctrl+S
+to return to the form and again to compare. Reopen the editor and press
+Esc. Verify the edit remains visible and nothing has been saved. Save from
+the comparison, reopen the project and check for exactly one edited draft,
+its AI origin and unchanged accepted history. Repeat with a fresh proposal
+and direct **s**. For a proposed change to an existing record, neither **s**
+nor Ctrl+S starts review. Undo the proposed wording in the editor and check
+that Esc can return to the previous proposal even when no differences remain.
+With the CLI focused, Ctrl+S must reach the child once without submitting.
+
+Return to a saved Assistant plan via Drafts. Toggle selection off and
+verify that an empty selection cannot proceed. Restore selection, check
+the target and try both blank decision fields. Leave and resume writing.
+Compare changes, back out and compare again. Verify premature Enter,
+graph inspection and explanation deferral each leave main unchanged.
+Only a separate final action can record the unrun plan. Reopen and check
+its AI lineage and the deferred explanation.
+
 Replay a synchronized redraw in fragments, including a Korean prompt,
 a color change and a variation selector. Check the complete frame and
 cursor after release and timeout. Wrap the citation title with a live
@@ -767,6 +837,15 @@ question grants no new reads. Review a proposed change on the original
 card, reopen offline and verify provenance, evidence and manuscript bytes.
 Repeat with the standalone client, empty results and large pages. Never
 infer human understanding or scientific validity from a returned record.
+
+Choose folder trust with arrows and Enter, then select a different card.
+Check that the first question cites it. Repeat with a bare menu Enter and
+an exact pasted question. Mismatched, repeated or delayed questions across
+different cards must never acquire the wrong citation or edit turn.
+Drag across two lines of Korean and English in both directions during output.
+Verify the selection stays still, excludes graph and header, and writes only
+on Copy or Ctrl+C. Check cancel, resize, clipboard failure and Ctrl+C with
+no selection. Confirm an ordinary graph click still works.
 
 Delay the hook past unpin or reattachment and a second question. No earlier
 question may acquire the new card. Close the picker and check that only its

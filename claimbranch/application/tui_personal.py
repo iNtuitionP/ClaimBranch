@@ -36,6 +36,110 @@ class PersonalUI:
         else:
             self.prepare(kind,item_id=item_id)
 
+    def start_draft_review(self, ui, highlighted):
+        from .personal_research import reasoning_unavailable
+        from .tui import Buffer
+        t, app, work = self.terminal, ui.app, ui.work
+        work.require_current()
+        if not work.selected:
+            raise ContractError('Select a kept draft with Space before review.')
+        if work.selected.intersection(ui.inputs):
+            raise ContractError('Open the selected unfinished edits and keep them before review.')
+        if app.work_key() != ui.owner_key:
+            app.open_work_key(ui.owner_key)
+        reason = reasoning_unavailable(app)
+        if reason:
+            raise ContractError(reason)
+        if app.review.candidates() is not work:
+            raise ContractError('Return to the original work to review these drafts.')
+        self.draft_owner = ui.owner_key
+        self.draft_work = work
+        self.draft_revision = work.revision
+        self.draft_ids = work.selected
+        self.draft_focus = highlighted if highlighted in work.selected else sorted(work.selected)[0]
+        self.draft_summary = ui.record_text(work.records[self.draft_focus])
+        current = app.draft()
+        values = app.unfinished.get((*self.draft_owner, 'edit'), [current['text'], current['rationale']])
+        self.draft_buffers = [Buffer(value) for value in values]
+        self.draft_field = 0
+        self.notice = ''
+        t.buffers = self.draft_buffers
+        t.modal = 'personal-draft'
+
+    def draft_key(self, event):
+        t, buffers = self.terminal, self.draft_buffers
+        app = t.app
+        key = (*self.draft_owner, 'edit')
+        if event == 'escape':
+            if any(b.text != b.initial for b in buffers):
+                app.unfinished[key] = [b.text for b in buffers]
+            t.modal = 'candidate-list'
+            t._candidates_ui.notice = 'Draft retained. Nothing recorded on main.'
+            return
+        h, w = t.screen.getmaxyx()
+        if h < 18 or w < 48:
+            return
+        self.notice = ''
+        if event in ('tab', 'backtab'):
+            self.draft_field = 1 - self.draft_field
+        elif isinstance(event, tuple) and event[0] == 'draft-field':
+            self.draft_field = event[1]
+        elif event == 'keep':
+            if (app.work_key() != self.draft_owner or app.review.candidates() is not self.draft_work
+                    or self.draft_work.revision != self.draft_revision or self.draft_work.selected != self.draft_ids):
+                raise ContractError('Selection changed. Go back to Drafts and review again.')
+            for index, label in enumerate(('your decision', 'why you chose it')):
+                if not buffers[index].text.strip():
+                    self.draft_field = index
+                    self.notice = 'Write ' + label + ' before review.'
+                    return
+            value = dict(text=buffers[0].text, rationale=buffers[1].text)
+            if value != app.draft():
+                mode, scroll = app.mode, app.scroll
+                app.keep_draft(**value)
+                app.mode, app.scroll = mode, scroll
+            app.unfinished.pop(key, None)
+            for buffer in buffers:
+                buffer.initial = buffer.text
+            self.preview_return = 'personal-draft'
+            self.prepare('reasoning')
+        else:
+            buffers[self.draft_field].key(event, w - 8)
+
+    @staticmethod
+    def buttons(frame, y, actions):
+        x = 2
+        for label, event in actions:
+            if x + len(label) <= frame.width - 1:
+                frame.put(y, x, label, 'top_accent')
+                frame.card_actions.append((y, x, x + len(label), event))
+                x += len(label) + 1
+
+    def draw_draft(self, frame):
+        w, h = frame.width, frame.height
+        frame.put(0, 2, f'REVIEW & ADD  ·  {len(self.draft_ids)} selected  →  main', 'brand', w - 4)
+        for i, text in enumerate(wrap(self.draft_summary, w - 4)[:2]):
+            frame.put(1 + i, 2, text, 'body', w - 4)
+        frame.put(3, 2, 'One decision per episode. Plans stay unrun.', 'top_warning', w - 4)
+        frame.put(4, 2, 'Private draft · review all selected changes' if len(self.draft_ids) > 1
+                  else 'Private draft · nothing recorded yet', 'top_muted', w - 4)
+        middle = 5 + (h - 8) // 2
+        for index, (y, end, title) in enumerate(((5, middle, 'Your decision'), (middle, h - 3, 'Why this change?'))):
+            active = self.draft_field == index
+            frame.box(2, y, w - 4, end - y, title, active)
+            lines, row, column = self.draft_buffers[index].position(w - 8)
+            offset = max(0, row - (end - y) + 3)
+            for i, (text, _, _) in enumerate(lines[offset:offset + end - y - 2]):
+                frame.put(y + 1 + i, 4, text, 'body', w - 8)
+            for line in range(y, end):
+                frame.card_actions.append((line, 2, w - 2, ('draft-field', index)))
+            if active:
+                frame.cursor = (y + 1 + row - offset, min(w - 5, 4 + column))
+        self.buttons(frame, h - 3, [('[Review changes · Ctrl+S]', 'keep'), ('[Back · Esc]', 'escape')])
+        frame.put(h - 2, 2, 'Tab switches fields. Review before recording.', 'top_muted', w - 4)
+        frame.put(h - 1, 2, self.notice or self.draft_buffers[self.draft_field].notice, 'top_warning', w - 4)
+        return frame
+
     def prepare(self, kind, **args):
         self.preview = self.service.prepare(kind,**args)
         self.terminal.modal = 'personal-preview'
@@ -52,6 +156,9 @@ class PersonalUI:
 
     def key(self, event):
         t = self.terminal
+        if t.modal == 'personal-draft':
+            self.draft_key(event)
+            return
         if event == 'escape':
             if t.modal == 'personal-explanation-edit':
                 self.checkpoint_explanation()
@@ -81,6 +188,9 @@ class PersonalUI:
                     t.modal = self.editor_return
                 else:
                     t.modal = self.preview_return
+                    if t.modal == 'personal-draft':
+                        t.buffers = self.draft_buffers
+                        self.notice = ''
             return
         h,w = t.screen.getmaxyx()
         if h<18 or w<48:
@@ -157,6 +267,12 @@ class PersonalUI:
                 self.notice = str(error) + ' Esc returns to retained writing; prepare a new comparison.'
                 return
             t.app.recovery_error = None
+            if self.preview_return == 'personal-draft' and self.draft_focus in t.app.nodes:
+                t.app.select(self.draft_focus, remember=False)
+                if getattr(t.app, 'argument', None):
+                    t.app.argument.tree_focus = False
+                if t.app.nodes[self.draft_focus]['kind'] == 'experiment-plan':
+                    t.app.message = 'Plan added to main · still unrun. Decision recorded. Manuscript unchanged.'
             if self.preview.kind=='next': self.next_text.pop(self.next_context, None)
             t.modal = None
 
@@ -284,6 +400,8 @@ class PersonalUI:
         mode = self.terminal.modal
         if mode in ('personal-explanations','personal-topics','personal-explanation-edit','personal-explanation-source'):
             return self.draw_explanation(frame)
+        if mode == 'personal-draft':
+            return self.draw_draft(frame)
         if mode == 'personal-next':
             frame.put(0,2,'NEXT RESEARCH QUESTION','brand',w-4)
             frame.put(2,2,'Earlier evidence, judgments and unfinished work stay available.','body',w-4)
@@ -303,7 +421,9 @@ class PersonalUI:
             frame.put(h-2,2,'Tab before/after · Arrows focus · f fit · Esc preview','top_accent',w-4)
             return frame
         frame.put(0,2,'PERSONAL RECORD PREVIEW','brand',w-4)
-        frame.put(1,2,'No device approval. Enter records only the displayed personal history.','top_warning',w-4)
+        guided = self.preview_return == 'personal-draft'
+        frame.put(1,2,'Check changes before recording on main.' if guided else
+                  'No device approval. Enter records only the displayed personal history.','top_warning',w-4)
         if self.preview is None:
             frame.put(4,2,self.notice,'body',w-4)
             frame.put(h-2,2,'Esc returns; prepare another comparison.','top_accent',w-4)
@@ -317,6 +437,23 @@ class PersonalUI:
         self.painted = True
         self.seen_end |= self.scroll+count>=len(rows)
         frame.put(h-3,2,self.notice or f'{self.scroll+1}–{min(len(rows),self.scroll+count)}/{len(rows)} · manuscript unchanged','top_muted',w-4)
+        if guided:
+            display = self.preview.display
+            if not self.seen_end:
+                actions = [('[End · Last page]', 'end')]
+            elif not display['recording_available']:
+                actions = [('[Explain · 1]', '1'), ('[Leave for later · 2]', '2')]
+            else:
+                actions = [('[Record on main · Enter]', 'enter')]
+            # A double click on deferral or paging must never record.
+            final = self.seen_end and display['recording_available']
+            self.buttons(frame, h-1 if final else h-2, actions)
+            self.buttons(frame, h-4, [('[Graph · G]', 'G'), ('[Back · Esc]', 'escape')])
+            if display.get('origin_review_required', display['ai_origin_retained']):
+                status = ('Explanation: ' + display['explanation']['state'] if display['recording_available']
+                          else 'Explain or defer. Origin stays visible.')
+                frame.put(2, 2, status, 'top_accent', w-4)
+            return frame
         frame.put(h-2,2,('1 explain · 2 later · ' if self.preview.kind=='reasoning' and self.preview.display.get('origin_review_required',self.preview.display['ai_origin_retained']) else '')+'Enter record · G graph · End read · Esc cancel','top_accent',w-4)
         return frame
 

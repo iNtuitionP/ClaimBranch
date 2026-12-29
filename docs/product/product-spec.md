@@ -866,13 +866,18 @@ single citation line previews the next question's target. Briefly mark
 visible records returned to the client in All. Preserve the current selection
 and never present a returned record as proof of use or understanding. The
 embedded pane should show CLI output as it arrives, including a single
-echoed key before the next keystroke. The client owns sign-in, submission
+echoed key before the next keystroke. In the All and Assistant layout,
+the pressed panel owns the next key even before pointer release. Enter
+in the terminal belongs to the CLI. Enter in All returns to Argument at
+the selected node without opening an editor. The client owns sign-in, submission
 and history. Following a private idea supplies
 no citation. A visible pin has its own verified target. A detached session
 supplies none. When a delayed native hook disagrees with a pending
 embedded submission, withhold the citation and its edit turn. A researcher
 can still use the CLI without a citation. Navigation never submits a question or transfers authority to
-the client.
+the client. Distinguish initial folder trust from a question. Let researchers
+select visible CLI output without interrupting generation. Only an explicit
+copy action writes the selected text to the host clipboard.
 
 
 A private idea may inspire a new claim. The researcher supplies the sentence
@@ -890,10 +895,44 @@ unrelated work and never reverse an accepted scientific judgment.
 Opening an editable record puts the caret in the main text. Fixed fields keep
 their meanings and choices. Opening or leaving an unchanged card creates no
 writing revision. The editor must distinguish session input, a privately saved
-draft and a reviewed change.
+draft and a reviewed change. A proposal opened directly on the graph must
+offer the same editing and comparison steps as one opened from the queue.
+Only the comparison can save a proposed experiment as a private draft.
+Saving never records a change to the scientific graph.
+
+The personal draft list must offer a direct path to the existing episode
+review. Show selected drafts, the experiment target and the one-decision
+limit before asking for a decision and reason. The researcher may stop
+at private writing, inspect required changes, explain or defer AI influence,
+and explicitly record the reviewed consequence. A recorded plan remains
+unrun. Deferring an explanation makes no claim of understanding.
+
+In a saved personal project, every manuscript anchor on active main,
+including the initial W1 connection, can own a private title, description
+and Markdown draft. The title labels the local graph. The draft follows
+the anchor across episodes and is included in the private project backup.
+Reading the linked passage is a separate, read-only action. Saving private
+writing never changes a scientific link, edits TeX, resolves manuscript
+debt or adds prose to the Assistant's anchor citation.
+
+In the personal workspace, opening a draft for writing gives the main
+sentence keyboard focus immediately. A new private idea can begin with
+a title. Ordinary letters in prose never dismiss a suggestion or save it.
+Returning from a draft preserves unfinished text with its original owner.
+A pending suggestion or unsaved private idea edit stays in the session.
+If rendered Markdown obscures the intended insertion point, reveal its
+source and wait for precise placement. Closing a formatting menu takes
+one step back. The focused pane owns Enter, including when All sits
+beside an Assistant that has no running client.
 
 
 The default workspace keeps All beside the selected argument and Nearby.
+In Argument, arrow keys follow the positions of unfolded cards across
+parent boundaries. In All, vertical movement stays under the current parent.
+Clicking either pane's border or blank space transfers keyboard focus
+without moving the selection. A visible marker and the active border
+identify the pane receiving the next arrow key. Both panes respect the
+same folds.
 Selection emphasizes direct relationships while retaining the whole unfolded
 argument. Opening a card narrows the visible area of the same map. Any part
 of a sibling card inside that area stays visible and selectable. A

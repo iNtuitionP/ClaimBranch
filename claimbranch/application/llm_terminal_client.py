@@ -1,5 +1,6 @@
 """Standalone terminal picker and prompt hook. Runs with the user's native CLI account."""
 import fcntl
+import hmac
 import json
 import os
 from pathlib import Path
@@ -106,13 +107,48 @@ def client_request(endpoint, action, key, **fields):
     return request_citation(endpoint, b'J' + frame + b'\n')
 
 
+def prompt_tag(key):
+    # A transient equality check for this client only. Never persist the tag.
+    return hmac.new(key.encode('ascii'), b'claimbranch-prompt-v1\0', 'sha256')
+
+
+def _hook_fields(key):
+    # Some clients send the whole conversation. Bound parsing, always drain
+    # stdin and never put prompt text into the graph socket or hook output.
+    limit = 512 * 1024
+    raw = sys.stdin.buffer.read(limit + 1)
+    if len(raw) > limit:
+        while sys.stdin.buffer.read(65536):
+            pass
+    elif key:
+        try:
+            value = json.loads(raw)
+            prompt = value.get('prompt') if isinstance(value, dict) else None
+            if isinstance(prompt, str) and prompt:
+                tag = prompt_tag(key)
+                tag.update(prompt.encode())
+                return {'prompt_tag': tag.hexdigest()}
+        except (ValueError, RecursionError):
+            pass
+    return {}
+
+
 def hook(endpoint, event):
-    # Some clients send the whole conversation to hooks. Discard it without storing it.
-    while sys.stdin.buffer.read(65536):
-        pass
+    if event == 'SessionStart':
+        # No content, prompt, citation or capability travels on startup.
+        while sys.stdin.buffer.read(65536):
+            pass
+        key = os.environ.get(CLIENT_KEY_ENV)
+        if key:
+            try:
+                client_request(endpoint, 'startup', key)
+            except (OSError, ValueError):
+                pass
+        return
     try:
         key = os.environ.get(CLIENT_KEY_ENV)
-        record = client_request(endpoint, 'cite', key) if key else request_citation(endpoint, b'H')
+        fields = _hook_fields(key)
+        record = client_request(endpoint, 'cite', key, **fields) if key else request_citation(endpoint, b'H')
     except (OSError, ValueError):
         record = None
     if record is None:
@@ -254,13 +290,17 @@ def serve():
             print(json.dumps(reply), flush=True)
 
 
-def configure(folder, endpoint, name, *, graph=False):
+def configure(folder, endpoint, name, *, graph=False, embedded=False):
     binary, event, location = CLIENTS[name]
     command = shlex.join([sys.executable, '-I', str(Path(__file__).resolve()), 'hook', endpoint, event])
     handler = {'type': 'command', 'command': command}
     if binary == 'codex':
         handler['statusMessage'] = 'Citing selected ClaimBranch node'
     settings = {'hooks': {event: [{'hooks': [handler]}]}}
+    if embedded and binary == 'claude':
+        startup = shlex.join([sys.executable, '-I', str(Path(__file__).resolve()), 'hook', endpoint, 'SessionStart'])
+        settings['hooks']['SessionStart'] = [
+            {'matcher': '^startup$', 'hooks': [{'type': 'command', 'command': startup}]}]
     if graph and binary == 'gemini':
         settings.update(server_settings())
         settings['mcpServers']['claimbranch']['env'] = {

@@ -8,13 +8,14 @@ import sys
 import time
 
 from claimbranch.core.canonical import ContractError
+from .tui_markdown_menu import blank_line
 from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, excerpt, wrap
 from .tui_graph import graph, graph_scene, move_graph
 from .tui_argument import Argument, active_workspace, workspace as argument_workspace
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
 from .tui_terminal_colors import TerminalPalette, TerminalStyle
-from .tui_input import CITATION_KEYS, MAX_INPUT_BYTES, Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
+from .tui_input import CITATION_KEYS, MAX_INPUT_BYTES, Mouse, PrimaryButton, PrimaryClick, PrimaryDrag, Wheel, sgr_mouse
 from .tui_help import READ_VIEWS, ENTRY_VIEWS, help_ui
 from .tui_reading import ConnectionText, active_observation, choose_connection, follow_connection
 
@@ -27,7 +28,7 @@ CLI_KEY_WAIT_MS = 8
 class Frame:
     def __init__(self, width, height):
         self.width, self.height = width, height
-        self.cells = [[(" ", "canvas") for _ in range(width)] for _ in range(height)]
+        self.cells = [[(" ", "canvas")] * width for _ in range(height)]
         self.cursor = None
         self.terminal_focused = False
         self.graph_hits = {}
@@ -692,14 +693,17 @@ class Terminal:
 
         # Curses may already hold input that isn't visible on stdin. Drain
         # only one event so a change of focus still takes effect immediately.
-        event = self.read(CLI_KEY_WAIT_MS)
+        # Do not hold up a ready PTY for the keyboard timeout. Keep a
+        # continuation window when a real key starts arriving on stdin.
+        ready = select.select([sys.stdin], [], [], 0)[0]
+        event = self.read(CLI_KEY_WAIT_MS if ready else 0)
         if event is not None or self.pending:
             return event
         # Wake for child output (including local echo) as well as keyboard
         # input. Keep the idle tick for checkpoints and pending proposals.
         writable = [embedded.fd] if embedded.pending else []
         readers = [sys.stdin, embedded.fd]
-        deadline = time.monotonic() + (IDLE_TICK_MS - CLI_KEY_WAIT_MS) / 1000
+        deadline = time.monotonic() + IDLE_TICK_MS / 1000
         live = getattr(self, 'live_terminal', None)
         if live and hasattr(live, 'peers'):
             if len(live.peers) < live.MAX_PEERS:
@@ -882,7 +886,7 @@ class Terminal:
             self.discard_sequence = not (len(suffix) > 2 and suffix[-1] in "Mm")
             self.discard_sgr, self.discard_deadline = True, time.monotonic() + .1
             mouse = getattr(self, "mouse", None)
-            return sgr_mouse(suffix) if mouse and mouse.enabled and mouse.owner == "sgr" else None
+            return sgr_mouse(suffix, drag=getattr(mouse, 'drag', False)) if mouse and mouse.enabled and mouse.owner == "sgr" else None
         if suffix in decoded:
             return decoded[suffix]
         if suffix == '[17~':
@@ -902,6 +906,8 @@ class Terminal:
         return None if received_suffix else "escape"
 
     def draw_modal(self, frame, *, review_width=None):
+        if self.modal == 'draft-document':
+            return self.document.draw(frame)
         if self.modal.startswith('playground-'):
             from .tui_playground import playground_ui
             return playground_ui(self).draw(frame)
@@ -1067,6 +1073,10 @@ class Terminal:
                            ("SESSION-ONLY WORK WILL BE DISCARDED", ', '.join(excluded_work(self.app))),
                            ("y / discard listed work and exit", "n or Esc / return to your work")]
             editor = getattr(self, '_candidates_ui', None)
+            if getattr(self, 'pending_writing', None):
+                content.insert(0, ('Manuscript drafts', 'Unsaved writing will be lost on quit.'))
+            if getattr(getattr(self, '_playground_ui', None), 'has_pending_edits', False):
+                content.insert(0, ('Private ideas', 'Unsaved edits will be lost on quit.'))
             if editor and any(buffer.text.strip() for buffer in editor.quick_buffers.values()):
                 content.insert(0, ('Unkept card titles',
                                    'Return to Add node to keep your title before closing the workspace.'))
@@ -1108,8 +1118,13 @@ class Terminal:
         elif self.modal == 'llm-review':
             from .native_graph_proposals import NativeTopology
             proposal = getattr(self, 'native_plans', {}).get(self.native_plan_id)
-            action = 'r Review' if isinstance(proposal, NativeTopology) else 's Save draft'
-            frame.put(y + h - 2, x + 2, f'e Edit · {action} · d Dismiss · Tab next · ↑↓ read', 'muted', w - 4)
+            action = 'r Review' if isinstance(proposal, NativeTopology) else 'Ctrl+S / s Save draft'
+            label = f'[{action}]'
+            frame.put(y + h - 2, x + 2, label, 'top_accent', w - 4)
+            frame.put(y + h - 2, x + 3 + len(label), 'e Edit · d Dismiss · Tab next · ↑↓ read', 'muted', max(0, w - 5 - len(label)))
+            if proposal and len(label) <= w - 4:
+                frame.card_actions.append((y + h - 2, x + 2, x + 2 + len(label),
+                                           'r' if isinstance(proposal, NativeTopology) else 's'))
         return frame
 
     def paint(self):
@@ -1118,6 +1133,7 @@ class Terminal:
         try:
             width, height = os.get_terminal_size(sys.stdin.fileno())
             if width > 0 and height > 0 and self.screen.getmaxyx() != (height, width):
+                self._cli_frame = None
                 self.curses.resizeterm(height, width)
         except (OSError, ValueError):
             pass
@@ -1166,12 +1182,22 @@ class Terminal:
             frame.fill(height - 3, 0, width, 'canvas')
             frame.put(height - 3, 2, 'Command prefix · ? Actions · t LLM terminal · Esc cancel',
                       'top_accent', width - 4)
-        self.screen.erase()
         layout = (width, height, tuple(panes(self.app, width, height)), self.modal)
+        showing_cli = bool(embedded and not self.modal and any(p[0] == 'embedded' for p in layout[2]))
+        if getattr(self, 'mouse', None):
+            self.mouse.set_drag(showing_cli)
+        if embedded and not showing_cli:
+            embedded.selection = embedded.copy_button = None
+        previous = getattr(self, '_cli_frame', None) if showing_cli and layout == self._paint_layout else None
+        self._cli_frame = None
+        if previous is None:
+            self.screen.erase()
         if layout != self._paint_layout:
             self.screen.clearok(True)
         c = self.curses
         for y, row in enumerate(frame.cells):
+            if previous is not None and row == previous[y]:
+                continue
             x = 0
             while x < width:
                 start, style = x, row[x][1]
@@ -1201,11 +1227,13 @@ class Terminal:
         except c.error:
             pass
         self.screen.refresh()
+        if showing_cli:
+            self._cli_frame = frame.cells
         self._paint_layout = layout
         self._paint_card_actions = (layout, self.reader_click_context(), frame.card_actions)
         self._paint_graph_hits = frame.graph_hits if not self.modal else {}
         self._paint_proposal_hits = frame.proposal_hits if not self.modal else {}
-        self._argument_hits = frame.argument_hits if self.modal in (None,'graph-edit-text') else ()
+        self._argument_hits = frame.argument_hits if self.modal in (None,'graph-edit-text','draft-document') else ()
         self._paint_reader = ((self.reader_click_context(), frame.reader_hits, frame.reader_edit_hit)
                               if not self.modal else None)
         self._paint_graph_controls = frame.graph_control_hits if not self.modal else ()
@@ -1213,6 +1241,17 @@ class Terminal:
         self._paint_action_hits = ((width, height), self._paint_graph_context, frame.action_hits)
 
     def modal_key(self, event):
+        if self.modal == 'draft-document':
+            self.document.dispatch(event)
+            return None
+        if getattr(self, '_dismiss_edit', None) is not None:
+            armed = self._dismiss_edit
+            self._dismiss_edit = None
+            self.native_plan_notice = ''
+            if event != 'd' or armed != self.native_plan_id:
+                return None
+        else:
+            armed = None
         if (self.modal or '').startswith('playground-'):
             from .tui_playground import playground_ui
             playground_ui(self).dispatch(event)
@@ -1270,6 +1309,8 @@ class Terminal:
         if self.modal.startswith('candidate-'):
             from .tui_candidates_ui import candidates_ui
             candidates_ui(self).dispatch(event)
+            if self.modal == 'candidate-form' and getattr(self,'document',None):
+                self.document.resume_picker()
             return None
         if self.modal == 'actions':
             from .tui_actions import actions_ui
@@ -1326,7 +1367,7 @@ class Terminal:
                 self.app.focus, self.modal = "detail", None
             elif event == "tab":
                 self.buffers[0].insert("    ")
-            elif event == '/' and not self.buffers[0].text[:self.buffers[0].cursor].rsplit('\n', 1)[-1].strip():
+            elif event == '/' and blank_line(self.buffers[0]):
                 from .tui_markdown_menu import MarkdownMenu
                 kind = self.app.nodes[self.app.selected_id]['kind']
                 self.note_format = MarkdownMenu(self.buffers[0], kind=kind)
@@ -1363,34 +1404,40 @@ class Terminal:
             elif event in ("page-up", "up", "page-down", "down"):
                 self.help_scroll = max(0, self.help_scroll + (-8 if event in ("page-up", "up") else 8))
         elif self.modal in ('save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history'):
-            if self.modal == 'llm-review' and event in ('tab', 'd', 'e', 's', 'r'):
+            if self.modal == 'llm-review' and event in ('tab', 'backtab', 'd', 'e', 's', 'keep', 'r'):
                 from .native_graph_proposals import NativeTopology, pending_plans, plan_record, save_native_draft
                 plans = pending_plans(self)
                 current = next((i for i, plan in enumerate(plans) if plan.id == self.native_plan_id), None)
                 if current is None:
-                    if event == 'tab' and plans:
-                        self.native_plan_id = plans[0].id
+                    if event in ('tab', 'backtab') and plans:
+                        self.native_plan_id = plans[-1 if event == 'backtab' else 0].id
                     return None
                 proposal = plans[current]
-                if event in ('e', 's', 'r'):
+                if event in ('e', 's', 'keep', 'r'):
                     try:
                         if event == 'e':
                             from .tui_candidates_ui import candidates_ui
                             candidates_ui(self).edit_native(proposal, plan_record(self, proposal))
-                        elif isinstance(proposal, NativeTopology):
+                        elif isinstance(proposal, NativeTopology) and event == 'r':
                             from .tui_graph_edit import disconnect_ui
                             disconnect_ui(self).open_native(proposal, plan_record(self, proposal))
-                        elif event == 's':
+                        elif not isinstance(proposal, NativeTopology) and event in ('s', 'keep'):
                             save_native_draft(self, proposal)
                     except (ContractError, OSError) as error:
                         self.native_plan_notice = str(error)
                         self.save_scroll = 0
                     return None
                 if event == 'd':
+                    if (not armed and proposal.id in getattr(self, 'native_plan_edits', {})
+                            and plan_record(self, proposal) != proposal.amendment):
+                        self._dismiss_edit = proposal.id
+                        self.native_plan_notice = 'Discard your edits and this proposal? d Discard · Esc Cancel'
+                        self.save_scroll = 0
+                        return None
                     del self.native_plans[plans.pop(current).id]
                     getattr(self, 'native_plan_edits', {}).pop(proposal.id, None)
                 else:
-                    current += 1
+                    current += -1 if event == 'backtab' else 1
                 self.native_plan_id = plans[current % len(plans)].id if plans else None
                 self.native_plan_basis, self.native_plan_notice, self.save_scroll = None, '', 0
             elif event in ('enter', 'q'):
@@ -1547,7 +1594,7 @@ class Terminal:
                 if event.pressed:
                     self._focus_press = target, now
                 elif previous and previous[0]==target and now-previous[1]<=.5:
-                    if self.modal == 'graph-edit-text':
+                    if self.modal in ('graph-edit-text','draft-document'):
                         self.modal_key('escape')
                     else:
                         self.app.back()
@@ -1567,7 +1614,8 @@ class Terminal:
         action = next((key for y, left, right, key in painted[2]
                        if event.y == y and left <= event.x < right), None)
         if action is None:
-            if self.modal == 'graph-edit-text':
+            if self.modal == 'graph-edit-text' or (self.modal == 'draft-document'
+                    and not self.document.slash and self.document.back is None):
                 self.select_from_card(event, previous, layout)
             return
         target = event.x, event.y, action, layout, context
@@ -1575,7 +1623,12 @@ class Terminal:
         if event.pressed:
             self._focus_press = target, now
         elif previous and previous[0] == target and now - previous[1] <= .5:
-            self.modal_key(action)
+            if isinstance(action, tuple) and action[0] == 'caret':
+                card = self.document.card if self.modal == 'draft-document' else self._graph_edit_ui.card
+                left = next(left for y, left, _, hit in painted[2] if hit is action)
+                card.place(action, event.x - left)
+            else:
+                self.modal_key(action)
 
     def click_focus(self, event):
         previous = getattr(self, '_focus_press', None)
@@ -1587,6 +1640,14 @@ class Terminal:
         layout = tuple(panes(self.app, width, height))
         if (width, height, layout, None) != self._paint_layout:
             return
+        # Focus belongs to a box on press. Waiting for release loses fast
+        # keystrokes and long clicks. Activating a row still needs both events.
+        if event.pressed and embedded and [p[0] for p in layout] == ['all', 'embedded']:
+            for kind, x, y, w, h in layout:
+                if kind in ('all', 'embedded') and x <= event.x < x+w and y <= event.y < y+h:
+                    embedded.focused = kind == 'embedded'
+                    self._graph_control = None
+                    break
         reader_context = self.reader_click_context()
         painted = getattr(self, '_paint_reader', None)
         if painted and painted[0] == reader_context:
@@ -1618,13 +1679,9 @@ class Terminal:
                     if event.pressed:
                         self._focus_press = target, now
                     elif previous and previous[0] == target and now - previous[1] <= .5:
-                        from .native_graph_proposals import pending_plans
-                        if any(plan.id == key for plan in pending_plans(self)):
-                            if embedded:
-                                embedded.focused = False
-                            self.native_plan_id, self.save_scroll = key, 0
-                            self.native_plan_notice = ''
-                            self.modal = 'llm-review'
+                        from .native_graph_proposals import open_proposal_review
+                        if open_proposal_review(self, key) and embedded:
+                            embedded.focused = False
                     return
             for action, label, x, y, width in getattr(self, '_paint_graph_controls', ()):
                 if x <= event.x < x + width and event.y == y:
@@ -1648,12 +1705,24 @@ class Terminal:
         if ui:
             for x, y, w, h, action in reversed(getattr(self, '_argument_hits', ())):
                 if x <= event.x < x+w and y <= event.y < y+h:
+                    if event.pressed and action[0] not in ('tab', 'drafts'):
+                        self._graph_control = None
+                        ui.focus_surface(action[0])
+                    if action[0] in ('all', 'graph'):
+                        return  # A background press only transfers the keyboard.
                     target = (event.x, event.y, action, layout, context)
                     now = time.monotonic()
                     if event.pressed:
                         self._focus_press = target, now
                     elif previous and previous[0] == target and now - previous[1] <= .5:
                         self._graph_control = None
+                        if action[0] == 'drafts':
+                            from .tui_candidates_ui import candidates_ui
+                            ui.switch(self.app, False)
+                            ui.overlay.choose(None)
+                            self._graph_connection = None
+                            candidates_ui(self).enter('drafts')
+                            return
                         ui.act(self.app, action)
                         if ui.overlay.selected(self.app):
                             self._graph_connection=None
@@ -1712,6 +1781,11 @@ class Terminal:
             elif self.modal == 'graph-edit-slash' and event.dy:
                 from .tui_graph_edit import graph_edit_ui
                 graph_edit_ui(self).dispatch('down' if event.dy>0 else 'up')
+            elif self.modal == 'draft-document' and event.dy:
+                if getattr(self.document, 'source_open', False):
+                    self.document.dispatch('down' if event.dy>0 else 'up')
+                elif not self.document.slash:
+                    self.document.card.scroll(event.dy)
             elif self.modal in ('graph-edit-text','graph-edit-markdown') and event.dy:
                 from .tui_graph_edit import graph_edit_ui
                 editor=graph_edit_ui(self)
@@ -1753,9 +1827,32 @@ class Terminal:
             # Use the usual hit and context checks for the complete pair.
             self.key(PrimaryButton(event.x, event.y, True))
             return self.key(PrimaryButton(event.x, event.y, False))
+        pane = getattr(self.app, 'embedded_terminal', None)
+        if pane and not self.modal and hasattr(pane, 'pointer'):
+            if isinstance(event, (PrimaryButton, PrimaryDrag)):
+                height, width = self.screen.getmaxyx()
+                layout = tuple(panes(self.app, width, height))
+                if (getattr(self, '_paint_layout', None) == (width, height, layout, None)
+                        and any(p[0] == 'embedded' for p in layout)
+                        and pane.pointer(event)):
+                    if not isinstance(event, PrimaryDrag):
+                        self._focus_press = None
+                    return None
+            elif pane.selection:
+                if event == 'interrupt' and pane.selection.released:
+                    pane.copy_selection()
+                    return None
+                pane.selection = pane.copy_button = None
+                if event == 'escape':
+                    return None
+        if isinstance(event, PrimaryDrag):
+            # A drag can return to its starting cell. Keep focus, cancel activation.
+            self._focus_press = None
+            return None
         if isinstance(event, PrimaryButton):
             self._command_prefix = False
-            if self.modal in ('graph-edit-text', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
+            if self.modal in ('graph-edit-text', 'draft-document', 'candidate-quick-card',
+                              'candidate-owners', 'candidate-list', 'personal-draft', 'personal-preview', 'llm-review') or (self.modal or '').startswith('playground-'):
                 self.click_card_editor(event)
             elif self.modal == 'actions':
                 from .tui_actions import actions_ui
@@ -1799,8 +1896,8 @@ class Terminal:
                 if accepted and getattr(self, 'live_terminal', None):
                     if event == 'enter':
                         self.live_terminal.note_enter()
-                    elif isinstance(event, tuple) or (isinstance(event, str) and (len(event) == 1 or event in ('up', 'down', 'tab', 'right'))):
-                        self.live_terminal.typed_since_enter = True
+                    elif hasattr(self.live_terminal, 'note_input'):
+                        self.live_terminal.note_input(event)
                 return None
         if isinstance(event, Wheel):
             self._command_prefix = False
@@ -1836,6 +1933,9 @@ class Terminal:
             self.screen.clearok(True)
             return None
         if event in ("redraw", "resize"):
+            # A shrink followed by a grow can leave the layout unchanged
+            # even though curses discarded part of its backing screen.
+            self._cli_frame = None
             self.screen.clearok(True)
             return None
         if self.modal:
@@ -1865,9 +1965,20 @@ class Terminal:
                 else:
                     session.toggle_detach()
                 return None
+        if (event == 'enter' and not getattr(self, '_command_prefix', False)
+                and app.focus == 'outline' and (not embedded or not embedded.focused)
+                and getattr(getattr(app, 'argument', None), 'assistant', False)):
+            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            if ui:
+                ui.switch(app, False)
+                return None
         if getattr(app,'argument',None) and app.focus=='outline':
             from .tui_playground import available,playground_ui
             ui=argument_workspace(app,*reversed(self.screen.getmaxyx()))
+            if ui and ui.assistant and event in ('tab', 'backtab') and not getattr(self, '_command_prefix', False):
+                # All has the keyboard. Argument's buttons are not on screen.
+                self._graph_control = None
+                return None
             if not ui and app.argument.overlay.selected(app) and not embedded:
                 app.argument.overlay.choose(None)
             if ui and available(app):
@@ -2010,6 +2121,8 @@ class Terminal:
             chat_writing = bool(chat and chat.has_drafts())
             editor = getattr(self, '_candidates_ui', None)
             quick_writing = bool(editor and any(buffer.text.strip() for buffer in editor.quick_buffers.values()))
+            quick_writing |= bool(getattr(self, 'pending_writing', None))
+            quick_writing |= bool(getattr(getattr(self, '_playground_ui', None), 'has_pending_edits', False))
             proposal_pending = bool(getattr(self, 'native_plans', None))
             if app.recovery:
                 if self.checkpoint():
@@ -2196,20 +2309,25 @@ class Terminal:
             self.modal.startswith(('candidate-', 'intake-', 'understanding-')) or self.modal in
             ('manuscript-wording', 'manuscript-source', 'manuscript-basis', 'manuscript-reason')))
         covered_personal = personal(self.app) and self.modal in (
-            'personal-explanation-edit','personal-explanation-source')
-        self.app.uncheckpointed_editor = (self.modal not in covered and not covered_authoring and not covered_personal and
+            'personal-explanation-edit','personal-explanation-source','personal-draft')
+        # CLI proposals have no manual draft owner until explicit Save draft.
+        # An earlier manual editor may have left its owner_key on the shared UI.
+        proposal_text = self.modal == 'candidate-text' and self._candidates_ui.native_edit is not None
+        checkpointable = self.modal in covered or covered_authoring or covered_personal
+        self.app.uncheckpointed_editor = ((proposal_text or not checkpointable) and
                                          any(b.text != b.initial for b in self.buffers))
         ui = getattr(self, '_proposals_ui', None)
         self.app.unsent_discussion_question = bool(ui and any(b.text for b in ui.prompt_buffers.values()))
         if not self.app.recovery:
             return True
-        active = ((self.modal, [b.text for b in self.buffers]) if self.modal in ("note", "edit") and
+        editor = 'edit' if self.modal == 'personal-draft' else self.modal
+        active = ((editor, [b.text for b in self.buffers]) if editor in ("note", "edit") and
                   any(b.text != b.initial for b in self.buffers) else None)
         try:
             if self.modal == 'personal-explanation-edit' or (self.modal == 'personal-explanation-source' and self._personal_ui.explanation_return == 'personal-explanation-edit'):
                 from .tui_personal import personal_ui
                 personal_ui(self).checkpoint_explanation()
-            if encrypted_judgments(self.app) and self.modal == 'candidate-text':
+            if encrypted_judgments(self.app) and self.modal == 'candidate-text' and not proposal_text:
                 from copy import deepcopy
                 from .tui_candidates_ui import set_field
                 ui = self._candidates_ui
@@ -2314,11 +2432,16 @@ class Terminal:
                 # Dispatch in arrival order; no prefetched Python queue can
                 # cross a modal's freshly painted confirmation barrier.
                 deadline = time.monotonic() + .012
+                repaint = bool(changed)
                 for _ in range(32):
                     if self.stopping is not None: return self.stopping
                     embedded = getattr(self.app, 'embedded_terminal', None)
-                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, Wheel)):
+                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, PrimaryDrag, Wheel)):
+                        # Local echo is owned by the PTY. A plain forwarded
+                        # key doesn't change the view until the child replies.
+                        repaint |= bool(embedded.selection or embedded.notice or embedded.screens.primary.offset)
                         self.key(event)
+                        repaint |= bool(embedded.notice)
                         if _ == 31 or time.monotonic() >= deadline:
                             break
                         # Batch ready keys without waiting for another key
@@ -2329,11 +2452,13 @@ class Terminal:
                         if event is None:
                             break
                         continue
+                    repaint = True
                     chat = getattr(self.app, 'graph_chat', None)
                     if (not self.modal and not getattr(self, '_command_prefix', False)
                             and not (chat and chat.focus) and isinstance(event, str) and event not in
                             {"interrupt", "suspend", "redraw", "resize", "terminal-focus", "tab", "backtab", "up", "down", "left", "right",
                              "page-up", "page-down", "home", "end", "enter", "escape", "keep",
+                             "delete", "undo", "redo",
                              *CITATION_KEYS, *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wcRyxGBtWCM,V;*h\x0e\x02"}):
                         break
                     before = (self.modal, self.app.focus, self.app.mode)
@@ -2357,7 +2482,8 @@ class Terminal:
                     event = self.read(0)
                     if event is None:
                         break
-                self.paint()
+                if repaint:
+                    self.paint()
         finally:
             try:
                 try:

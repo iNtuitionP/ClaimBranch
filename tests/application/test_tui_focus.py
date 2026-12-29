@@ -803,6 +803,11 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         self.assertEqual(['all','assistant'], [p[0] for p in panes(app,120,38)])
         self.assertFalse(getattr(t,'live_terminal',None))
         self.assertIn('Choose a CLI',compose(app,120,38).plain())
+        for event in ('tab', 'backtab'):
+            t.key(event)
+            self.assertIsNone(getattr(t, '_graph_control', None))
+            self.assertTrue(app.argument.assistant)
+            self.assertEqual('outline',app.focus)
         sent=[]
         pane=app.embedded_terminal=SimpleNamespace(focused=False,key=sent.append,draw=lambda *a,**kw:None)
         for tab in (True,False,True):
@@ -850,6 +855,75 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         self.assertIsNone(live.turn)
         self.t.key('D')
         self.assertEqual('obs-1',cite()['id'])
+
+    def test_box_press_routes_arrows_immediately_and_highlights_only_the_owner(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryButton, PrimaryClick
+        app, t = self.app, self.t
+        app.select('replication')
+        x = app.argument.layout(120, 38).tree
+
+        def paint():
+            f = compose(app, 120, 38)
+            t._paint_layout = (120, 38, tuple(panes(app, 120, 38)), None)
+            t._paint_graph_context = t.graph_click_context()
+            t._argument_hits = f.argument_hits
+            return f
+
+        paint()
+        t.key(PrimaryButton(0, 3, True))
+        f = paint()
+        self.assertIn('▸ All', f.plain())
+        self.assertEqual(('accent', 'border'), (f.cells[3][0][1], f.cells[3][x][1]))
+        t.key('down')
+        t.key(PrimaryButton(0, 3, False))
+        self.assertEqual('replication', app.selected_id)
+        paint()
+        t.key(PrimaryButton(x + 1, 4, True))
+        f = paint()
+        self.assertIn('▸ ARGUMENT GRAPH', f.plain())
+        self.assertEqual(('border', 'accent'), (f.cells[3][0][1], f.cells[3][x][1]))
+        self.assertEqual('replication', app.selected_id)
+        t.key('down')
+        t.key(PrimaryButton(x + 1, 4, False))
+        self.assertEqual('run-accuracy', app.selected_id)
+        for col, row, tree in ((2, 4, True), (119, 3, False), (0, 9, True), (x + 5, 3, False)):
+            paint()
+            t.key(PrimaryClick(col, row))
+            self.assertEqual(tree, app.argument.tree_focus)
+            self.assertEqual('run-accuracy', app.selected_id)
+
+    def test_argument_arrows_follow_the_map_across_parents_and_unlinked_neighbors(self):
+        app = self.app
+        before = app.paper.history.manifest()
+        for width, height in ((80, 24), (120, 38), (190, 56)):
+            self.t.screen.getmaxyx = lambda: (height, width)
+            app.select('replication')
+            for direction, target in (
+                ('down', 'run-accuracy'), ('up', 'replication'),
+                ('down', 'run-accuracy'), ('left', 'obs-1'),
+                ('down', 'obs-2'), ('left', 'anchor'), ('down', 'anchor'), ('right', 'obs-2'),
+                ('right', 'interpretation'), ('right', 'interpretation'),
+            ):
+                compose(app, width, height)
+                self.t.key(direction)
+                self.assertEqual(target, app.selected_id, (width, direction))
+                self.assertFalse(app.argument.tree_focus)
+        self.assertEqual(before, app.paper.history.manifest())
+
+    def test_argument_arrows_respect_all_folds_and_use_the_open_shared_path(self):
+        app = self.app
+        app.select('claim-pruning')
+        for event in ('g', 'left', 'escape'):
+            self.t.key(event)
+        self.assertFalse(app.argument.tree_focus)
+        compose(app, 120, 38)
+        self.assertNotIn('replication', graph_scene(app).boxes)
+        app.select('claim-comparison')
+        self.t.key('right')
+        self.assertEqual(('thesis', 'claim-comparison', 'obs-1'), app.selected_path)
+        self.assertEqual({'claim-pruning'}, app.collapsed)
+        self.assertNotIn('claim-pruning-detail', graph_scene(app).boxes)
 
     def test_siblings_stay_under_the_displayed_parent(self):
         app = self.app
@@ -973,6 +1047,27 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         app.argument.act(app, ('node', 'claim-pruning'))
         self.assertEqual('claim-pruning', app.selected_id)
         self.assertTrue(app.argument.follow)
+
+    def test_drag_or_resize_after_press_does_not_activate_a_row(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryButton, PrimaryDrag
+        app, t = self.app, self.t
+        f = compose(app, 120, 38)
+        t._paint_layout = (120, 38, tuple(panes(app, 120, 38)), None)
+        t._paint_graph_context = t.graph_click_context()
+        t._argument_hits = f.argument_hits
+        x, y, *_ = next(hit for hit in f.argument_hits if hit[-1] == ('tree', ('thesis', 'anchor')))
+        t.key(PrimaryButton(x, y, True))
+        t.key(PrimaryDrag(x + 3, y + 1))
+        t.key(PrimaryButton(x, y, False))
+        self.assertTrue(app.argument.tree_focus)
+        self.assertEqual('thesis', app.selected_id)
+        t.key(PrimaryButton(x, y, True))
+        t.screen.getmaxyx = lambda: (23, 79)
+        t.key(PrimaryButton(x, y, False))
+        self.assertEqual('thesis', app.selected_id)
+        self.assertNotIn('▸ All', compose(app, 79, 23).plain())
+        self.assertIn('▸ All', compose(app, 120, 38).plain())
 
     def test_mouse_binds_the_painted_occurrence_and_ignores_stale_release(self):
         from claimbranch.application.tui import panes

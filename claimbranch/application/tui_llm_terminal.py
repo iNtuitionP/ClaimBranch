@@ -20,6 +20,7 @@ from . import llm_terminal_client, native_graph_reads
 from .native_graph_proposals import NativeNodeDraft, NativePlan, NativeTopology, citation_record
 from .tui_claude_terminal import launch_dir, launch_host, prepare_folder
 
+WITHHELD = 'Citation withheld · Selection changed. Reopen the client if this persists.'
 PICKER_HINT = 'LLM terminal open · choose a CLI and enable its prompt hook.'
 
 
@@ -142,6 +143,8 @@ class LiveTerminal:
         self.pending_targets = deque(maxlen=64)
         self.overflow = 0
         self.typed_since_enter = False
+        self._awaiting_startup = False
+        self._typing = self._menu_match = None
         self.turn = None
         self.delivery = None
         if not hasattr(terminal, 'native_plans'):
@@ -172,7 +175,8 @@ class LiveTerminal:
         files = {}
         for name in llm_terminal_client.CLIENTS:
             files.update(llm_terminal_client.configure(folder, str(self.endpoint), name,
-                                                       graph=self.graph_enabled and pyte is not None))
+                                                       graph=self.graph_enabled and pyte is not None,
+                                                       embedded=pyte is not None))
         if pyte is not None:
             self.session_files = SessionFiles(folder, files)
         argv = [sys.executable, '-I', str(Path(llm_terminal_client.__file__).resolve()),
@@ -199,6 +203,8 @@ class LiveTerminal:
 
     def toggle_detach(self):
         self.turn = self.delivery = self.read_grant = None
+        self._awaiting_startup = False
+        self._typing = self._menu_match = None
         if self.pending_targets:
             self.mixed_targets = True
         self.detached = not self.detached
@@ -259,12 +265,44 @@ class LiveTerminal:
         if record is not None:
             return tuple(record[k] for k in ('project_id', 'episode_id', 'ref', 'revision', 'id'))
 
+    def note_input(self, event):
+        if event not in ('up', 'down'):
+            self._awaiting_startup = False
+        # A native menu may have consumed Enter on a different card. Only
+        # track a simple, directly typed line following such a guard. No
+        # reconstruction of edits, history recalls, or private input buffers.
+        if not (isinstance(event, tuple) or (isinstance(event, str) and
+                (len(event) == 1 or event in ('up', 'down', 'tab', 'right')))):
+            self._typing = None
+            return
+        if not self.typed_since_enter and self.pending_targets and self.client_key:
+            if not any(p.typed_turns for p in self.pending_targets):
+                self._typing = llm_terminal_client.prompt_tag(self.client_key)
+        self.typed_since_enter = True
+        if self._typing is None:
+            return
+        if isinstance(event, tuple) and event[0] == 'paste':
+            text = event[1]
+        elif isinstance(event, str) and len(event) == 1 and event.isprintable():
+            text = event
+        else:
+            self._typing = None
+            return
+        self._typing.update(text.encode())
+
     def note_enter(self):
+        typed, self._typing = self._typing, None
+        self._menu_match = None
+        if self.pending_targets:
+            self._awaiting_startup = False
         if self.client_key is None:
             return  # The picker has no prompt hook.
         # A native menu can consume Enter without invoking a hook. Never
         # store the user's input or grant a previous selection to a new turn.
         target = self.target(self.citation())
+        if (typed and target and self.pending_targets and not self.overflow and not self.mixed_targets
+                and all(not p.typed_turns and p.identity for p in self.pending_targets)):
+            self._menu_match = (target, typed.hexdigest())
         if not self.mixed_targets and len(self.pending_targets) == 1:
             # A bare Enter can approve a tool call. Only retire its guard
             # on a later Enter after a read returned to the previous turn.
@@ -288,10 +326,18 @@ class LiveTerminal:
             self.pending_targets.append(PendingTarget(target, int(self.typed_since_enter), self.read_count))
         self.typed_since_enter = False
 
-    def hook_citation(self):
+    def hook_citation(self, prompt_tag=None):
         self.hook_seen = True
         record = self.citation(verify=True)
         target = self.target(record)
+        match, self._menu_match = self._menu_match, None
+        if (match and match[0] == target and prompt_tag
+                and secrets.compare_digest(match[1], prompt_tag) and not self.overflow):
+            # Only earlier bare Enter guards precede this exact typed
+            # submission. Never skip a typed question or retarget a hook.
+            self.pending_targets.clear()
+            self.mixed_targets = False
+            return record
         if self.overflow:
             self.overflow -= 1
             ambiguous = True
@@ -304,7 +350,7 @@ class LiveTerminal:
             # A native CLI may also submit via its own controls.
             ambiguous = False
         if ambiguous:
-            self.terminal.app.message = 'Citation withheld · Selection changed. Reopen the client if this persists.'
+            self.terminal.app.message = WITHHELD
             return None
         return record
 
@@ -436,9 +482,11 @@ class LiveTerminal:
             self.client_generation += 1
             self.mixed_targets = False
             self.pending_targets.clear()
+            self._typing = self._menu_match = None
             self.typed_since_enter = False
             self.overflow = 0
             self.client_name = request['client'] if start else None
+            self._awaiting_startup = self.client_name == 'Claude Code' and self.embedded is not None
             if start and self.terminal.app.message == PICKER_HINT:
                 self.terminal.app.message = ''
             self.client_key = secrets.token_hex(24) if start else None
@@ -446,6 +494,14 @@ class LiveTerminal:
                 return {'key': self.client_key, 'graph': True}
             return {'key': self.client_key}
         if self.client_key is None or not secrets.compare_digest(key, self.client_key):
+            return None
+        if action == 'startup' and set(request) == fields:
+            # A single arrow/Enter choice before Claude's synchronous startup
+            # hook is folder trust. Once started, arrows may recall a prompt.
+            if self._awaiting_startup:
+                self._awaiting_startup = False
+                self.pending_targets.clear()
+                self.typed_since_enter = False
             return None
         if action == 'read' and set(request) == fields | {'context_id', 'tool', 'arguments'}:
             return self.graph_read(request, peer)
@@ -455,14 +511,20 @@ class LiveTerminal:
             if set(request) == fields | {'schema', 'turn_id', field} and request['schema'] == schema:
                 return self.deliver_proposal(action, request['turn_id'], request[field])
             return None
-        if action != 'cite' or set(request) != fields:
+        if action != 'cite' or set(request) not in (fields, fields | {'prompt_tag'}):
+            return None
+        self._awaiting_startup = False
+        tag = request.get('prompt_tag')
+        if tag is not None and (not isinstance(tag, str) or not tag.isascii() or len(tag) != 64):
             return None
         self.turn = self.delivery = self.read_grant = None
         if self.embedded is not None and not (self.overflow or self.pending_targets):
             return None
-        record = self.hook_citation()
+        record = self.hook_citation(tag)
         if record is None:
             return None
+        if self.terminal.app.message == WITHHELD:
+            self.terminal.app.message = ''
         result = dict(record)
         if self.graph_enabled and self.embedded is not None:
             identity = secrets.token_hex(16)

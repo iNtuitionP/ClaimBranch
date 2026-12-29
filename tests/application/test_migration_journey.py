@@ -374,6 +374,27 @@ class ColdReturnReaderTests(unittest.TestCase):
         self.assertIsNone(module._validate_imported_workspace(converted.work.history,module.canonical_bytes(load(raw)['workspace'])))
         self.assertEqual(before.hits+1,module._validate_imported_workspace.cache_info().hits)
 
+    def test_reopening_validated_import_restores_authoring_once_per_session(self):
+        from unittest.mock import patch
+        from claimbranch.application import paper_authoring_snapshot as authoring
+        from claimbranch.application.project_commands import prepare_shared_audit
+        from claimbranch.application.tui_project import project_workspace
+        from claimbranch.application.tui_work_recovery import snapshot_value
+        from claimbranch.application.paper_work_store import PaperWork
+
+        app = project_workspace(self.project)
+        owner = app.context_key()
+        app.notes[owner] = 'Keep this question open.'
+        work = PaperWork.create(app.paper.history, workspace=snapshot_value(app))
+        project, _ = prepare_shared_audit(self.project.with_work(work))
+        with patch.object(authoring, 'restore_authoring', wraps=authoring.restore_authoring) as replay:
+            first = project_workspace(project)
+            first.notes[owner] = 'Unsaved edit'
+            second = project_workspace(project)
+            self.assertEqual(2, replay.call_count)
+        self.assertIsNot(first.paper, second.paper)
+        self.assertEqual('Keep this question open.', second.notes[owner])
+
     def test_causal_topics_match_full_review_for_edges_plans_and_source_metadata(self):
         self.maxDiff=None
         from claimbranch.application.paper_service import PaperService

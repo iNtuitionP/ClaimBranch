@@ -260,9 +260,11 @@ the relevant scroll bounds; returning restores a valid prior position.
 The initial policy is mouse/SGR scrolling enabled when the host path is
 qualified, with a discoverable view-setting toggle to return mouse ownership to
 the terminal. Explain text selection/copy beside that setting; verify the host's
-modifier-based selection instead of assuming one universal modifier. Do not add
-drag selection to ClaimBranch in this increment. When reporting is off and the
-host converts a wheel to arrows, those events remain keyboard events: they
+modifier-based selection instead of assuming one universal modifier.
+Keep the graph on click and wheel input. In the embedded CLI only,
+dragging selects visible text for an explicit copy action. Preserve ordinary
+clicks, including a small pointer movement that returns to the click target.
+When reporting is off and the host converts a wheel to arrows, those events remain keyboard events: they
 cannot safely be distinguished, compressed or promised to pan the graph.
 
 Input and rendering are scheduled separately: process ordered events within a
@@ -642,15 +644,25 @@ comprehension and host behavior remain separate from frame timings and CI.
 
 ### Centered argument and shared paths
 
-The default wide terminal keeps All on the left. Lay out the entire unfolded
+The default wide terminal keeps All on the left. A press anywhere on
+the All or Argument Graph background gives that pane the keyboard.
+Use the Assistant accent and a ▸ marker on its title. A card, disclosure
+or button requires a matching release before it activates. While editing,
+a background click leaves the caret in the editor.
+
+Lay out the entire unfolded
 argument by depth and draw the part that fits, including partial cards. Keep
 the original layout width when a reader or editor occupies the right side.
 Emphasize incident links and dim more distant branches. A shared observation
 stays on the map while any occurrence remains visible. Arrows point to
 recorded targets regardless of which node has focus. Nearby shows siblings
-of this occurrence. The All column marks support, challenge and qualification
-independently from indentation. A mixed group uses ± and the relation reader
-exposes individual connections. Count hidden edges by key, including those at
+of this occurrence. In Argument, use the compact card positions for arrow
+navigation so enlarging the focused card cannot change the next target.
+Move vertically within a column first. A sideways card with overlapping
+rows does not count as a vertical target. Use the visible occurrence of
+a shared card when another path is folded. The All column marks support,
+challenge and qualification independently from indentation. A mixed group
+uses ± and the relation reader exposes individual connections. Count hidden edges by key, including those at
 reference leaves. A shared record can still be visible on a different path.
 
 ### Card beside the graph
@@ -660,6 +672,30 @@ gives the right half of the argument area to the Markdown editor. At 80×24 the
 three panes use 22, 29 and 29 columns. Smaller supported sizes use a full
 editor. Scrolling or resizing retains the field and owner. A click on a
 different node closes the card and selects that occurrence.
+
+Recorded cards, proposed plans, kept drafts and existing private ideas
+share the section layout. Start with the main sentence in source form.
+Render the other sections for reading. Keep the field label, writing state,
+Back and the applicable action visible. A proposal says Compare. Its original
+wording and the researcher's changes appear in the comparison before Save
+draft. Category fields keep their picker. A click targets the painted text
+in terminal cells and becomes invalid after a layout change.
+
+Show Drafts beside both workspace tabs when the current work has pending
+cards. Selection for review stays distinct from recording. Keep the target,
+selected count, decision and reason together before the consequence preview.
+Give the final record button its own row so a second click on a preceding
+choice cannot commit the decision.
+
+### Writing beside a manuscript connection
+
+Opening W1 or a registered passage from the argument starts in the
+Markdown draft. Keep the graph visible at split widths. Show the private
+title and description on the card and identify the linked manuscript
+separately. Reading TeX temporarily replaces the card, hides the caret
+and returns to the same draft on Back. A changed or unavailable source
+shows its status without discarding input. Registered links keep their
+own review action.
 
 ### Private ideas in the same graph
 
@@ -677,8 +713,10 @@ keep action. The existing scientific review remains responsible for recording
 any selected change.
 
 The Argument and Assistant tabs switch the right pane. F6 preserves tree focus
-across a round trip. A click in the native pane transfers keyboard focus. The
-CLI controls its prompt and renders its own text. App chat keeps its separate
+across a round trip. Transfer keyboard focus on pointer press in the All
+and terminal panes. Require a matched release for row actions. The footer
+names the input owner and Enter action. The CLI controls its prompt and
+renders its own text. App chat keeps its separate
 question buffer. An active editor keeps its input until the researcher leaves
 it.
 

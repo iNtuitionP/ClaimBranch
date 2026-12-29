@@ -27,7 +27,7 @@ class Layout:
 
 
 def split_card(app):
-    return (
+    return getattr(app, "_draft_document_open", False) or (
         app.focus == "detail"
         and app.mode == "detail"
         and not app.reading_relation
@@ -122,6 +122,8 @@ class Argument:
         return result
 
     def context(self, app):
+        # Keyboard focus can change on mouse-down without moving any hit
+        # target. Selection, layout and folds still invalidate stale releases.
         return (
             app.selected_path,
             app.graph_revision,
@@ -131,7 +133,6 @@ class Argument:
             self.top,
             self.pan,
             self.follow,
-            self.tree_focus,
             self.assistant,
             self.tree_adjust, self.card_adjust,
             self.overlay.selection,
@@ -175,10 +176,20 @@ class Argument:
         for x, label, tab in ((2, "[ Argument ]", False), (16, "[ Assistant ]", True)):
             frame.put(2, x, label, "top_accent" if assistant == tab else "top_muted")
             frame.argument_hits.append((x, 2, len(label), 1, ("tab", tab)))
-        frame.put(2, 31, app.view["title"], "top_muted", max(0, frame.width - len(count) - 35))
-        frame.put(2, frame.width - len(count) - 2, count, "top_muted")
+        title_x = 31
+        if not split_card(recorded):
+            from .tui_candidates_ui import draft_groups
+            groups = draft_groups(recorded)
+            if groups:
+                label = f"[Drafts {sum(groups.values())}]"
+                frame.put(2, title_x, label, "top_accent")
+                frame.argument_hits.append((title_x, 2, len(label), 1, ("drafts", tuple(groups))))
+                title_x += len(label) + 2
+        if title_x + len(count) + 2 <= frame.width:
+            frame.put(2, title_x, app.view["title"], "top_muted", max(0, frame.width - len(count) - title_x - 4))
+            frame.put(2, frame.width - len(count) - 2, count, "top_muted")
         returned = cli_context.returned if assistant and cli_context and getattr(recorded, 'embedded_terminal', None) else ()
-        self.draw_tree(frame, app, layout, rows, returned)
+        self.draw_tree(frame, app, layout, rows, returned, editing=split_card(recorded))
         if assistant:
             self.draw_assistant(frame, recorded, layout, cli_context)
             return
@@ -187,7 +198,7 @@ class Argument:
         hints = (
             "↑↓ Siblings   ← Parent   → Child   Space Fold   Esc Graph"
             if self.tree_focus
-            else "↑↓ Nearby   ←→ Follow   Enter Open   g All   Space Fold   / Find"
+            else "↑↓←→ Move on map   Enter Open   g All   Space Fold   / Find"
         )
         if self.overlay.selected(recorded):
             hints = "Draft · Enter Edit  p Claim  c Link  r Links  t/b Template  Del Remove  Esc"
@@ -214,7 +225,8 @@ class Argument:
             pane.draw(f, x, 3, w, h, context=context)
             f.argument_hits.append((x, 3, w, h, ("tab", True)))
             focus = "LLM terminal" if pane.focused else "All"
-            hints = f"Keyboard: {focus}   F6 Argument   Click All to navigate"
+            action = "Enter to CLI   Drag to copy" if pane.focused else "Enter for Argument   Click terminal to type"
+            hints = f"Keyboard: {focus}   {action}   F6 Argument"
             detail = "All · A Pin / follow   D Detach / follow   ; t Return to CLI"
         else:
             f.box(x, 3, w, h, "Assistant", False)
@@ -228,9 +240,10 @@ class Argument:
         f.put(layout.bottom + 1, 2, detail, "top_muted", f.width - 4)
         f.put(layout.bottom + 2, 2, app.message, "top_muted", f.width - 4)
 
-    def draw_tree(self, f, app, layout, rows, returned=()):
+    def draw_tree(self, f, app, layout, rows, returned=(), *, editing=False):
         w = layout.tree
-        f.box(0, 3, w, layout.bottom - 3, "All", self.tree_focus and not f.terminal_focused)
+        focused = self.tree_focus and not (f.terminal_focused or editing)
+        f.box(0, 3, w, layout.bottom - 3, "▸ All" if focused else "  All", focused)
         if app.collapsed:
             f.put(4, 2, f"{len(app.collapsed)} folded · * All", "muted", w - 4)
         f.put(3, w - 5, " g ", "muted")
@@ -258,7 +271,7 @@ class Argument:
             if app.nodes[k].get("draft"):
                 icon = "📝"
             f.put(y, x + 2, icon)
-            f.put(y, x + 5, app.title(k), "selected" if selected else "returned" if received else "body", end - x - 6)
+            f.put(y, x + 5, app.graph_title(k), "selected" if selected else "returned" if received else "body", end - x - 6)
             f.put(y, end, label, "selected_meta" if selected else "returned" if received else "muted")
             mark, style = badge(row.edges)
             f.put(y, w - 2, mark, style)
@@ -290,7 +303,7 @@ class Argument:
         for j, row in enumerate(others[start : start + count]):
             line = y + 1 + j * 2
             f.put(line, x + 2, app.node_label(row.node_id), "accent", 6)
-            f.put(line, x + 9, app.title(row.node_id), "body", w - 11)
+            f.put(line, x + 9, app.graph_title(row.node_id), "body", w - 11)
             f.argument_hits.append((x + 1, line, w - 2, 1, ("peer", row.path)))
 
     def groups(self, app):
@@ -310,8 +323,11 @@ class Argument:
         x = layout.tree
         w = layout.end - x
         end = layout.bottom - layout.nearby
-        f.box(x, 3, w, end - 3, "ARGUMENT GRAPH", not self.tree_focus)
         editing = split_card(recorded)
+        focused = not (self.tree_focus or editing)
+        f.box(x, 3, w, end - 3, "▸ ARGUMENT GRAPH" if focused else "  ARGUMENT GRAPH", focused)
+        # Register the background first. Reversed hit testing prefers cards.
+        f.argument_hits.append((x, 3, w, end - 3, ("graph", None)))
         top = 4
         legend = 4 if end < 21 else 5
         if not editing:
@@ -408,10 +424,13 @@ class Argument:
         self._act(graph, action)
         self.overlay.sync(app, graph)
 
+    def focus_surface(self, kind):
+        self.tree_focus = kind in ("tree", "all", "fold")
+
     def _act(self, app, action):
         kind, value = action
         self.tree_scroll = False
-        self.tree_focus = kind in ("tree", "all", "fold")
+        self.focus_surface(kind)
         if kind in ("tree", "peer", "node", "fold"):
             self.follow = True
         if kind == "node":
@@ -450,6 +469,12 @@ class Argument:
             self.follow = True
         elif not self.assistant and event in ("H", "J", "K", "L"):
             self.pan_by(*{"H": (-8, 0), "J": (0, 4), "K": (0, -4), "L": (8, 0)}[event])
+        elif not self.tree_focus and event in ("up", "down", "left", "right"):
+            # Use the same unfolded map as painting. Resolve shared occurrences
+            # like a graph click so a move cannot reopen a folded parent.
+            scene = graph_scene(app)
+            if app.selected_id in scene.boxes:
+                self.go(app, scene.map_neighbor(app.selected_id, event))
         elif event in ("up", "down", "j", "k", "home", "end") or (
             self.tree_focus and event in ("page-up", "page-down")
         ):
@@ -464,21 +489,13 @@ class Argument:
             target = rows[max(0, min(len(rows) - 1, index + offset))]
             if target.path != app.selected_path:
                 app.select(target.node_id, path=target.path, remember=False)
-        elif event in ("left", "right"):
-            if self.tree_focus:
-                if event == "left":
-                    app.left()
-                elif not app.selected_row().reference:
-                    app.right()
-                else:
-                    app.message = "Shared reference · Enter opens here · g for original"
+        elif event == "left":
+            app.left()
+        elif event == "right":
+            if not app.selected_row().reference:
+                app.right()
             else:
-                groups, _ = self.groups(app)
-                peers = list(groups[event == "right"])
-                if peers:
-                    self.go(app, peers[0])
-                elif event == "right" and app.selected_id in app.collapsed:
-                    app.toggle_collapsed()
+                app.message = "Shared reference · Enter opens here · g for original"
         elif event in ("page-up", "page-down") and not self.tree_focus:
             self.pan_by(0, 5 if event == "page-down" else -5)
         elif event in ("[", "]"):

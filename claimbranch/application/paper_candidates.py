@@ -59,6 +59,16 @@ class PaperCandidates:
         return self._revision
 
     @property
+    def record_ids(self):
+        return frozenset(self._records)
+
+    def pending_ids(self, nodes):
+        """Keep lineage for recorded cards without advertising them as new drafts."""
+        return {key for key, record in self._records.items()
+                if key not in nodes or any(nodes[key]['content'].get(field) != value
+                                           for field, value in record['body'].items())}
+
+    @property
     def records(self):
         return deepcopy(self._records)
 

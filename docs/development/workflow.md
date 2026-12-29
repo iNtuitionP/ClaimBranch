@@ -737,9 +737,17 @@ EOF at the creation prompt cancels before writing. Interrupted/failed setup may
 retain incomplete disposable children: preserve them and retry in a fresh private
 folder with working Git. The command does not delete or overwrite those children.
 
-At 80×24 or larger, start in Argument. Press **g** to focus All. Up and Down
-stay under the displayed parent. Left folds or goes to the parent. Right
-expands or enters a child. **↗** marks a shared reference. Right stays there.
+At 80×24 or larger, start in Argument. Click the title, border or blank
+space in **All** or **Argument Graph** to switch keyboard focus and keep
+the selected node. Look for **▸** and the blue border on the active pane.
+
+In Argument, **↑** and **↓** move to the next
+card in the same column, even across parents. At the end of a column they
+can reach a card diagonally above or below. **←** and **→** move to the
+closest row in the adjacent column. Folded branches stay folded.
+
+Press **g** to focus All. Up and Down stay under the displayed parent.
+Left folds or goes to the parent. Right expands or enters a child. **↗** marks a shared reference. Right stays there.
 Use **g** on a reference in All to visit its original and **Esc** to return.
 In Argument, browse the connections with **[** and **]**. Press **r** to read
 individual relations, including parallel links. **+** indicates supports,
@@ -786,7 +794,10 @@ Write a title and press **Enter**, or use **Tab** to write Markdown and
 scientific draft below the title. **Add branch** includes branch templates.
 Use **Ctrl+O** for the template library. **Esc** returns to the title.
 
-A private card is marked **DRAFT**. Press **Enter** to edit it, **c** to
+A private card is marked **DRAFT**. In Argument, press **?** for its
+shortcuts. While that card is selected, **; ?** opens its links. Press
+**Esc** on the graph to return to the recorded argument for full Actions.
+Press **Enter** on a private card to edit it, **c** to
 link it, **r** to reconnect or detach a link and **Delete** to review
 removal. **t** saves a card template and **b** a branch template. On the
 graph **Ctrl+_** undoes a private action and **Ctrl+Y** redoes it. These
@@ -813,6 +824,19 @@ Use **; ? → Remove node** to review removal of a claim, interpretation or
 unrun plan. The comparison lists its affected links. The action may ask
 you to reassign a dependent claim or plan first. **; ? → Removed nodes**
 shows the original card, the reason and writing saved with its owner.
+
+To draft a passage, select **W1** or another manuscript anchor on active
+main in a personal project. Press **Enter** in the argument to write
+Markdown immediately. **Tab** cycles through title, description and draft.
+**n** starts at the title. **Ctrl+G** reads the linked TeX passage when
+its source still matches. **Esc** returns to the draft. From the editor,
+**Esc** keeps unsaved text for this session only. Reopen the card and
+press **Ctrl+S** to save privately. The title appears on the graph.
+For a registered passage, use **V** on the map to review link changes.
+
+The first saved writing card uses project-work v32. Keep a backup from
+before that save if you need to reopen the project in an older build.
+Private backups include these drafts. The original TeX file stays unchanged.
 
 Press **d** for the full reader. In the main workspace a click selects a
 node. Use the disclosure triangle to expand or fold it. For a read-only
@@ -851,8 +875,13 @@ kind. You can also begin with an empty field or choose a single format.
 Open **; ? → Open or return to LLM terminal** (press **;** and then **t**) once
 for the workspace. The optional `pyte==0.8.2` emulator runs the native picker
 inside the ClaimBranch screen. The Argument workspace keeps All next to the CLI
-at 80 × 24 and above. Other graph layouts split at 112 columns. Click either visible panel to give it keyboard focus when mouse
-input is enabled. Click a visible graph card to select it and focus the
+at 80 × 24 and above. When mouse input is enabled, press anywhere in
+the terminal panel to direct typing and Enter to the CLI immediately.
+Click **All** to navigate. Enter there returns to Argument with the selected
+node, and a second Enter opens the card. The footer shows which panel has
+the keyboard. Scrolling alone keeps focus in place.
+
+Other graph layouts split at 112 columns. Click a visible graph card to select it and focus the
 graph in the same action. This also works in the graph without a CLI.
 Clicking an empty part of the graph or the CLI panel preserves selection.
 **F6** or `Ctrl+\` also moves focus and switches
@@ -883,6 +912,15 @@ the CLI body to use the client's SGR mouse reporting when enabled. Otherwise
 the primary screen keeps up to 300 scrolled lines in memory. Type to return to
 live output. Alternate screens without mouse reporting have no local history.
 
+To copy from the embedded CLI with mouse reporting enabled, drag across
+visible text and release inside the conversation. Choose **[Copy]** or
+press **Ctrl+C**. **Esc** cancels. The selection keeps the displayed lines
+still while new output arrives. Copied text follows visible line breaks.
+With no selection, **Ctrl+C** goes to the CLI when it has keyboard focus.
+Copying writes to the host clipboard, which may sync to other devices.
+The panel uses macOS pbcopy or, on Linux, system wl-copy or xclip when
+available. For native selection, switch to **Host / copy** in settings.
+
 Enter passes a carriage return to the client. Ctrl+J passes a line feed.
 The client decides how to interpret each. The panel accepts bracketed pastes
 up to 256 KiB and refuses interrupted or oversized pastes. Use a client
@@ -909,9 +947,15 @@ previews the reference.
 Wait for the hook before changing cards. In the embedded panel, a selection
 change between Enter and the hook can withhold the citation for that question.
 The hook still lets the CLI send the question. Check the CLI's citation
-message for the actual turn. Menu choices also use Enter and may cause a
-conservative refusal. Pin the intended card before continuing or reopen the
-CLI to reset pending entries. External clients use the selection at hook time.
+message for the actual turn. The embedded Claude Code session uses a
+[SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart)
+to retire an initial folder trust choice. It supplies no graph context.
+After a bare menu Enter, the prompt hook can match a freshly typed or pasted
+line using a temporary, session-specific digest. The hook reads up to
+512 KiB of input for the match. It sends no question text to the graph.
+Edited or recalled prompts and overlapping submissions may still be ambiguous.
+If the warning persists, reopen the CLI and wait for startup before asking.
+External clients use the selection at hook time.
 
 To keep discussing a particular node while browsing, press **A** on it. Press
 **A** again anywhere in the graph outline to resume following selection. A stale
@@ -980,17 +1024,55 @@ See [ADR 0042](../architecture/decisions/0042-session-graph-reads.md) for the li
 
 For the linked-terminal authoring slice, select a claim and ask Claude Code or
 Codex explicitly to propose an unrun experiment. The session's
-`graph-authoring` skill delivers a typed plan to the graph. Return focus to the
-graph and open **; ? → Review LLM proposals** to inspect the original claim,
-the plan and its proposed `tests` link. On the graph, `+` marks a claim with
-a pending proposal. Use **e Edit** to open the existing experiment form,
-then return to the comparison and press **s Save draft**. Before saving,
-check the cited claim and any updated claim text shown in the comparison.
-Use **Tab** for the next proposal or **d Dismiss** to clear the displayed
-one. The queue stays available after the CLI exits and clears when the
-graph closes.
+`graph-authoring` skill delivers a typed plan to the graph. Click the proposal
+on the graph or open **; ? → Review LLM proposals**.
 
-After saving, **g** in the argument-drafts list opens the unrun plan and
+1. Start typing in **Objective**. Letters such as **s** and **d** are text.
+   **Tab** and **Shift+Tab** move between sections. **Enter** adds a line
+   in prose or opens a picker on a fixed choice. **Esc** steps back and
+   keeps edits in this session. Pending proposals have no checkpoint.
+2. Press **Ctrl+S Compare**. Check the original suggestion, your edits,
+   the cited claim, any newer wording and the proposed tests link.
+   **e** returns to writing.
+3. In the comparison, **Ctrl+S** or **s** saves the private draft. Recording
+   a scientific change requires a separate review.
+
+In the comparison use **Tab** or **Shift+Tab** to move between proposals.
+**d** dismisses the displayed proposal. For an edited proposal, press
+**d** again to discard it or **Esc** to cancel. The queue stays available after the CLI exits and
+clears when the graph closes. With focus in the CLI, **Ctrl+S** goes to
+the CLI.
+
+After saving, **Enter** on a kept draft in the list or its graph opens the
+main text again. **Ctrl+S** keeps changes to this draft. **Esc** retains
+unfinished candidate input separately. **Ctrl+O** opens the field list.
+In a private idea, **Enter** opens Body, **Shift+Tab** reaches Title and
+**Ctrl+T** changes type. Use **Ctrl+S** before quitting to keep these edits.
+Private idea edits left with **Esc** last only for the current session.
+
+Click a sentence to position the caret. If Markdown hides source characters,
+click again in the revealed source or move the caret before typing. A slash
+on an otherwise empty prose line offers formatting. A pasted slash or a
+slash beside existing text stays literal. **Esc** closes the menu and keeps
+the query. Undo after insertion restores it.
+
+Click **Drafts** beside Argument and Assistant to return to kept drafts in
+the current episode and branch. Choose the owning work if several appear.
+An Assistant plan starts selected for review. Use **Space** to include or
+omit the highlighted item. Check the count before **Review & add** (**a**).
+
+1. Check the target and write your decision. **Tab** moves to the reason.
+   **Ctrl+S** keeps the writing and opens the change preview. **Esc** goes
+   back one step. This is still private writing.
+2. Read the selected and required changes, including any interpretation
+   drawn from your decision. **G** compares graphs. **End** shows the last
+   page. When prompted, explain the influence (**1**) or leave the
+   explanation for later (**2**). Review the updated preview.
+3. **Record on main** (**Enter**) records this episode’s decision in your
+   personal project. Only one reasoning decision can be recorded per episode.
+   A plan stays unrun. The manuscript stays unchanged.
+
+**g** in the argument-drafts list opens the unrun plan and
 its `tests` link. **h** shows the original proposal, cited revision and your
 edits. Use **; ? → Open argument drafts** for the owning claim when you
 return. Your private project and its backup retain the draft and its
@@ -1001,13 +1083,13 @@ request. Saving the draft leaves it ready for separate scientific review.
 A returned proposal keeps the original cited card when you browse elsewhere.
 Click its annotation or the AI badge on that card to review it. **Proposals**
 above the graph also opens the queue, including proposals for folded cards.
-**Tab** moves to the next proposal. Proposed edges and cards have distinct
+Proposed edges and cards have distinct
 markers. Receiving, previewing and dismissing them leave saved science
 unchanged.
 
 You can also ask for a draft claim or interpretation. In **Review LLM
 proposals**, read its proposed statement and any `part-of` or `interprets`
-links. Use **e Edit** and **s Save draft**. A draft with no selected links
+links. Write in **Statement**, compare with **Ctrl+S**, then **s Save draft**. A draft with no selected links
 appears under **Unlinked** in the draft graph. Select it and press **c Connect**
 to choose the recorded parent or observations while keeping the same draft
 identity. **h** in the argument drafts list shows the original proposal and

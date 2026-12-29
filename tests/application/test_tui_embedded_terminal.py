@@ -169,6 +169,29 @@ class EmbeddedClickTerminalTests(unittest.TestCase):
         self.assert_restored(0)
         self.assertLess(sorted(samples)[3], .085, samples)
 
+    def test_enter_before_mouse_release_reaches_only_the_pressed_pane(self):
+        self.resize(120, 38)
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / 'claude'
+            program.write_text(f'#!{sys.executable}\n' +
+                               "print('LOCAL_READY', flush=True)\n"
+                               "assert input() == '한글'\n"
+                               "print('ONE_SUBMIT', flush=True)\ninput()\n")
+            program.chmod(0o700)
+            with patch.dict(os.environ, PATH=directory):
+                self.launch(navigation='graph', ai_off=True, monochrome=True)
+            self.expect('ARGUMENT GRAPH')
+            self.send(';t', 'Choose a CLI (q to close)')
+            self.send('1\r', 'LOCAL_READY')
+            self.send('\x1b[<0;15;6M\x1b[<0;15;6m', 'Enter for Argument')
+            self.send('\x1b[<0;90;14M한글\r\x1b[<0;90;14m', 'ONE_SUBMIT')
+            self.send('\x1b[<0;15;6M\x1b[<0;15;6m\r', 'ARGUMENT GRAPH')
+            self.send(';t', 'ONE_SUBMIT')
+            self.send('\r', 'Choose a CLI (q to close)')
+            self.send('q\r', 'LLM terminal disconnected')
+            self.send('q')
+            self.assert_restored(0)
+
     def test_bad_cli_output_keeps_graph_and_allows_another_picker(self):
         self.resize(120, 32)
         with tempfile.TemporaryDirectory() as directory:

@@ -223,6 +223,17 @@ def _validate_imported_workspace(history, raw):
     validate_workspace(history,decode(raw))
 
 
+def checked_workspace(history, work):
+    """Validate exact saved writing and give each caller a detached value."""
+    if work['schema'] in ('claimbranch.paper-work/v27', 'claimbranch.paper-work/v29',
+                          'claimbranch.paper-work/v30', 'claimbranch.paper-work/v31',
+                          'claimbranch.paper-work/v32', 'claimbranch.paper-work/v33'):
+        raw = canonical_bytes(work['workspace'])
+        _validate_imported_workspace(history, raw)
+        return decode(raw)
+    return validate_workspace(history, work['workspace'])
+
+
 @dataclass(frozen=True)
 class PaperWork:
     payload: bytes
@@ -255,9 +266,7 @@ class PaperWork:
         if value.get('workspace') is not None:
             if any(value[key] for key in ('origins', 'judgment', 'review', 'explanations')) or episode is not None:
                 raise ContractError('workspace work cannot mix a separate singular review context')
-            if value['schema'] in ('claimbranch.paper-work/v27','claimbranch.paper-work/v29','claimbranch.paper-work/v30','claimbranch.paper-work/v31','claimbranch.paper-work/v32','claimbranch.paper-work/v33'):
-                _validate_imported_workspace(history,canonical_bytes(value['workspace']))
-            else:validate_workspace(history, value['workspace'])
+            checked_workspace(history, value)
         if decode(history.seed)['project_id'] != project:
             raise ContractError('work belongs to another project')
         if history.schema_version in (4, 5, 14, 18) and (episode is not None or any(value[key] for key in ('origins','judgment','review','explanations'))):

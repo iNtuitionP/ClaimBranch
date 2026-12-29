@@ -18,29 +18,54 @@ def topics(app):
         'or write the manuscript. Reviews remain session-only.')] + HELP
 
 
-def bindings(app):
+def bindings(app, width=80, height=24):
+    from .tui_argument import workspace as argument_workspace
     graph = app.focus == 'outline'
+    workspace = argument_workspace(app, width, height) if graph else None
+    return_to_graph = workspace and workspace.assistant
+    if workspace and workspace.overlay.selected(app):
+        return [
+            ('Enter', 'All → Argument' if return_to_graph else 'Edit private draft'),
+            ('c', 'Link this draft'),
+            ('r · ; ?', 'Reconnect or detach a link'),
+            ('Delete', 'Review draft removal'),
+            ('Ctrl+_', 'Undo private graph change'),
+            ('Ctrl+Y', 'Redo private graph change'),
+            ('p', 'Propose a claim'),
+            ('t / b', 'Save card / branch template'),
+            ('Esc', 'Return to the recorded argument'),
+            ('; t', 'Open or return to LLM terminal'),
+            ('F6', 'Argument / Assistant'),
+            ('q', 'Quit'),
+        ]
+    enter = 'Expand branch / read card'
+    if workspace:
+        enter = 'All → Argument' if return_to_graph else 'Open selected card'
     return [
         ('↑ ↓ ← →' if graph else '↑ ↓', 'Move between nodes' if graph else 'Scroll / select connection'),
-        ('Enter' if graph or app.reading_relation else 'Home End', 'Expand branch / read card' if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
+        ('Enter' if graph or app.reading_relation else 'Home End', enter if graph else 'Follow connection' if app.reading_relation else 'First / last page'),
         ('Space' if graph else 'PgUp PgDn', 'Fold / unfold branch' if graph else 'Scroll page'),
         ('1 / 2', 'Thesis / experiment views'),
         ('n', 'Edit card title, content and properties'),
-        ('Tab · /', 'While editing: next field / format'),
+        ('Tab · /', 'Editor · next field / format'),
+        ('Ctrl+S', 'Writing · save private draft' if app.nodes[app.selected_id]['kind']=='manuscript-anchor'
+         else 'Card · review changes'),
+        *([('Ctrl+G', 'Writing · read linked manuscript')] if app.nodes[app.selected_id]['kind']=='manuscript-anchor' else []),
+        ('Ctrl+S / s', 'LLM draft comparison · save draft'),
         ('d', 'Read card'),
         ('h', 'Source & history'),
         ('r', 'Read connection type and rationale'),
         ('; t', 'Open or return to LLM terminal'),
-        *([('F6', 'Argument / Assistant'), ('A', 'Pin / follow the citation'),
+        *([('F6', 'Argument / Assistant'), ('A', 'Pin / follow in an open terminal'),
            ('D', 'Detach / follow in an open terminal')] if graph else []),
-        ('e', 'Write judgment and reason'),
+        ('e', 'Write judgment and reason' if graph else 'Edit eligible card / judgment'),
         ('Ctrl+N', 'Write a personal note'),
         ('; ?', 'All actions'),
         ('/', 'Find node'),
         ('f', 'Fit graph'),
         *([('H J K L', 'Pan the map · Esc recenters')] if graph and getattr(app, 'argument', None) else []),
         (',', 'Spacing and mouse settings'),
-        ('Tab', 'Graph controls / switch pane'),
+        *([] if workspace and workspace.assistant else [('Tab', 'Graph controls / switch pane')]),
         ('Esc', 'Go back'),
         ('q', 'Save and quit' if app.recovery else 'Quit'),
     ]
@@ -91,7 +116,7 @@ class HelpUI:
             frame.put(3, 1, 'Esc Back · ; ? Actions', 'accent', frame.width - 2)
             return frame
         w = min(72,frame.width-4)
-        if self.page=='keys': rows=bindings(self.terminal.app)
+        if self.page=='keys': rows=bindings(self.terminal.app,frame.width,frame.height)
         elif self.page=='topics': rows=HELP
         else:
             title,text=HELP[self.index]

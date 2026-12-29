@@ -201,6 +201,16 @@ class TerminalWorkspace:
             return self._label_overrides[node_id]
         return self._node_labels[node_id]
 
+    def graph_title(self, node_id):
+        # Local presentation only. Leave title(), citations and graph data unchanged.
+        if self.nodes[node_id]['kind'] == 'manuscript-anchor':
+            project = getattr(self.recovery, 'project', None)
+            if project and getattr(self.recovery, 'personal_project', False):
+                writing = project.writing_card(node_id)
+                if writing.get('title', '').strip():
+                    return writing['title']
+        return self.title(node_id)
+
     def caption(self, node_id):
         """A visibly abbreviated source excerpt, never an inferred proposition."""
         title = self.title(node_id)

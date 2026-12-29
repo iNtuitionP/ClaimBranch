@@ -3,7 +3,7 @@ import os
 
 from claimbranch.core.canonical import ContractError, MAX_BYTES, identifier
 from .paper_work_store import PaperWorkStore, WorkReopenRequired
-from .project_work import BOUND_PROJECT, PLAYGROUND_PROJECT, ProjectAssociationStore, ProjectWork
+from .project_work import BOUND_PROJECT, PLAYGROUND_PROJECT, WRITING_PROJECT, PRIVATE_PROJECTS, ProjectAssociationStore, ProjectWork
 from .tui_project import ProjectRecovery
 
 
@@ -40,7 +40,7 @@ class _PersonalCodec:
 
     def seal(self, raw):
         value = storage_decode(raw)
-        if value.get('schema') in (PLAYGROUND_PROJECT, BOUND_PROJECT):
+        if value.get('schema') in PRIVATE_PROJECTS:
             if len(raw) > PROJECT_BYTES:
                 raise ContractError('personal work exceeds its limit')
             return PLAYGROUND_PERSONAL_MAGIC + raw
@@ -122,7 +122,7 @@ class _PersonalCodec:
             raise ContractError('personal checkpoint exceeds its versioned limit')
         payload = raw[len(prefix):]
         value = storage_decode(payload)
-        expected = {BOUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, PLAYGROUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, 'claimbranch.project-work/v29': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v28':ITERATION_PERSONAL_MAGIC,'claimbranch.project-work/v27':HISTORY_PERSONAL_MAGIC,'claimbranch.project-work/v26':HISTORICAL_PERSONAL_MAGIC,'claimbranch.project-work/v25':SOURCE_PERSONAL_MAGIC,'claimbranch.project-work/v24':CONDITIONAL_PERSONAL_MAGIC,'claimbranch.project-work/v23':SHARED_PERSONAL_MAGIC,'claimbranch.project-work/v22':LABEL_PERSONAL_MAGIC,'claimbranch.project-work/v21':RETAINED_PERSONAL_MAGIC,'claimbranch.project-work/v20':ORIGINAL_PERSONAL_MAGIC,'claimbranch.project-work/v19':EDIT_PERSONAL_MAGIC,'claimbranch.project-work/v10': PAPER_PERSONAL_MAGIC, 'claimbranch.project-work/v11': IMPORT_PERSONAL_MAGIC,'claimbranch.project-work/v12':ANCHOR_PERSONAL_MAGIC,'claimbranch.project-work/v13':WORDING_PERSONAL_MAGIC,'claimbranch.project-work/v14':CO_REPORT_PERSONAL_MAGIC,'claimbranch.project-work/v15':MEASUREMENT_PERSONAL_MAGIC,'claimbranch.project-work/v16':PROTOCOL_PERSONAL_MAGIC,'claimbranch.project-work/v17':CRITIQUE_PERSONAL_MAGIC,'claimbranch.project-work/v18':METADATA_PERSONAL_MAGIC}.get(value.get('schema'), PERSONAL_MAGIC)
+        expected = {WRITING_PROJECT: PLAYGROUND_PERSONAL_MAGIC, BOUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, PLAYGROUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, 'claimbranch.project-work/v29': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v28':ITERATION_PERSONAL_MAGIC,'claimbranch.project-work/v27':HISTORY_PERSONAL_MAGIC,'claimbranch.project-work/v26':HISTORICAL_PERSONAL_MAGIC,'claimbranch.project-work/v25':SOURCE_PERSONAL_MAGIC,'claimbranch.project-work/v24':CONDITIONAL_PERSONAL_MAGIC,'claimbranch.project-work/v23':SHARED_PERSONAL_MAGIC,'claimbranch.project-work/v22':LABEL_PERSONAL_MAGIC,'claimbranch.project-work/v21':RETAINED_PERSONAL_MAGIC,'claimbranch.project-work/v20':ORIGINAL_PERSONAL_MAGIC,'claimbranch.project-work/v19':EDIT_PERSONAL_MAGIC,'claimbranch.project-work/v10': PAPER_PERSONAL_MAGIC, 'claimbranch.project-work/v11': IMPORT_PERSONAL_MAGIC,'claimbranch.project-work/v12':ANCHOR_PERSONAL_MAGIC,'claimbranch.project-work/v13':WORDING_PERSONAL_MAGIC,'claimbranch.project-work/v14':CO_REPORT_PERSONAL_MAGIC,'claimbranch.project-work/v15':MEASUREMENT_PERSONAL_MAGIC,'claimbranch.project-work/v16':PROTOCOL_PERSONAL_MAGIC,'claimbranch.project-work/v17':CRITIQUE_PERSONAL_MAGIC,'claimbranch.project-work/v18':METADATA_PERSONAL_MAGIC}.get(value.get('schema'), PERSONAL_MAGIC)
         if prefix != expected:
             raise ContractError('personal checkpoint frame/profile mismatch')
         return payload
@@ -240,7 +240,11 @@ class PersonalProjectStore(ProjectAssociationStore, PaperWorkStore):
             with cls.create(directory,project_id=project.project_id) as store:
                 save_attempted=True
                 store._save_restored(project)
-                if store.load().payload!=project.payload:
+                # The archive and save each validated the complete project.
+                # Recheck the on-disk fingerprint and frame, then compare the
+                # exact payload without replaying the same history a third time.
+                checkpoint = store._read_verified_checkpoint()
+                if checkpoint is None or store._codec.open(checkpoint) != project.payload:
                     raise ContractError('Restored work does not match; preserve files and inspect the destination.')
         except WorkReopenRequired as error:
             if save_attempted:
