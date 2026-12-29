@@ -31,7 +31,10 @@ class PersonalProjectTests(unittest.TestCase):
     def test_clicked_experiment_proposal_saves_directly_without_opening_actions(self):
         self.clicked_plan(edit=False)
 
-    def clicked_plan(self, *, edit):
+    def test_review_and_add_selected_plan_requires_decision_and_explicit_record(self):
+        self.clicked_plan(edit=False, review=True)
+
+    def clicked_plan(self, *, edit, review=False):
         from claimbranch.application.tui import Frame
         from unittest.mock import Mock
         from claimbranch.application.personal_project import PersonalProjectRecovery
@@ -113,6 +116,59 @@ class PersonalProjectTests(unittest.TestCase):
                 self.assertEqual('candidate-list', terminal.modal)
                 self.assertNotIn(proposal.id, terminal.native_plans)
                 self.assertNotIn(proposal.id, terminal.native_plan_edits)
+                if review:
+                    def click(command):
+                        hits = terminal._paint_card_actions[2]
+                        hit = next((r for r in hits if r[-1] == command), None)
+                        self.assertIsNotNone(hit, (command, hits, terminal.modal))
+                        press(PrimaryClick(hit[1], hit[0]))
+                    press('escape')
+                    x, y, *_ = next(hit for hit in terminal._argument_hits if hit[-1][0] == 'drafts')
+                    press(PrimaryClick(x, y))
+                    self.assertEqual('candidate-list', terminal.modal)
+                    click(' ')
+                    press('a')
+                    self.assertEqual('candidate-list', terminal.modal)
+                    click(' ')
+                    click('a')
+                    self.assertEqual('personal-draft', terminal.modal, terminal._candidates_ui.notice)
+                    self.assertIn('Repeat trial', terminal.draw_modal(Frame(80,24)).plain())
+                    click('keep')
+                    self.assertEqual('personal-draft', terminal.modal)
+                    press(('paste', 'Repeat with fixed model'))
+                    press('keep')
+                    self.assertEqual(1, terminal._personal_ui.draft_field)
+                    click('escape')
+                    press('R')
+                    self.assertEqual('Repeat with fixed model', terminal.buffers[0].text)
+                    click(('draft-field', 1))
+                    press(('paste', 'The comparison needs a baseline.'))
+                    click('keep')
+                    ui = terminal._personal_ui
+                    self.assertEqual('personal-preview', terminal.modal, ui.notice)
+                    click('escape')
+                    self.assertEqual('personal-draft', terminal.modal)
+                    press('keep')
+                    self.assertEqual('personal-preview', terminal.modal, ui.notice)
+                    press('enter')
+                    self.assertEqual('personal-preview', terminal.modal)
+                    if not ui.seen_end:
+                        click('end')
+                    click('2')
+                    self.assertNotIn(proposal.id, app.nodes)
+                    self.assertEqual('leave-for-later', ui.preview.display['explanation']['state'])
+                    if not ui.seen_end:
+                        click('end')
+                    click('enter')
+                    self.assertIsNone(terminal.modal, ui.notice)
+                    self.assertEqual(proposal.id, app.selected_id)
+                    self.assertEqual('experiment-plan', app.nodes[proposal.id]['kind'])
+                    reopened = project_workspace(store.load())
+                    self.assertIn(proposal.id, reopened.nodes)
+                    self.assertTrue(ui.preview.display['ai_origin_retained'])
+                    self.assertEqual(ui.preview.origin_record, reopened.paper._recorded_origins[-1])
+                    self.assertFalse(any(hit[-1][0] == 'drafts' for hit in terminal._argument_hits))
+                    return
                 press('enter')
                 doc = terminal.document
                 self.assertEqual('objective', doc.fields[doc.field][0])

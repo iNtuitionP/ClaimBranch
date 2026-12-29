@@ -176,8 +176,18 @@ class Argument:
         for x, label, tab in ((2, "[ Argument ]", False), (16, "[ Assistant ]", True)):
             frame.put(2, x, label, "top_accent" if assistant == tab else "top_muted")
             frame.argument_hits.append((x, 2, len(label), 1, ("tab", tab)))
-        frame.put(2, 31, app.view["title"], "top_muted", max(0, frame.width - len(count) - 35))
-        frame.put(2, frame.width - len(count) - 2, count, "top_muted")
+        title_x = 31
+        if not split_card(recorded):
+            from .tui_candidates_ui import draft_groups
+            groups = draft_groups(recorded)
+            if groups:
+                label = f"[Drafts {sum(groups.values())}]"
+                frame.put(2, title_x, label, "top_accent")
+                frame.argument_hits.append((title_x, 2, len(label), 1, ("drafts", tuple(groups))))
+                title_x += len(label) + 2
+        if title_x + len(count) + 2 <= frame.width:
+            frame.put(2, title_x, app.view["title"], "top_muted", max(0, frame.width - len(count) - title_x - 4))
+            frame.put(2, frame.width - len(count) - 2, count, "top_muted")
         returned = cli_context.returned if assistant and cli_context and getattr(recorded, 'embedded_terminal', None) else ()
         self.draw_tree(frame, app, layout, rows, returned, editing=split_card(recorded))
         if assistant:

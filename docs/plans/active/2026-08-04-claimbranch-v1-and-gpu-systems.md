@@ -35,6 +35,14 @@ remains the baseline. This follow-up tests the November
 and December [card beside the graph](../../designs/2026-09-22-episode-review.md#card-beside-the-graph)
 against the same research task for every source of writing.
 
+**Draft review follow-up, 2026-12-29.** A researcher saved an Assistant
+plan and could not find the separate recording step. Reproduced the dead end
+in a copy. Linked Drafts to the existing personal consequence preview and
+tested selection, unfinished decisions, deferral, explicit recording and
+reopen. Keep the option to stop after private drafting. See the
+[operator steps](../../development/workflow.md) and
+[acceptance case](../../validation/cases/saturation.md).
+
 **Researcher outcome.** Follow a result used by two claims. Open an
 Assistant's proposed experiment, immediately rewrite the objective in
 your own words, inspect the shared counterevidence and return to the same

@@ -12,6 +12,18 @@ from .tui_review import EDIT_FIELDS, FIELD_LABELS as LABELS
 from .tui_sections import PROSE_FIELDS
 
 
+def draft_groups(app):
+    if not personal(app):
+        return {}
+    groups = {}
+    for key, work in app.review.candidate_works.items():
+        if work.owner[:2] == (app.episode_id, app.ref):
+            ids = work.pending_ids(app.nodes) | app.review.candidate_inputs.get(key, {}).keys()
+            if ids:
+                groups[key] = len(ids)
+    return groups
+
+
 FORM_FIELDS = {'claim': ('role', 'parent_ids', 'statement', 'scope'),
                'scientific-edge': ('source_id', 'target_id', 'edge_type', 'rationale'),
                'interpretation': ('statement', 'observation_ids'),
@@ -78,6 +90,12 @@ class CandidatesUI:
                 self.open('quick-card')
             else:
                 self.open('new-kind')
+            return
+        if action == 'drafts':
+            self.owners = list(draft_groups(self.app))
+            self.open('owners')
+            if len(self.owners) == 1:
+                self.dispatch('enter')
             return
         if action == 'owners':
             self.owners = [key for key, work in self.app.review.candidate_works.items()
@@ -514,6 +532,14 @@ class CandidatesUI:
             return
         length = (len(NEW_NODES) if mode == 'new-kind' else len(self.owners) if mode == 'owners' else len(self.fields) if mode == 'form' else
                   len(self.choices) if mode == 'pick' else len(self.items()))
+        if mode in ('owners', 'list') and isinstance(event, tuple) and event[0] == 'draft-row':
+            if not 0 <= event[1] < length:
+                return
+            self.index = event[1]
+            self.notice = ''
+            if mode == 'list':
+                return
+            event = 'enter'
         if event in ('up', 'k', 'down', 'j', 'home', 'end', 'page-up', 'page-down'):
             self.index = (0 if event == 'home' else max(0, length - 1) if event == 'end' else
                           max(0, min(length - 1, self.index + {'up': -1, 'k': -1, 'down': 1, 'j': 1, 'page-up': -5, 'page-down': 5}[event])))
@@ -642,6 +668,9 @@ class CandidatesUI:
                 else:
                     self.work.refresh_source()
                     self.notice = 'Source binding refreshed. Drafts retained; validate graph and review again.'
+            elif personal(self.app) and (event in ('a', 'A') or event == 'R' and self.work.origins):
+                from .tui_personal import personal_ui
+                personal_ui(t).start_draft_review(self, key)
             elif event == 'R':
                 self.app.open_work_key(self.owner_key)
                 self.app.review.prepare_changes()
@@ -897,6 +926,8 @@ class CandidatesUI:
                 private=private_origins(self.app)
                 for key, record in self.items().items():
                     status = ('SELECTED' if key in self.work.selected else 'OMITTED') if key in self.work.records else 'UNKEPT FORM'
+                    if key in self.work.origins and self.work.origins[key].ai_influenced:
+                        status += ' · AI draft'
                     if key in self.inputs and key in self.work.records:
                         status += ' · UNKEPT EDITS'
                     kind_label = 'UNRUN PLAN' if record['kind'] == 'experiment-plan' else record['kind'].upper()
@@ -910,12 +941,31 @@ class CandidatesUI:
                 if selected and selected['id'] in self.work.origins:
                     footer = 'Enter edit · h source · g graph · Esc map'
                 detail = 'Space select · d remove · u unkeep\nb judgment · R reviews kept · s refresh'
+                if personal(self.app) and selected:
+                    chosen = self.work.selected
+                    included = selected['id'] in chosen
+                    button = '[Omit · Space]' if included else '[Select · Space]'
+                    actions = [(button, ' ')] if selected['id'] in self.work.record_ids else [('[Edit · Enter]', 'enter')]
+                    if chosen:
+                        actions.insert(0, (f'[Review & add {len(chosen)} · A]', 'a'))
+                    actions.append(('[Preview graph · g]', 'g'))
+                    col = x
+                    for label, command in actions:
+                        if col + len(label) <= x + measure:
+                            frame.put(4, col, label, 'top_accent')
+                            frame.card_actions.append((4, col, col + len(label), command))
+                            col += len(label) + 1
+                    detail = ('Only selected drafts and required changes enter review.' if chosen else
+                              'Select a kept draft first. No changes recorded.') + '\nd remove · u unkeep · b judgment · s refresh'
             visible = max(1, (h - 12) // 3)
             offset = max(0, self.index - visible + 1)
             for row, (label, text) in enumerate(items[offset:offset + visible]):
                 active, y = row + offset == self.index, 5 + row * 3
                 frame.fill(y, x, measure, 'selected' if active else 'body')
                 frame.put(y, x, ('› ' if active else '  ') + label, 'selected_meta' if active else 'heading', measure)
+                if mode in ('owners', 'list') and personal(self.app):
+                    for line in range(y, min(y + 3, h - 6)):
+                        frame.card_actions.append((line, x, x + measure, ('draft-row', row + offset)))
                 preview = wrap(text, measure - 3)
                 for line, value in enumerate(preview[:2]):
                     frame.put(y + 1 + line, x + 3, value, 'body', measure - 3)

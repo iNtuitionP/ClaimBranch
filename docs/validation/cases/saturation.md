@@ -812,6 +812,14 @@ nor Ctrl+S starts review. Undo the proposed wording in the editor and check
 that Esc can return to the previous proposal even when no differences remain.
 With the CLI focused, Ctrl+S must reach the child once without submitting.
 
+Return to a saved Assistant plan via Drafts. Toggle selection off and
+verify that an empty selection cannot proceed. Restore selection, check
+the target and try both blank decision fields. Leave and resume writing.
+Compare changes, back out and compare again. Verify premature Enter,
+graph inspection and explanation deferral each leave main unchanged.
+Only a separate final action can record the unrun plan. Reopen and check
+its AI lineage and the deferred explanation.
+
 Replay a synchronized redraw in fragments, including a Korean prompt,
 a color change and a variation selector. Check the complete frame and
 cursor after release and timeout. Wrap the citation title with a live

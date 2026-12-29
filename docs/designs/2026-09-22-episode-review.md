@@ -681,6 +681,12 @@ wording and the researcher's changes appear in the comparison before Save
 draft. Category fields keep their picker. A click targets the painted text
 in terminal cells and becomes invalid after a layout change.
 
+Show Drafts beside both workspace tabs when the current work has pending
+cards. Selection for review stays distinct from recording. Keep the target,
+selected count, decision and reason together before the consequence preview.
+Give the final record button its own row so a second click on a preceding
+choice cannot commit the decision.
+
 ### Writing beside a manuscript connection
 
 Opening W1 or a registered passage from the argument starts in the

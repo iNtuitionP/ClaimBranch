@@ -900,6 +900,13 @@ offer the same editing and comparison steps as one opened from the queue.
 Only the comparison can save a proposed experiment as a private draft.
 Saving never records a change to the scientific graph.
 
+The personal draft list must offer a direct path to the existing episode
+review. Show selected drafts, the experiment target and the one-decision
+limit before asking for a decision and reason. The researcher may stop
+at private writing, inspect required changes, explain or defer AI influence,
+and explicitly record the reviewed consequence. A recorded plan remains
+unrun. Deferring an explanation makes no claim of understanding.
+
 In a saved personal project, every manuscript anchor on active main,
 including the initial W1 connection, can own a private title, description
 and Markdown draft. The title labels the local graph. The draft follows

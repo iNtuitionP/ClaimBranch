@@ -487,5 +487,6 @@ def save_native_draft(terminal, proposal):
     ui.owner_key = key
     ui.open('list')
     ui.index = next((i for i, key in enumerate(ui.items()) if key == proposal.id), 0)
-    ui.notice = 'Draft saved · g opens the graph · h reads the original proposal'
-    app.message = 'Experiment draft saved.' if isinstance(proposal, NativePlan) else 'Argument draft saved.'
+    ui.notice = ('Draft saved privately · Review & add to record on main · h original'
+                 if proposal.id in ui.work.selected else 'Draft saved privately · Space selects it for review · h original')
+    app.message = ('Experiment draft saved.' if isinstance(proposal, NativePlan) else 'Argument draft saved.') + ' Open Drafts to review & add.'

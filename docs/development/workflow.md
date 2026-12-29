@@ -1056,6 +1056,22 @@ on an otherwise empty prose line offers formatting. A pasted slash or a
 slash beside existing text stays literal. **Esc** closes the menu and keeps
 the query. Undo after insertion restores it.
 
+Click **Drafts** beside Argument and Assistant to return to kept drafts in
+the current episode and branch. Choose the owning work if several appear.
+An Assistant plan starts selected for review. Use **Space** to include or
+omit the highlighted item. Check the count before **Review & add** (**a**).
+
+1. Check the target and write your decision. **Tab** moves to the reason.
+   **Ctrl+S** keeps the writing and opens the change preview. **Esc** goes
+   back one step. This is still private writing.
+2. Read the selected and required changes, including any interpretation
+   drawn from your decision. **G** compares graphs. **End** shows the last
+   page. When prompted, explain the influence (**1**) or leave the
+   explanation for later (**2**). Review the updated preview.
+3. **Record on main** (**Enter**) records this episode’s decision in your
+   personal project. Only one reasoning decision can be recorded per episode.
+   A plan stays unrun. The manuscript stays unchanged.
+
 **g** in the argument-drafts list opens the unrun plan and
 its `tests` link. **h** shows the original proposal, cited revision and your
 edits. Use **; ? → Open argument drafts** for the owning claim when you

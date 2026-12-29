@@ -1119,7 +1119,12 @@ class Terminal:
             from .native_graph_proposals import NativeTopology
             proposal = getattr(self, 'native_plans', {}).get(self.native_plan_id)
             action = 'r Review' if isinstance(proposal, NativeTopology) else 'Ctrl+S / s Save draft'
-            frame.put(y + h - 2, x + 2, f'e Edit · {action} · d Dismiss · Tab next · ↑↓ read', 'muted', w - 4)
+            label = f'[{action}]'
+            frame.put(y + h - 2, x + 2, label, 'top_accent', w - 4)
+            frame.put(y + h - 2, x + 3 + len(label), 'e Edit · d Dismiss · Tab next · ↑↓ read', 'muted', max(0, w - 5 - len(label)))
+            if proposal and len(label) <= w - 4:
+                frame.card_actions.append((y + h - 2, x + 2, x + 2 + len(label),
+                                           'r' if isinstance(proposal, NativeTopology) else 's'))
         return frame
 
     def paint(self):
@@ -1700,7 +1705,7 @@ class Terminal:
         if ui:
             for x, y, w, h, action in reversed(getattr(self, '_argument_hits', ())):
                 if x <= event.x < x+w and y <= event.y < y+h:
-                    if event.pressed and action[0] != 'tab':
+                    if event.pressed and action[0] not in ('tab', 'drafts'):
                         self._graph_control = None
                         ui.focus_surface(action[0])
                     if action[0] in ('all', 'graph'):
@@ -1711,6 +1716,13 @@ class Terminal:
                         self._focus_press = target, now
                     elif previous and previous[0] == target and now - previous[1] <= .5:
                         self._graph_control = None
+                        if action[0] == 'drafts':
+                            from .tui_candidates_ui import candidates_ui
+                            ui.switch(self.app, False)
+                            ui.overlay.choose(None)
+                            self._graph_connection = None
+                            candidates_ui(self).enter('drafts')
+                            return
                         ui.act(self.app, action)
                         if ui.overlay.selected(self.app):
                             self._graph_connection=None
@@ -1839,7 +1851,8 @@ class Terminal:
             return None
         if isinstance(event, PrimaryButton):
             self._command_prefix = False
-            if self.modal in ('graph-edit-text', 'draft-document', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
+            if self.modal in ('graph-edit-text', 'draft-document', 'candidate-quick-card',
+                              'candidate-owners', 'candidate-list', 'personal-draft', 'personal-preview', 'llm-review') or (self.modal or '').startswith('playground-'):
                 self.click_card_editor(event)
             elif self.modal == 'actions':
                 from .tui_actions import actions_ui
@@ -2296,7 +2309,7 @@ class Terminal:
             self.modal.startswith(('candidate-', 'intake-', 'understanding-')) or self.modal in
             ('manuscript-wording', 'manuscript-source', 'manuscript-basis', 'manuscript-reason')))
         covered_personal = personal(self.app) and self.modal in (
-            'personal-explanation-edit','personal-explanation-source')
+            'personal-explanation-edit','personal-explanation-source','personal-draft')
         # CLI proposals have no manual draft owner until explicit Save draft.
         # An earlier manual editor may have left its owner_key on the shared UI.
         proposal_text = self.modal == 'candidate-text' and self._candidates_ui.native_edit is not None
@@ -2307,7 +2320,8 @@ class Terminal:
         self.app.unsent_discussion_question = bool(ui and any(b.text for b in ui.prompt_buffers.values()))
         if not self.app.recovery:
             return True
-        active = ((self.modal, [b.text for b in self.buffers]) if self.modal in ("note", "edit") and
+        editor = 'edit' if self.modal == 'personal-draft' else self.modal
+        active = ((editor, [b.text for b in self.buffers]) if editor in ("note", "edit") and
                   any(b.text != b.initial for b in self.buffers) else None)
         try:
             if self.modal == 'personal-explanation-edit' or (self.modal == 'personal-explanation-source' and self._personal_ui.explanation_return == 'personal-explanation-edit'):
