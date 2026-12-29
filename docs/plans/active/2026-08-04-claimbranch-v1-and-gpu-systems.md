@@ -41,8 +41,11 @@ preview. Continue G7 feedback separately.
   compact siblings in the local lens. Opus 5.6 identified a false match
   inside a grouped number and duplicate values on long statements. Both
   reproduced, were fixed and passed re-review. All 108 focused checks passed.
-- [ ] G2 (#46). Show a single reference and transient returned records.
-  Stop partial deliveries on invalidation. Keep CLI formatting.
+- [x] G2 (#46). Show a single reference and transient returned records.
+  The pre-change socket probe finished an obsolete read after a new hook
+  or detach. Stop that response and signal redraw on a valid final write.
+  Opus 5.6 found that moving to a private idea hid recent returns. Reproduced,
+  fixed and re-reviewed. All 91 focused checks passed, including PTYs.
 - [ ] G3. Verify the real clients with one synthetic prompt each, local
   controlled replies, offline controls and the distribution.
 - [ ] G4. Publish only after the pull request passes hosted CI.

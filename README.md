@@ -112,7 +112,7 @@ python3.13 -m venv .venv
    Use **F6** to switch
    between Assistant and Argument. Check the folder and hooks before you trust
    them. In Claude Code, the default **No, exit** can return you to the picker.
-2. Check **Next citation**. With the hook enabled, submitting your question can
+2. Check the **@id** above the CLI. With the hook enabled, submitting your question can
    send the selected record’s excerpt to the provider. Moving the cursor sends
    nothing. The CLI uses its own account, tools, permissions and history.
 3. In Claude Code, try *“Use graph-authoring to propose a subclaim under the

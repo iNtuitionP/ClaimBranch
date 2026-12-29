@@ -18,7 +18,7 @@ from tests.application import test_tui_terminal as helper
 
 
 class EmbeddedCitationLayoutTests(unittest.TestCase):
-    def test_wrapped_title_leaves_client_input_and_cursor_on_its_own_row(self):
+    def test_long_citation_fits_one_row_above_client_input(self):
         pane = EmbeddedTerminal.__new__(EmbeddedTerminal)
         pane.focused, pane.notice = True, ''
         pane.screens = SimpleNamespace(screen=SimpleNamespace(
@@ -31,11 +31,11 @@ class EmbeddedCitationLayoutTests(unittest.TestCase):
             'claim-a', 'Rubric scores improved while independent writing quality remained unmeasured.',
             False, True))
         shown = frame.plain().splitlines()
-        self.assertIn('Rubric scores improved while independent', shown[3])
-        self.assertIn('quality remained unmeasured.', shown[4])
-        self.assertEqual('>', shown[5][2])
-        self.assertEqual((5, 3), frame.cursor)
-        self.assertEqual([(48, 14)], sizes)
+        self.assertIn('@claim-a · Rubric scores improved', shown[2])
+        self.assertTrue(shown[2].rstrip().endswith('…'))
+        self.assertEqual('>', shown[3][2])
+        self.assertEqual((3, 3), frame.cursor)
+        self.assertEqual([(48, 16)], sizes)
 
 
 @unittest.skipUnless(importlib.util.find_spec('pyte'), 'optional embedded terminal emulator')
@@ -114,8 +114,8 @@ class EmbeddedTerminalTests(unittest.TestCase):
         start = frame.plain()
         self.assertIn('▸ LLM TERMINAL', start)
         self.assertNotIn('▸ ARGUMENT GRAPH', start)
-        self.assertIn('@thesis · Following', start)
-        self.assertIn('Hook pending', start)
+        self.assertIn('@thesis · On a fixed', start)
+        self.assertNotIn('Hook pending', start)
         self.assertIn('Keyboard: LLM terminal', start)
         self.assertIsNotNone(frame.cursor)
 
@@ -125,9 +125,9 @@ class EmbeddedTerminalTests(unittest.TestCase):
         live.hook_seen = True
         frame = compose(app, 152, 35, cli_context=live.caption())
         end = frame.plain()
-        self.assertIn('@run-accuracy · Pinned', end)
+        self.assertIn('Pinned · @run-accuracy', end)
         self.assertNotIn('@thesis', end)
-        self.assertIn('Hook active', end)
+        self.assertNotIn('Hook active', end)
         self.assertIn('▸ EVIDENCE GRAPH', end)
         self.assertIn('Keyboard: Graph', end)
         self.assertIsNone(frame.cursor)

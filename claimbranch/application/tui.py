@@ -629,7 +629,7 @@ class Terminal:
                        "graph_dim": c.A_DIM, "graph_dim_border": c.A_DIM,
                        "top_muted": 0, "top_accent": c.A_BOLD, "top_warning": c.A_BOLD,
                        "warning": c.A_BOLD, "selected": c.A_REVERSE | c.A_BOLD,
-                       "selected_meta": c.A_REVERSE | c.A_BOLD}
+                       "selected_meta": c.A_REVERSE | c.A_BOLD, "returned": c.A_BOLD}
         for name in ("claim", "evidence", "plan", "run", "interpretation", "writing",
                      "supports", "challenges", "qualifies", "inconclusive"):
             self.styles[name] = c.A_BOLD
@@ -645,7 +645,8 @@ class Terminal:
                                "border": (240, surface), "accent": (117, surface),
                                "graph_dim": (245, surface), "graph_dim_border": (242, surface),
                                "warning": (222, surface), "selected": (255, selection),
-                               "selected_meta": (189, selection), "top_muted": (246, canvas),
+                               "selected_meta": (117, selection), "returned": (157, 22),
+                               "top_muted": (246, canvas),
                                "top_accent": (117, canvas), "top_warning": (222, canvas),
                                "claim": (183, surface), "evidence": (116, surface),
                                "plan": (222, surface), "run": (111, surface),
@@ -662,7 +663,7 @@ class Terminal:
                     colors = {"claim": c.COLOR_MAGENTA, "evidence": c.COLOR_CYAN,
                               "plan": c.COLOR_YELLOW, "run": c.COLOR_BLUE,
                               "interpretation": c.COLOR_YELLOW, "writing": c.COLOR_MAGENTA,
-                              "supports": c.COLOR_GREEN, "challenges": c.COLOR_RED,
+                              "supports": c.COLOR_GREEN, "returned": c.COLOR_GREEN, "challenges": c.COLOR_RED,
                               "qualifies": c.COLOR_YELLOW, "inconclusive": c.COLOR_YELLOW,
                               "brand": c.COLOR_MAGENTA, "accent": c.COLOR_CYAN,
                               "top_accent": c.COLOR_CYAN, "warning": c.COLOR_YELLOW,

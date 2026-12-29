@@ -862,6 +862,9 @@ presentation cache.
 
 
 Keep All visible when switching between Argument and a native Assistant. The
+single citation line previews the next question's target. Briefly mark
+visible records returned to the client in All. Preserve the current selection
+and never present a returned record as proof of use or understanding. The
 embedded pane should show CLI output as it arrives, including a single
 echoed key before the next keystroke. The client owns sign-in, submission
 and history. Following a private idea supplies

@@ -197,6 +197,78 @@ class LinkedReadTests(unittest.TestCase):
         self.assertFalse(self.live.returned)
         self.assertEqual({'revision','complete','entities','relations'},set(peer.receipt))
 
+    def test_partial_page_expires_with_its_question_and_only_delivery_redraws(self):
+        import socket
+        import time
+        from unittest.mock import Mock
+        from claimbranch.application.tui_llm_terminal import TerminalPeer
+        for action in ('new-hook', 'revision', 'success', 'detach'):
+            with self.subTest(action=action):
+                hook = self.submit()
+                before = self.live.read_count
+                server, client = socket.socketpair()
+                with server, client:
+                    client.settimeout(1)
+                    connection = Mock(wraps=server)
+                    connection.send.side_effect = lambda data: server.send(data[:1])
+                    self.live.peers[connection] = TerminalPeer(time.monotonic() + 1)
+                    request = dict(action='read', key=self.key, context_id=hook['context_id'],
+                                   tool='open_nodes', arguments=dict(names=['obs-1']))
+                    client.sendall(b'J' + json.dumps(request).encode() + b'\n')
+                    self.live.poll()
+                    self.assertEqual(b'{', client.recv(1))
+                    self.assertFalse(self.live.caption().returned)
+                    old = self.app.view['digest']
+                    if action == 'detach':
+                        self.live.toggle_detach()
+                    elif action == 'revision':
+                        self.app.view['digest'] = 'changed'
+                    elif action == 'new-hook':
+                        self.submit()
+                    connection.send.side_effect = server.send
+                    changed = self.live.poll()
+                    self.app.view['digest'] = old
+                    if action == 'success':
+                        self.assertTrue(changed)
+                        self.assertEqual({'obs-1'}, self.live.caption().returned)
+                        self.assertEqual(before + 1, self.live.read_count)
+                    else:
+                        self.assertEqual(b'', client.recv(1))
+                        self.assertEqual(before, self.live.read_count)
+                        self.assertFalse(self.live.caption().returned)
+
+    def test_read_highlights_only_delivered_nodes_and_expires_without_input(self):
+        from claimbranch.application.tui import compose
+        from claimbranch.application.tui_argument import Argument
+        from types import SimpleNamespace
+        app = self.app
+        app.argument = Argument()
+        app.embedded_terminal = SimpleNamespace(focused=True, draw=lambda *a, **kw: None)
+        app.collapsed.clear()
+        app.select('obs-1')
+        app.argument.switch(app, True)
+        with patch('claimbranch.application.tui_llm_terminal.time.monotonic', return_value=100) as now:
+            hook = self.submit()
+            self.read(hook, names=['claim-comparison', 'obs-1'])
+            self.read(hook, names=['obs-2'])
+            path = app.selected_path
+            context = self.live.caption()
+            self.assertEqual({'claim-comparison', 'obs-1', 'obs-2'}, context.returned)
+            f = compose(app, 120, 38, cli_context=context)
+            for x, y, w, _, (kind, target) in f.argument_hits:
+                if kind == 'tree':
+                    marked = target[-1] in context.returned and target != path
+                    self.assertEqual(marked, '●' in f.plain().splitlines()[y][:w])
+            self.assertEqual(path, app.selected_path)
+            app.argument.overlay.choose('private')
+            self.assertIsNone(self.live.caption().node_id)
+            self.assertEqual(context.returned, self.live.caption().returned)
+            now.return_value += 10
+            self.assertTrue(self.live.poll())
+            self.assertFalse(self.live.caption().returned)
+            self.assertFalse(self.live.poll())
+            self.assertEqual(2, len(self.live.returned))
+
     def test_stdio_tools_and_helper(self):
         import os, select, subprocess, sys
         from claimbranch.application import llm_terminal_client as cli

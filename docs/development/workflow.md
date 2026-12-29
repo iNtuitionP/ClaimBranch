@@ -894,7 +894,9 @@ only when its contents are unchanged. Extra files or changed entries keep
 the directory in place. External terminal folders, earlier sessions and
 the CLI's own account files and conversation history are outside this cleanup.
 
-The built-in panel shows **Next citation** and the card title above the CLI.
+The built-in panel shows the next `@id` and its title on one line above the
+CLI. **Pinned** keeps that target while you browse. **No citation** means
+the current selection supplies no card.
 Use **; ? → Inspect next LLM citation** to read the allowed excerpt and
 its revision. The preview shows whether the citation is pinned.
 The highlighted panel title and the keyboard footer show where typing goes.
@@ -916,8 +918,8 @@ To keep discussing a particular node while browsing, press **A** on it. Press
 pin supplies no citation. This linkage applies to CLIs started in the linked
 terminal. Codex may ask about folder trust first, then offer **Review hooks**.
 Inspect the session's ClaimBranch `UserPromptSubmit` hook before trusting it.
-In a running Codex session, open the same review with `/hooks`. The graph
-shows **LLM hook pending** until it receives a
+In a running Codex session, open the same review with `/hooks`. For external
+terminals the graph shows **LLM hook pending** until it receives a
 submit-hook request. A disabled hook leaves the conversation without automatic
 citations. Selected scientific text, ID, revision and source signals can enter
 the CLI's history and its provider's context. Manuscript anchors and critique nodes share their ID and kind only. An unavailable citation is indicated in the hook response.
@@ -938,6 +940,11 @@ CLI can retain this information in history. Do not export the setting in
 your shell profile. Omit it to return to the single-card default. External
 terminal fallback stays single-card. No project or global CLI configuration
 change is required. The CLI may ask you to review its hook and tool server.
+
+In **All**, a green **●** briefly marks visible records returned to the
+linked client. The selected row retains its own highlight. A marker means
+the client received a record, possibly just its identity. It cannot tell
+you whether the model used it. The tree stays folded where you left it.
 
 Select a claim and ask *Which other claim uses this evidence? Open the
 original experiment and compare the conditions before suggesting a change.*

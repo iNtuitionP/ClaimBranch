@@ -177,7 +177,8 @@ class Argument:
             frame.argument_hits.append((x, 2, len(label), 1, ("tab", tab)))
         frame.put(2, 31, app.view["title"], "top_muted", max(0, frame.width - len(count) - 35))
         frame.put(2, frame.width - len(count) - 2, count, "top_muted")
-        self.draw_tree(frame, app, layout, rows)
+        returned = cli_context.returned if assistant and cli_context and getattr(recorded, 'embedded_terminal', None) else ()
+        self.draw_tree(frame, app, layout, rows, returned)
         if assistant:
             self.draw_assistant(frame, recorded, layout, cli_context)
             return
@@ -227,7 +228,7 @@ class Argument:
         f.put(layout.bottom + 1, 2, detail, "top_muted", f.width - 4)
         f.put(layout.bottom + 2, 2, app.message, "top_muted", f.width - 4)
 
-    def draw_tree(self, f, app, layout, rows):
+    def draw_tree(self, f, app, layout, rows, returned=()):
         w = layout.tree
         f.box(0, 3, w, layout.bottom - 3, "All", self.tree_focus and not f.terminal_focused)
         if app.collapsed:
@@ -242,19 +243,23 @@ class Argument:
         for y, row in enumerate(rows[self.top : self.top + cap], 5):
             k = row.node_id
             selected = row.path == app.selected_path
+            received = not selected and k in returned
             if selected:
                 f.fill(y, 1, w - 2, "selected")
+            elif received:
+                f.fill(y, 1, w - 2, "returned")
+                f.put(y, 1, "●", "returned")
             label = ("↗ " if row.reference else "") + app.node_label(k)
             end = w - len(label) - 4
-            x = max(1, min(2 + row.depth * 2, end - 10))
+            x = max(2, min(2 + row.depth * 2, end - 10))
             if not row.reference and app.children(k):
                 f.put(y, x, "▶" if k in app.collapsed else "▼", "accent")
             icon = "📌" if k == app.view["thesis_id"] else ICONS.get(app.nodes[k]["kind"], "📝")
             if app.nodes[k].get("draft"):
                 icon = "📝"
             f.put(y, x + 2, icon)
-            f.put(y, x + 5, app.title(k), "selected" if selected else "body", end - x - 6)
-            f.put(y, end, label, "selected_meta" if selected else "muted")
+            f.put(y, x + 5, app.title(k), "selected" if selected else "returned" if received else "body", end - x - 6)
+            f.put(y, end, label, "selected_meta" if selected else "returned" if received else "muted")
             mark, style = badge(row.edges)
             f.put(y, w - 2, mark, style)
             f.argument_hits.append((1, y, w - 2, 1, ("tree", row.path)))

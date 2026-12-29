@@ -27,8 +27,14 @@ review. A rendered screen does not establish understanding or live product value
 
 **Implementation check, 2026-12-29.** See the [session read decision](../architecture/decisions/0042-session-graph-reads.md)
 and [linked terminal guide](../development/workflow.md#linked-ai-terminal) for
-the implemented scope. The Assistant feedback and focused result treatments
-remain previews pending the owner's review.
+the implemented scope. The approved interaction starts with the synthetic
+pruning result E1. Read the comparison in its selected card, switch tabs
+and ask which other claim uses it. The current target occupies one line
+above the native CLI. Brief marks in All identify visible records returned
+to the client. Keep the selected row distinct, preserve folds and never
+infer that a returned record influenced the answer. A wrong occurrence,
+stale mark or clipped comparison that fits in the available space fails
+this exercise. Researcher comprehension remains an open feedback question.
 
 **Original proposal, 2026-12-29.** Assume the public graph tools and client configuration
 below are sufficient for on-demand reading. Start with those interfaces and

@@ -736,6 +736,13 @@ same IDs. Change the source or candidate to force a conflict. Revert to a
 private backup and verify the binding, original source, unverified attribution
 and recorded history.
 
+Select E1 through its comparison claim with the pruning branch folded.
+Check its unit, comparison and visible sibling after resizing to 80×24.
+In Assistant, deliver a page across two socket writes. Only a completed
+page for the same question and revision may briefly mark visible records.
+Repeat with a new hook, detach and a revision change between writes.
+Verify the marks expire without typing and the selected row stays distinct.
+
 In the embedded picker at 120×32, wait for each of seven separate keys
 to echo before typing the next one. Check that the median local echo
 arrives before the 100 ms idle tick. Split a Korean character across

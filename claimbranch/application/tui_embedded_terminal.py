@@ -14,7 +14,7 @@ import struct
 import termios
 
 from claimbranch.core.canonical import ContractError
-from .tui_model import excerpt
+from .tui_model import clip
 from .tui_input import MAX_INPUT_BYTES
 from .tui_terminal_colors import cell_style
 
@@ -39,6 +39,7 @@ class TerminalContext:
     title: str
     pinned: bool
     hook_seen: bool
+    returned: frozenset[str] = frozenset()
 
 
 class TerminalStream:
@@ -330,22 +331,15 @@ class EmbeddedTerminal:
     def draw(self, frame, x, y, width, height, *, context=None):
         x, y, width, height = frame.panel(x, y, width, height, 'LLM TERMINAL', self.focused, terminal=True)
         columns = max(1, width - 4)
-        body_start = 4
+        body_start = 3
         if context:
-            hook = 'Hook active' if context.hook_seen else 'Hook pending'
-            mode = 'Pinned' if context.pinned else 'Following'
-            reference = f"Next citation · @{context.node_id} · {mode}" if context.node_id else 'No citation'
-            if context.node_id and len(reference) > columns:
-                reference = f"{mode} · @{context.node_id}"
-            status_room = len(hook) + 2 if columns >= len(reference) + len(hook) + 2 else 0
-            frame.put(y + 2, x + 2, reference, 'accent', columns - status_room)
-            if status_room:
-                frame.put(y + 2, x + width - 2 - len(hook), hook,
-                          'muted' if context.hook_seen else 'warning')
-            title = excerpt(context.title, columns, 2 if height >= 18 else 1)
-            for index, line in enumerate(title):
-                frame.put(y + 3 + index, x + 2, line, 'muted', columns)
-            body_start = 5 if height >= 18 else 4
+            if context.node_id:
+                pin = 'Pinned · ' if context.pinned else ''
+                reference = f"{pin}@{context.node_id} · {context.title}"
+            else:
+                reference = context.title if context.title.startswith('Detached') else 'No citation · ' + context.title
+            frame.put(y + 2, x + 2, clip(reference, columns),
+                      'accent' if context.node_id else 'warning', columns)
         rows = max(1, height - body_start - 1)
         self.resize(columns, rows)
         screen = getattr(self.screens, 'frozen', None) or self.screens.screen

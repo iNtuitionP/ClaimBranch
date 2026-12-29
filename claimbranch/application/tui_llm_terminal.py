@@ -20,6 +20,8 @@ from . import llm_terminal_client, native_graph_reads
 from .native_graph_proposals import NativeNodeDraft, NativePlan, NativeTopology, citation_record
 from .tui_claude_terminal import launch_dir, launch_host, prepare_folder
 
+PICKER_HINT = 'LLM terminal open · choose a CLI and enable its prompt hook.'
+
 
 @dataclass
 class TerminalPeer:
@@ -28,6 +30,7 @@ class TerminalPeer:
     outgoing: bytes | None = None
     receipt: dict | None = None
     generation: int = 0
+    grant: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -132,6 +135,7 @@ class LiveTerminal:
         self.graph_enabled = os.environ.get('CLAIMBRANCH_GRAPH_READ') == '1'
         self.read_grant = None
         self.returned = deque(maxlen=32)
+        self.recent_reads = deque(maxlen=32)
         self.read_count = 0
         self.client_generation = 0
         self.mixed_targets = False
@@ -307,12 +311,19 @@ class LiveTerminal:
     def caption(self):
         from .tui_embedded_terminal import TerminalContext
         record = self.citation()
+        app = self.terminal.app
+        now = time.monotonic()
+        recent = frozenset(
+            key for until, grant, keys in self.recent_reads
+            if until > now and grant is self.read_grant and grant[1] == native_graph_reads.scope(app.view)
+            for key in keys
+        )
         if not record:
             return TerminalContext(None, self.notice or 'Select a scientific node.',
-                                   False, self.hook_seen)
+                                   False, self.hook_seen, recent)
         node_id = record['id']
-        return TerminalContext(node_id, self.terminal.app.title(node_id),
-                               self.pinned is not None, self.hook_seen)
+        return TerminalContext(node_id, app.title(node_id),
+                               self.pinned is not None, self.hook_seen, recent)
 
     def citation_details(self):
         record = self.citation(verify=True)
@@ -332,6 +343,13 @@ class LiveTerminal:
 
     def poll(self):
         now = time.monotonic()
+        changed = False
+        if self.read_grant and self.read_grant[1] != native_graph_reads.scope(self.terminal.app.view):
+            self.read_grant = None
+        while self.recent_reads and (self.recent_reads[0][0] <= now or
+                                     self.recent_reads[0][1] is not self.read_grant):
+            self.recent_reads.popleft()
+            changed = True
         if len(self.peers) < self.MAX_PEERS:
             try:
                 connection, _ = self.sock.accept()
@@ -340,7 +358,6 @@ class LiveTerminal:
             else:
                 connection.setblocking(False)
                 self.peers[connection] = TerminalPeer(now + 1)
-        changed = False
         for connection, peer in tuple(self.peers.items()):
             if now >= peer.deadline:
                 self.close_peer(connection)
@@ -363,10 +380,16 @@ class LiveTerminal:
                         self.close_peer(connection)
                         continue
                     changed = True
+                # A short write can straddle a hook, detach or revision.
+                # An incomplete page must never become a successful reply.
+                if peer.receipt is not None and peer.grant is not self.read_grant:
+                    self.close_peer(connection)
+                    continue
                 sent = connection.send(peer.outgoing)
                 if sent == len(peer.outgoing):
                     if peer.receipt is not None and peer.generation == self.client_generation:
                         self.remember_read(peer.receipt)
+                        changed = True
                     self.close_peer(connection)
                 else:
                     peer.outgoing = peer.outgoing[sent:]
@@ -409,12 +432,15 @@ class LiveTerminal:
             self.turn = self.delivery = self.read_grant = None
             self.hook_seen = False
             self.returned.clear()
+            self.recent_reads.clear()
             self.client_generation += 1
             self.mixed_targets = False
             self.pending_targets.clear()
             self.typed_since_enter = False
             self.overflow = 0
             self.client_name = request['client'] if start else None
+            if start and self.terminal.app.message == PICKER_HINT:
+                self.terminal.app.message = ''
             self.client_key = secrets.token_hex(24) if start else None
             if start and self.graph_enabled and self.embedded is not None:
                 return {'key': self.client_key, 'graph': True}
@@ -469,11 +495,14 @@ class LiveTerminal:
         else:
             # Do not claim delivery when a client abandons a partial response.
             peer.receipt = receipt
+            peer.grant = self.read_grant
         return page
 
     def remember_read(self, receipt):
         self.read_count += 1
         self.returned.append(receipt)
+        if self.read_grant and receipt['entities']:
+            self.recent_reads.append((time.monotonic() + 5, self.read_grant, receipt['entities']))
 
     def deliver_proposal(self, action, turn_id, body):
         turn = self.turn
@@ -538,6 +567,7 @@ class LiveTerminal:
     def close(self):
         self.read_grant = self.client_key = self.turn = self.delivery = None
         self.returned.clear()
+        self.recent_reads.clear()
         for connection in tuple(self.peers):
             self.close_peer(connection)
         if self.embedded is not None:
@@ -560,7 +590,7 @@ def open_terminal(terminal):
     try:
         if current and current.project == terminal.app.view['project_id'] and current.active():
             current.focus()
-            terminal.app.message = 'Use the open LLM terminal. Its enabled prompt hook attaches the graph reference.'
+            terminal.app.message = ''
             return
         if current:
             current.close()
@@ -573,6 +603,6 @@ def open_terminal(terminal):
             raise
         terminal.live_terminal = current
         terminal.app.message = ('Embedded emulator unavailable · using external LLM terminal.' if current.external
-                                else 'LLM terminal open · choose a CLI and enable its prompt hook.')
+                                else PICKER_HINT)
     except (ContractError, OSError, ValueError, subprocess.SubprocessError) as error:
         terminal.app.message = 'LLM terminal unavailable · ' + str(error)
