@@ -14,7 +14,7 @@ from .tui_argument import Argument, active_workspace, workspace as argument_work
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
 from .tui_terminal_colors import TerminalPalette, TerminalStyle
-from .tui_input import CITATION_KEYS, MAX_INPUT_BYTES, Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
+from .tui_input import CITATION_KEYS, MAX_INPUT_BYTES, Mouse, PrimaryButton, PrimaryClick, PrimaryDrag, Wheel, sgr_mouse
 from .tui_help import READ_VIEWS, ENTRY_VIEWS, help_ui
 from .tui_reading import ConnectionText, active_observation, choose_connection, follow_connection
 
@@ -882,7 +882,7 @@ class Terminal:
             self.discard_sequence = not (len(suffix) > 2 and suffix[-1] in "Mm")
             self.discard_sgr, self.discard_deadline = True, time.monotonic() + .1
             mouse = getattr(self, "mouse", None)
-            return sgr_mouse(suffix) if mouse and mouse.enabled and mouse.owner == "sgr" else None
+            return sgr_mouse(suffix, drag=getattr(mouse, 'drag', False)) if mouse and mouse.enabled and mouse.owner == "sgr" else None
         if suffix in decoded:
             return decoded[suffix]
         if suffix == '[17~':
@@ -1168,6 +1168,11 @@ class Terminal:
                       'top_accent', width - 4)
         self.screen.erase()
         layout = (width, height, tuple(panes(self.app, width, height)), self.modal)
+        showing_cli = bool(embedded and not self.modal and any(p[0] == 'embedded' for p in layout[2]))
+        if getattr(self, 'mouse', None):
+            self.mouse.set_drag(showing_cli)
+        if embedded and not showing_cli:
+            embedded.selection = embedded.copy_button = None
         if layout != self._paint_layout:
             self.screen.clearok(True)
         c = self.curses
@@ -1753,6 +1758,26 @@ class Terminal:
             # Use the usual hit and context checks for the complete pair.
             self.key(PrimaryButton(event.x, event.y, True))
             return self.key(PrimaryButton(event.x, event.y, False))
+        pane = getattr(self.app, 'embedded_terminal', None)
+        if pane and not self.modal and hasattr(pane, 'pointer'):
+            if isinstance(event, (PrimaryButton, PrimaryDrag)):
+                height, width = self.screen.getmaxyx()
+                layout = tuple(panes(self.app, width, height))
+                if (getattr(self, '_paint_layout', None) == (width, height, layout, None)
+                        and any(p[0] == 'embedded' for p in layout)
+                        and pane.pointer(event)):
+                    if not isinstance(event, PrimaryDrag):
+                        self._focus_press = None
+                    return None
+            elif pane.selection:
+                if event == 'interrupt' and pane.selection.released:
+                    pane.copy_selection()
+                    return None
+                pane.selection = pane.copy_button = None
+                if event == 'escape':
+                    return None
+        if isinstance(event, PrimaryDrag):
+            return None
         if isinstance(event, PrimaryButton):
             self._command_prefix = False
             if self.modal in ('graph-edit-text', 'candidate-quick-card') or (self.modal or '').startswith('playground-'):
@@ -1799,8 +1824,8 @@ class Terminal:
                 if accepted and getattr(self, 'live_terminal', None):
                     if event == 'enter':
                         self.live_terminal.note_enter()
-                    elif isinstance(event, tuple) or (isinstance(event, str) and (len(event) == 1 or event in ('up', 'down', 'tab', 'right'))):
-                        self.live_terminal.typed_since_enter = True
+                    elif hasattr(self.live_terminal, 'note_input'):
+                        self.live_terminal.note_input(event)
                 return None
         if isinstance(event, Wheel):
             self._command_prefix = False
@@ -2317,7 +2342,7 @@ class Terminal:
                 for _ in range(32):
                     if self.stopping is not None: return self.stopping
                     embedded = getattr(self.app, 'embedded_terminal', None)
-                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, Wheel)):
+                    if embedded and embedded.focused and not self.modal and event not in ('terminal-focus', 'resize') and not isinstance(event, (PrimaryButton, PrimaryClick, PrimaryDrag, Wheel)):
                         self.key(event)
                         if _ == 31 or time.monotonic() >= deadline:
                             break

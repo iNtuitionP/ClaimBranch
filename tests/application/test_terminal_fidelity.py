@@ -39,6 +39,137 @@ class TerminalFidelityTests(unittest.TestCase):
         self.term.screen.get_wch = iter(text).__next__
         self.term.key(self.term.read())
 
+    def test_hook_identifies_a_typed_question_after_a_menu_on_another_card(self):
+        import io, json, sys
+        from contextlib import redirect_stdout
+        from claimbranch.application import llm_terminal_client as client
+        live = self.live
+        live.graph_enabled = True
+        self.pane.send.return_value = True
+        key = live.client_request(dict(action='begin', key=live.picker_key, client='Claude Code'))['key']
+        self.term.key('left')  # Menu navigation is not a question.
+        self.term.key('enter')  # Folder trust, no submission callback.
+        self.app.switch_lens('evidence', evidence_id='run-accuracy')
+        text = '이 실험의 조건은?'
+        self.term.key(('paste', text))
+        self.term.key('enter')
+        def request(endpoint, data):
+            self.assertNotIn(text.encode(), data)
+            return json.loads(live.read_message(data.rstrip()))
+        report = io.StringIO()
+        payload = io.BytesIO(json.dumps({'prompt': text}).encode())
+        with patch.dict('os.environ', {client.CLIENT_KEY_ENV:key}), patch.object(sys, 'stdin', SimpleNamespace(buffer=payload)), \
+                patch.object(client, 'request_citation', request), redirect_stdout(report):
+            client.hook('test', 'UserPromptSubmit')
+        label = json.loads(report.getvalue())['systemMessage']
+        self.assertIn('@run-accuracy', label)
+        self.assertIsNotNone(live.read_grant)
+        self.assertFalse(live.pending_targets)
+        self.assertIsNone(live.client_request(dict(action='cite', key=key)))
+
+    def test_drag_copies_only_visible_cli_text_after_explicit_copy(self):
+        from claimbranch.application.tui_input import PrimaryButton, PrimaryDrag
+        layout = tuple(panes(self.app, 120, 38))
+        self.term._paint_layout = (120, 38, layout, None)
+        _, x, y, w, h = next(p for p in layout if p[0] == 'embedded')
+        self.pane.stream.feed('X한글 first\r\n  second Z'.encode())
+        self.pane.draw(Frame(120,38), x,y,w,h)
+        px, py = self.pane.viewport[:2]
+        self.term.key(PrimaryButton(px+1,py,True))
+        self.term.key(PrimaryDrag(px+7,py+1))
+        self.term.key(PrimaryButton(px+7,py+1,False))
+        with patch('claimbranch.application.tui_embedded_terminal.copy_text') as copy:
+            self.pane.stream.feed(b'\x1b[2Jchanged')
+            f = Frame(120,38)
+            self.pane.draw(f, x,y,w,h)
+            self.assertIn('Ctrl+C', f.plain())
+            copy.assert_not_called()
+            self.term.key('interrupt')
+            copy.assert_called_once_with('한글 first\n  second')
+        self.pane.send.assert_not_called()
+        self.term.key('interrupt')
+        self.pane.send.assert_called_once_with(b'\x03')
+
+    def test_claude_startup_retires_trust_but_never_a_later_recall(self):
+        live = self.live
+        self.pane.send.return_value = True
+        key = live.client_request(dict(action='begin', key=live.picker_key, client='Claude Code'))['key']
+        self.term.key('up')
+        self.term.key('enter')
+        live.client_request(dict(action='startup', key='wrong'))
+        self.assertTrue(live.pending_targets)
+        self.assertIsNone(live.client_request(dict(action='startup', key=key)))
+        self.assertFalse(live.pending_targets)
+        self.assertFalse(live.hook_seen)
+        self.assertIsNone(live.read_grant)
+        self.app.switch_lens('evidence', evidence_id='run-accuracy')
+        self.term.key('up')
+        self.term.key('enter')
+        live.client_request(dict(action='startup', key=key))
+        self.assertEqual('run-accuracy', live.client_request(dict(action='cite', key=key))['id'])
+
+    def test_exact_tag_does_not_authorize_a_changed_target_or_skip_another_question(self):
+        from claimbranch.application.llm_terminal_client import prompt_tag
+        live = self.live
+        self.pane.send.return_value = True
+        for scenario in ('changed', 'repeated', 'mismatch', 'detached'):
+            self.app.switch_lens('argument')
+            self.app.select('thesis')
+            key = live.client_request(dict(action='begin', key=live.picker_key, client='Claude Code'))['key']
+            if scenario == 'repeated':
+                self.term.key('z')
+            self.term.key('enter')
+            if scenario == 'detached':
+                live.toggle_detach()
+                live.toggle_detach()
+            self.app.switch_lens('evidence', evidence_id='run-accuracy')
+            self.term.key('z')
+            self.term.key('enter')
+            if scenario == 'changed':
+                self.app.switch_lens('argument')
+                self.app.select('thesis')
+            tag = prompt_tag(key)
+            tag.update(b'x' if scenario == 'mismatch' else b'z')
+            self.assertIsNone(live.client_request(dict(action='cite', key=key, prompt_tag=tag.hexdigest())), scenario)
+            self.assertIsNone(live.turn)
+            self.assertIsNone(live.read_grant)
+
+    def test_copy_button_and_cancel_are_local_and_require_an_intact_selection(self):
+        from claimbranch.application.tui_input import PrimaryButton, PrimaryDrag, sgr_mouse
+        layout = tuple(panes(self.app, 120, 38))
+        self.term._paint_layout = (120, 38, layout, None)
+        _, *bounds = next(p for p in layout if p[0] == 'embedded')
+        self.pane.stream.feed('X한글 word'.encode())
+        self.pane.draw(Frame(120, 38), *bounds)
+        x, y = self.pane.viewport[:2]
+        self.term._focus_press = 'existing click'
+        self.term.key(PrimaryDrag(1, 1))
+        self.assertEqual('existing click', self.term._focus_press)
+        def select():
+            self.term.key(PrimaryButton(x+4, y, True))
+            self.term.key(sgr_mouse(f'[<32;{x+3};{y+1}M', drag=True))
+            self.term.key(PrimaryButton(x+2, y, False))
+            self.pane.draw(Frame(120, 38), *bounds)
+        with patch('claimbranch.application.tui_embedded_terminal.copy_text') as copy:
+            select()
+            self.term.key('escape')
+            self.assertIsNone(self.pane.selection)
+            select()
+            self.pane.draw(Frame(120, 38), *bounds[:2], bounds[2]-1, bounds[3])
+            self.assertIsNone(self.pane.selection)
+            self.pane.draw(Frame(120, 38), *bounds)
+            select()
+            bx, by = self.pane.copy_button
+            self.term.key(PrimaryButton(bx, by, True))
+            copy.assert_not_called()
+            self.term.key(PrimaryButton(bx, by, False))
+            copy.assert_called_once_with('한글')
+            select()
+            copy.side_effect = OSError()
+            self.term.key('interrupt')
+            self.assertIn('unavailable', self.pane.notice)
+        self.pane.send.assert_not_called()
+
     def test_input_preserves_linefeed_alt_and_application_arrows(self):
         self.enter('\n')
         self.enter('\r')
@@ -225,6 +356,7 @@ class TerminalFidelityTests(unittest.TestCase):
             self.term.key('enter')
             record = live.client_request(dict(action='cite', key=key))
             self.assertEqual('run-accuracy', record['id'])
+            self.assertNotIn('Citation withheld', app.message)
             self.assertIn('edit_turn', record)
 
     def test_only_accepted_enter_counts_and_client_handover_drops_old_targets(self):

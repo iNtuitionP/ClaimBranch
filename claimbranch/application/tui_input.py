@@ -30,7 +30,13 @@ class PrimaryClick:
     y: int
 
 
-def sgr_mouse(suffix):
+@dataclass(frozen=True)
+class PrimaryDrag:
+    x: int
+    y: int
+
+
+def sgr_mouse(suffix, *, drag=False):
     match = re.fullmatch(r'\[<(\d{1,3});(\d{1,5});(\d{1,5})([Mm])', suffix)
     if not match:
         return None
@@ -40,6 +46,8 @@ def sgr_mouse(suffix):
     pressed = match[4] == 'M'
     if button == 0:
         return PrimaryButton(x - 1, y - 1, pressed)
+    if drag and pressed and button == 32:
+        return PrimaryDrag(x - 1, y - 1)
     if pressed and button in (64, 65, 66, 67):
         return Wheel(x - 1, y - 1, (0, 0, -1, 1)[button - 64], (-1, 1, 0, 0)[button - 64])
     return None
@@ -48,6 +56,7 @@ def sgr_mouse(suffix):
 class Mouse:
     def __init__(self, curses):
         self.curses, self.owner, self.enabled = curses, None, False
+        self.drag = False
         try:
             prefix = curses.tigetstr('kmous')
             if prefix == b'\x1b[M':
@@ -60,6 +69,7 @@ class Mouse:
             pass
 
     def set(self, enabled):
+        self.set_drag(False)
         self.enabled = bool(enabled and self.owner)
         c = self.curses
         native = self.enabled and self.owner == 'curses'
@@ -70,6 +80,17 @@ class Mouse:
             c.mouseinterval(1)
         sys.stdout.write('\x1b[?1000h\x1b[?1006h' if self.enabled else
                          '\x1b[?1006l\x1b[?1000l')
+        sys.stdout.flush()
+
+    def set_drag(self, active):
+        active = bool(active and self.enabled)
+        if self.drag == active:
+            return
+        self.drag = active
+        if self.owner == 'curses':
+            c = self.curses
+            c.mousemask(c.ALL_MOUSE_EVENTS | (getattr(c, 'REPORT_MOUSE_POSITION', 0) if active else 0))
+        sys.stdout.write('\x1b[?1002h' if active else '\x1b[?1002l\x1b[?1000h')
         sys.stdout.flush()
 
     def read(self):
@@ -86,6 +107,8 @@ class Mouse:
             return Wheel(x, y, dy=1)
         if state & (c.BUTTON_ALT | c.BUTTON_CTRL | c.BUTTON_SHIFT):
             return None
+        if self.drag and state & getattr(c, 'REPORT_MOUSE_POSITION', 0):
+            return PrimaryDrag(x, y)
         if state == c.BUTTON1_PRESSED:
             return PrimaryButton(x, y, True)
         if state == c.BUTTON1_RELEASED:

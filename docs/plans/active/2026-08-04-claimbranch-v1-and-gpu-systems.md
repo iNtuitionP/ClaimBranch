@@ -250,6 +250,24 @@ overlap without native submission IDs, a fresh CLI session can still be
 necessary. Do not infer that simulated provider responses demonstrate
 live model behavior or real researcher comprehension.
 
+**2026-12-29 · Post-alpha.8 embedded feedback.** A folder trust Enter on
+one card could outlive the menu, overlap a question on another card and
+suppress subsequent citations. Separate the initial Claude startup choice
+from a prompt and match a directly typed line after bare Enter only when
+the hook and verified target agree. Preserve refusals for ambiguous turns.
+The reported trackpad failure was selection for copying. Keep drag inside
+the CLI and make copying explicit. See the [operator steps](../../development/workflow.md#linked-ai-terminal)
+and [regressions](../../../tests/application/test_terminal_fidelity.py).
+A synthetic PTY client ran the generated startup and prompt commands, cited
+T, read seven entities and nine relations, selected the exact visible text
+and returned to the picker. In the extracted build a click from T to C1
+after folder trust produced a C1 citation and the same graph access.
+The clipboard sink was a test double. The eight targeted suites passed
+173 tests including the source ZIP journeys. The 45 terminal and graph
+read checks also passed after clearing a stale refusal notice. Opus
+caught menu navigation and click regressions and reviewed the fixes.
+No paid research prompt, real clipboard overwrite or new release.
+
 **Execution and recovery.** Each goal gets an intent check, a failing
 case or baseline, implementation, result review, scoped Opus cross-review
 and a rerun after corrections. Record evidence and the remaining count in

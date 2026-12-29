@@ -872,7 +872,9 @@ no citation. A visible pin has its own verified target. A detached session
 supplies none. When a delayed native hook disagrees with a pending
 embedded submission, withhold the citation and its edit turn. A researcher
 can still use the CLI without a citation. Navigation never submits a question or transfers authority to
-the client.
+the client. Distinguish initial folder trust from a question. Let researchers
+select visible CLI output without interrupting generation. Only an explicit
+copy action writes the selected text to the host clipboard.
 
 
 A private idea may inspire a new claim. The researcher supplies the sentence

@@ -260,9 +260,11 @@ the relevant scroll bounds; returning restores a valid prior position.
 The initial policy is mouse/SGR scrolling enabled when the host path is
 qualified, with a discoverable view-setting toggle to return mouse ownership to
 the terminal. Explain text selection/copy beside that setting; verify the host's
-modifier-based selection instead of assuming one universal modifier. Do not add
-drag selection to ClaimBranch in this increment. When reporting is off and the
-host converts a wheel to arrows, those events remain keyboard events: they
+modifier-based selection instead of assuming one universal modifier.
+Keep the graph on click and wheel input. In the embedded CLI only,
+dragging selects visible text for an explicit copy action. Preserve ordinary
+clicks, including a small pointer movement that returns to the click target.
+When reporting is off and the host converts a wheel to arrows, those events remain keyboard events: they
 cannot safely be distinguished, compressed or promised to pan the graph.
 
 Input and rendering are scheduled separately: process ordered events within a

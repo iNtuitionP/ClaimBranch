@@ -11,11 +11,13 @@ import os
 import pty
 import signal
 import struct
+import subprocess
+import sys
 import termios
 
 from claimbranch.core.canonical import ContractError
 from .tui_model import clip
-from .tui_input import MAX_INPUT_BYTES
+from .tui_input import MAX_INPUT_BYTES, PrimaryDrag
 from .tui_terminal_colors import cell_style
 
 
@@ -191,6 +193,46 @@ class ScreenPair:
             screen.cursor.x = min(screen.cursor.x, columns - 1)
 
 
+def copy_text(text):
+    """Only an explicit selection action may write to the host clipboard."""
+    if sys.platform == 'darwin':
+        command = ['/usr/bin/pbcopy']
+    elif os.environ.get('WAYLAND_DISPLAY') and os.path.isfile('/usr/bin/wl-copy'):
+        command = ['/usr/bin/wl-copy']
+    elif os.environ.get('DISPLAY') and os.path.isfile('/usr/bin/xclip'):
+        command = ['/usr/bin/xclip', '-selection', 'clipboard']
+    else:
+        raise OSError('No supported clipboard')
+    subprocess.run(command, input=text.encode('utf-8'), check=True, timeout=2,
+                   env={**os.environ, 'LC_ALL': 'en_US.UTF-8'},
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+@dataclass
+class TextSelection:
+    # Freeze only the displayed CLI cells. The PTY continues to drain.
+    cells: list
+    start: tuple
+    end: tuple
+    released: bool = False
+
+    def spans(self):
+        (top, left), (bottom, right) = sorted((self.start, self.end))
+        for y in range(top, bottom + 1):
+            row = self.cells[y]
+            a = left if y == top else 0
+            b = right + 1 if y == bottom else len(row)
+            if a and not row[a][0]:  # second cell of a wide glyph
+                a -= 1
+            if b < len(row) and not row[b][0]:
+                b += 1
+            yield y, a, b
+
+    def text(self):
+        return '\n'.join(''.join(ch for ch, _ in self.cells[y][a:b]).rstrip()
+                         for y, a, b in self.spans())
+
+
 class EmbeddedTerminal:
     def __init__(self, pyte, directory, argv, columns, rows, *, picker_key=None):
         self.focused = True
@@ -287,7 +329,59 @@ class EmbeddedTerminal:
             changed = True
         return changed and self.screens.frozen is None
 
+    selection = None
+    visible = None
+    copy_button = None
+
+    def copy_selection(self):
+        selected = self.selection
+        self.selection = self.copy_button = None
+        text = selected.text()
+        if not text.strip():
+            self.notice = 'No text selected.'
+            return
+        try:
+            copy_text(text)
+            self.notice = 'Copied selection'
+        except (OSError, subprocess.SubprocessError):
+            self.notice = 'Clipboard unavailable · use Host / copy in settings.'
+
+    def pointer(self, event):
+        if self.visible is None:
+            return False
+        x, y, width, height = self.viewport
+        point = event.y - y, event.x - x
+        inside = 0 <= point[0] < height and 0 <= point[1] < width
+        if isinstance(event, PrimaryDrag):
+            if self.selection and not self.selection.released and inside:
+                self.selection.end = point
+            return True
+        if self.copy_button and self.selection and self.selection.released:
+            bx, by = self.copy_button
+            if by == event.y and bx <= event.x < bx + 6:
+                if event.pressed:
+                    self._copy_pressed = True
+                elif getattr(self, '_copy_pressed', False):
+                    self._copy_pressed = False
+                    self.copy_selection()
+                return True
+        self._copy_pressed = False
+        if event.pressed:
+            self.selection = self.copy_button = None
+            if inside:
+                self.selection = TextSelection(self.visible, point, point)
+            return False  # ordinary matched clicks still set focus
+        if self.selection and not self.selection.released:
+            if inside and point != self.selection.start:
+                self.selection.end = point
+                self.selection.released = True
+                self.focused = True
+                return True
+            self.selection = None
+        return False
+
     def wheel(self, event):
+        self.selection = self.copy_button = None
         x, y, width, height = getattr(self, 'viewport', (0, 0, 0, 0))
         if not (x <= event.x < x + width and y <= event.y < y + height):
             return
@@ -343,7 +437,10 @@ class EmbeddedTerminal:
         rows = max(1, height - body_start - 1)
         self.resize(columns, rows)
         screen = getattr(self.screens, 'frozen', None) or self.screens.screen
-        self.viewport = (x + 2, y + body_start, columns, rows)
+        viewport = (x + 2, y + body_start, columns, rows)
+        if viewport != getattr(self, 'viewport', None):
+            self.selection = self.copy_button = None
+        self.viewport = viewport
         offset = getattr(screen, 'offset', 0)
         for row in range(rows):
             line = screen.history[row - offset] if row < offset else screen.buffer.get(row - offset)
@@ -359,6 +456,22 @@ class EmbeddedTerminal:
         if self.focused and not offset and not screen.cursor.hidden:
             frame.cursor = (y + body_start + min(rows - 1, max(0, screen.cursor.y)),
                             x + 2 + min(columns - 1, max(0, screen.cursor.x)))
+
+        left, top, _, _ = viewport
+        if self.selection:
+            for i, cells in enumerate(self.selection.cells):
+                frame.cells[top + i][left:left + columns] = cells
+            if self.selection.start != self.selection.end:
+                for i, a, b in self.selection.spans():
+                    for j in range(a, b):
+                        frame.cells[top+i][left+j] = self.selection.cells[i][j][0], 'selected_meta'
+                frame.cursor = None
+                if self.selection.released:
+                    self.copy_button = left, top-1
+                    frame.fill(top-1, left, columns, 'body')
+                    frame.put(top-1, left, '[Copy]  Ctrl+C copy · Esc cancel', 'accent', columns)
+        else:
+            self.visible = [row[left:left + columns] for row in frame.cells[top:top + rows]]
 
     def close(self):
         if self.fd is None:

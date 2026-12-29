@@ -883,6 +883,15 @@ the CLI body to use the client's SGR mouse reporting when enabled. Otherwise
 the primary screen keeps up to 300 scrolled lines in memory. Type to return to
 live output. Alternate screens without mouse reporting have no local history.
 
+To copy from the embedded CLI with mouse reporting enabled, drag across
+visible text and release inside the conversation. Choose **[Copy]** or
+press **Ctrl+C**. **Esc** cancels. The selection keeps the displayed lines
+still while new output arrives. Copied text follows visible line breaks.
+With no selection, **Ctrl+C** goes to the CLI when it has keyboard focus.
+Copying writes to the host clipboard, which may sync to other devices.
+The panel uses macOS pbcopy or, on Linux, system wl-copy or xclip when
+available. For native selection, switch to **Host / copy** in settings.
+
 Enter passes a carriage return to the client. Ctrl+J passes a line feed.
 The client decides how to interpret each. The panel accepts bracketed pastes
 up to 256 KiB and refuses interrupted or oversized pastes. Use a client
@@ -909,9 +918,15 @@ previews the reference.
 Wait for the hook before changing cards. In the embedded panel, a selection
 change between Enter and the hook can withhold the citation for that question.
 The hook still lets the CLI send the question. Check the CLI's citation
-message for the actual turn. Menu choices also use Enter and may cause a
-conservative refusal. Pin the intended card before continuing or reopen the
-CLI to reset pending entries. External clients use the selection at hook time.
+message for the actual turn. The embedded Claude Code session uses a
+[SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart)
+to retire an initial folder trust choice. It supplies no graph context.
+After a bare menu Enter, the prompt hook can match a freshly typed or pasted
+line using a temporary, session-specific digest. The hook reads up to
+512 KiB of input for the match. It sends no question text to the graph.
+Edited or recalled prompts and overlapping submissions may still be ambiguous.
+If the warning persists, reopen the CLI and wait for startup before asking.
+External clients use the selection at hook time.
 
 To keep discussing a particular node while browsing, press **A** on it. Press
 **A** again anywhere in the graph outline to resume following selection. A stale

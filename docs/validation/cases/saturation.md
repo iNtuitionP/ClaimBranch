@@ -768,6 +768,15 @@ card, reopen offline and verify provenance, evidence and manuscript bytes.
 Repeat with the standalone client, empty results and large pages. Never
 infer human understanding or scientific validity from a returned record.
 
+Choose folder trust with arrows and Enter, then select a different card.
+Check that the first question cites it. Repeat with a bare menu Enter and
+an exact pasted question. Mismatched, repeated or delayed questions across
+different cards must never acquire the wrong citation or edit turn.
+Drag across two lines of Korean and English in both directions during output.
+Verify the selection stays still, excludes graph and header, and writes only
+on Copy or Ctrl+C. Check cancel, resize, clipboard failure and Ctrl+C with
+no selection. Confirm an ordinary graph click still works.
+
 Delay the hook past unpin or reattachment and a second question. No earlier
 question may acquire the new card. Close the picker and check that only its
 unchanged generated folder is removed. Preserve edits and additional files.
