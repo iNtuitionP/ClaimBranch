@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/iNtuitionP/ClaimBranch/actions/workflows/docs.yml"><img src="https://img.shields.io/github/actions/workflow/status/iNtuitionP/ClaimBranch/docs.yml?branch=main&style=flat-square&label=checks" alt="GitHub checks"></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square" alt="Python 3.13"></a>
-  <a href="https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.7"><img src="https://img.shields.io/badge/status-experimental%20alpha-8754CD?style=flat-square" alt="Experimental alpha"></a>
+  <a href="https://github.com/iNtuitionP/ClaimBranch/releases"><img src="https://img.shields.io/badge/status-experimental%20alpha-8754CD?style=flat-square" alt="Experimental alpha"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="MIT license"></a>
 </p>
 
@@ -59,8 +59,8 @@ The bundled example uses a different synthetic paper. It lasts for one session.
 
 [Python setup and troubleshooting](docs/development/workflow.md#personal-terminal-alpha-source)
 
-[Alpha.7](https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.7)
-uses the earlier graph layout. Use `main` for the layout in the videos.
+Prefer a ZIP? Get the [latest experimental build](https://github.com/iNtuitionP/ClaimBranch/releases).
+Use alpha.8 or newer for the focused cards and optional graph reads.
 
 ## Your own paper
 
@@ -76,8 +76,9 @@ python3.13 -m claimbranch project init --profile paper \
   --manuscript paper.tex --anchor argument --label sec:argument
 ```
 
-Enter your title, working thesis and first open question. Review the preview
-and type `create`. Use **Add node** to sketch an idea or **Connect** to link
+Enter your title, working thesis and first open question. Check the manuscript
+and save location. Type `details` for the full preview, `create` to save,
+or press Enter to cancel. Use **Add node** to sketch an idea or **Connect** to link
 two recorded cards. After quitting, resume from the ClaimBranch directory.
 
 ```sh
@@ -106,10 +107,12 @@ python3.13 -m venv .venv
 .venv/bin/python -m claimbranch project open --directory "$HOME/claimbranch-work"
 ```
 
-1. Select a claim. Press **;** then **t** to choose a CLI. Use **F6** to switch
+1. Select a claim. Press **;** then **t**. Type the number next to your CLI
+   and press **Enter**. If the list is empty, [check your PATH](docs/development/workflow.md#linked-ai-terminal).
+   Use **F6** to switch
    between Assistant and Argument. Check the folder and hooks before you trust
    them. In Claude Code, the default **No, exit** can return you to the picker.
-2. Check **Next citation**. With the hook enabled, submitting your question can
+2. Check the **@id** above the CLI. With the hook enabled, submitting your question can
    send the selected record’s excerpt to the provider. Moving the cursor sends
    nothing. The CLI uses its own account, tools, permissions and history.
 3. In Claude Code, try *“Use graph-authoring to propose a subclaim under the
@@ -117,6 +120,11 @@ python3.13 -m venv .venv
 4. Return to the graph and open **Proposals**. Check the wording and parent.
    Choose **Save draft** or **Dismiss**. Recording a scientific change requires
    a separate review. An AI suggestion cannot confirm evidence.
+
+To explore shared evidence beyond the selected card, [enable graph reads for one run](docs/development/workflow.md#linked-ai-terminal).
+The CLI and its provider may receive scientific records from the current graph.
+A green **●** in **All** briefly marks records returned to the CLI.
+A proposal still goes back to the card you cited.
 
 The videos show Claude Code. See the [linked terminal guide](docs/development/workflow.md#linked-ai-terminal)
 and the separate [Codex connection release candidate](docs/development/workflow.md#mac-codex-connection-release-candidate).

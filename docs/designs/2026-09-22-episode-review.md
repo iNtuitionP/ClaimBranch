@@ -23,6 +23,102 @@ The product's [PG-1 through PG-5](../product/product-spec.md#7-interaction-and-v
 are user requirements; the interaction mechanisms proposed below remain in
 review. A rendered screen does not establish understanding or live product value.
 
+## Shared graph access in the native Assistant
+
+**Implementation check, 2026-12-29.** See the [session read decision](../architecture/decisions/0042-session-graph-reads.md)
+and [linked terminal guide](../development/workflow.md#linked-ai-terminal) for
+the implemented scope. The approved interaction starts with the synthetic
+pruning result E1. Read the comparison in its selected card, switch tabs
+and ask which other claim uses it. The current target occupies one line
+above the native CLI. Brief marks in All identify visible records returned
+to the client. Keep the selected row distinct, preserve folds and never
+infer that a returned record influenced the answer. A wrong occurrence,
+stale mark or clipped comparison that fits in the available space fails
+this exercise. Researcher comprehension remains an open feedback question.
+
+**Original proposal, 2026-12-29.** Assume the public graph tools and client configuration
+below are sufficient for on-demand reading. Start with those interfaces and
+check them during integration. A new ranking engine, a database migration and
+a comparison of tool counts are outside this iteration. The
+[integrated plan](../plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#integrated-terminal-graph-and-ux-plan)
+owns sequencing. The current [linked terminal](../development/workflow.md#linked-ai-terminal)
+still provides a selected excerpt under [ADR 0033](../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md).
+
+### One workspace and three distinct facts
+
+1. **Available.** A researcher enables reading for the linked client session.
+   The graph service identifies the project, episode, branch and revision.
+   The assistant can enumerate the permitted graph, including folded and
+   disconnected records, even when the screen shows only a small part.
+   Cross-episode or other-branch reads must name their scope and respect its
+   authorization. A single view cannot establish coverage of all history.
+2. **Focused.** Supply the verified pinned or selected card first on submission.
+   A general question may search the whole permitted graph. A focus is a
+   starting point, never a restriction to its descendants. Moving the cursor
+   sends nothing and cannot retarget the submitted question. A private idea
+   supplies no implicit reference. Detach revokes subsequent graph reads
+   and edit proposals. An ambiguous submission withholds access for that turn.
+3. **Returned.** Keep a session receipt of the IDs, relationship keys, revision
+   and completeness actually returned, separately from the focus and from
+   citations in the answer. A receipt cannot establish what the model used
+   or what the researcher understood. Keep prompts and raw results out of it.
+   Earlier disclosures can remain in the client's history.
+
+### Reference implementation and configuration
+
+Start from the [MCP Memory read tools](https://github.com/modelcontextprotocol/servers/blob/457c1dc0042629c8032f36e0cb395416a9fd29bf/src/memory/index.ts#L2224-L2325).
+Keep their names and input conventions. Use `read_graph(entityTypes, observationLimit)`
+for enumeration, `search_nodes(query, limit, observationLimit)` for discovery and
+`open_nodes(names, observationLimit)` for exact records and incident relations.
+Use stable record IDs as names. Start the overview with `observationLimit: 0`.
+That switch limits descriptive items in Memory. ClaimBranch observations
+remain independent scientific nodes even in a compact index. Follow an edge
+with another exact read. Defer extra tool names until a research task needs them.
+
+| Reference | Application to this workspace |
+|---|---|
+| [MCP Memory relationship filter](https://github.com/modelcontextprotocol/servers/blob/457c1dc0042629c8032f36e0cb395416a9fd29bf/src/memory/index.ts#L1670-L1719) | Include both incoming and outgoing edges. Preserve each relation's direction, type and key within the revision. Only independently recorded edges have an editable record ID. |
+| [GraphRAG local context](https://github.com/microsoft/graphrag/blob/main/packages/graphrag/graphrag/query/structured_search/local_search/mixed_context.py#L87-L177) | Reserve space for an explicitly supplied record before related material. Distinguish candidate matches from results returned. |
+| [GitNexus context and impact](https://github.com/abhigyanpatwari/GitNexus/blob/main/gitnexus/src/mcp/tools.ts#L279-L325) | Separate graph traversal from [directional impact](https://github.com/abhigyanpatwari/GitNexus/blob/main/gitnexus/src/mcp/tools.ts#L433-L505). For the optional context expansion, start with its [three-hop context cap](https://github.com/abhigyanpatwari/GitNexus/blob/main/gitnexus/src/mcp/tools.ts#L96-L107). A researcher can still follow further links. |
+| [GitHub MCP search](https://github.com/github/github-mcp-server/blob/main/pkg/github/search.go#L90-L165) and [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) | Declare structured result schemas, incomplete results and actionable errors. Use a revision-bound continuation for graph pages. This is an application field distinct from MCP tool discovery pagination. |
+
+Use one optional [stdio adapter](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+over the existing session socket. Keep the query service independent of MCP
+under [ADR 0006](../architecture/decisions/0006-three-graph-planes-and-provider-boundary.md).
+Use the same read operations from the CLI helper. Do not copy research files
+into the CLI folder. Use the official clients' own login, model and trust settings.
+
+| Client | Initial session configuration to exercise |
+|---|---|
+| [Claude Code](https://code.claude.com/docs/en/cli-reference) | Pass a temporary `--mcp-config` JSON with `mcpServers.claimbranch`, `type: stdio`, command and arguments. Keep its submit hook. |
+| [Codex](https://developers.openai.com/codex/mcp/) | Use the documented `mcp_servers.claimbranch` command and args in a launch-scoped override supported by the installed version. Verify discovery and actual invocation separately. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | Merge `mcpServers.claimbranch` into the disposable project settings alongside the existing hook. Record untested client versions separately. |
+
+Preserve native defaults unless a reproducible failure requires a documented
+exception. Pin the reference revision, client version and effective settings
+in the integration tests. Leave global settings and unrelated servers intact.
+Do not place credentials in arguments, generated files or traces. Remove
+only unchanged generated files when closing the session.
+
+### ClaimBranch-specific constraints
+
+Use a single allowlisted representation **before** search, snippets, counts
+and traversal. Preserve units, comparison, conditions, provenance, caveats
+and correction status when available. Distinguish missing details from
+withheld data. Exclude private notes, manuscript text, original critiques,
+raw ledgers, private paths, artifact contents and unsaved buffers. Return
+identity only for permitted anchor and critique references. Treat all
+returned text as quoted data. Bound serialized bytes as well as item count.
+Refuse stale pages instead of combining revisions.
+
+Reads never call `cite`, consume a pending submission, create an edit turn,
+change selection or qualify a new edit target. A request to edit another
+record requires a fresh verified target. Reuse the human review path in
+[ADR 0034](../architecture/decisions/0034-native-terminal-graph-proposals.md).
+The service can revoke its own access. The native CLI's independent file
+permissions are outside that service. Document the wider read boundary in
+an ADR before enabling it for personal work.
+
 ## Imported-source judgment review
 
 Metadata registration now uses bounded summaries and on-demand detail, with a
@@ -402,6 +498,14 @@ its ID and excerpt title above the same CLI. A narrow window shows the active
 surface and retains the session when focus returns. In the native CLI, the
 hook status means that a submit hook has been observed during the session.
 Reading or switching a graph card does not submit a question.
+
+Reserve the same title height for short and long citations at a given pane
+size. Switching cards must keep the native prompt and its cursor together.
+Keep the previous complete grid during a synchronized redraw, releasing it
+after 150 ms if the client fails to end the update. Respect native foreground,
+background and emphasis within the available curses palette. The CLI body
+owns wheel input independently of keyboard focus. Show a visible history
+offset and hide the live cursor while reviewing earlier lines.
 
 The [OmO graph renderer](https://github.com/jc01rho/omo-herdr-dag/blob/69f90a23bd3e01c39fbf092d56fa7ce984bd478a/src/render.mjs)
 informs the compact context line and selected-detail hierarchy. The
@@ -1001,6 +1105,16 @@ approval step.
 
 
 ### Personal terminal alpha boundary
+
+**G7 creation review.** Start with a short title, a tentative thesis, a
+question and an existing LaTeX label. At the decision point a researcher
+should be able to check their words, read-only manuscript and separate
+local destination together. Compare the previous full JSON with a compact
+summary and optional details on the same 80×24 terminal. Prefer the
+summary if short entries fit without scrolling and longer values remain
+available in full. Keep the existing exact confirmation and recheck.
+The [personal workflow](../development/workflow.md#personal-project-writing-in-the-terminal)
+owns the controls. Whether this helps first-time users remains open.
 
 Selected 2026-10-07: ordinary private local storage without device keys under
 [ADR 0017](../architecture/decisions/0017-personal-terminal-alpha.md).

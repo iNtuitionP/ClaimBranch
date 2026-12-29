@@ -742,6 +742,57 @@ class ArgumentWorkspaceTests(unittest.TestCase):
         self.t.screen = SimpleNamespace(getmaxyx=lambda: (38, 120))
         self.app.mouse_scroll = True
 
+    def test_selected_source_keeps_comparison_and_shows_the_measurement_once(self):
+        app = self.app
+        for size in ((80, 24), (120, 38), (180, 46)):
+            for key in app.nodes:
+                app.select(key)
+                frame = compose(app, *size)
+                box = graph_scene(app).boxes[key]
+                self.assertEqual((box.width, box.height), frame.graph_hits[key][2:])
+                text = " ".join(card_lines(app, key, box.width))
+                self.assertIn(app.title(key), text, (size, key))
+                if key == 'obs-1':
+                    self.assertEqual(text.count("0.4 percentage points"), 1)
+        app.select("obs-1")
+        content = app.nodes["obs-1"]["content"]
+        content.update(statement="A comparison against 10.4 percentage points.", title="Mask")
+        self.assertEqual("0.4 percentage points", card_lines(app, "obs-1", 30)[-1])
+        content.update(statement="An unexpectedly long result. " * 90)
+        lines = card_lines(app, "obs-1", 30)
+        self.assertTrue(lines[-2].endswith("…"))
+        self.assertEqual("0.4 percentage points", lines[-1])
+        content["statement"] = "0.4 percentage points gain. " + "Long detail. " * 90
+        text = " ".join(card_lines(app, "obs-1", 30))
+        self.assertEqual(1, text.count("0.4 percentage points"))
+        content.update(value="500", metric={"unit": "ms"}, statement="Baseline was 1,500 ms.")
+        self.assertEqual("500 ms", card_lines(app, "obs-1", 30)[-1])
+
+    def test_map_click_uses_the_visible_shared_occurrence(self):
+        from claimbranch.application.tui import panes
+        from claimbranch.application.tui_input import PrimaryClick
+        app, t = self.app, self.t
+        app.select("claim-pruning")
+        t.key(" ")
+        t.screen.getmaxyx = lambda: (52, 187)
+        frame = compose(app, 187, 52)
+        t._paint_layout = (187, 52, tuple(panes(app, 187, 52)), None)
+        t._paint_graph_context = t.graph_click_context()
+        t._argument_hits = frame.argument_hits
+        x, y, *_ = frame.graph_hits["obs-1"]
+        t.key(PrimaryClick(x, y))
+        self.assertEqual({"claim-pruning"}, app.collapsed)
+        self.assertEqual(("thesis", "claim-comparison", "obs-1"), app.selected_path)
+        self.assertIn("obs-2", [r.node_id for r in app.siblings()])
+
+    def test_wheel_at_limit_does_not_lose_selection_on_resize(self):
+        self.app.select("obs-1")
+        self.t.screen.getmaxyx = lambda: (52, 220)
+        before = compose(self.app, 220, 52)
+        self.t.key(Wheel(99, 13, dy=1))
+        self.assertEqual(before.graph_hits, compose(self.app, 220, 52).graph_hits)
+        self.assertIn("obs-1", compose(self.app, 80, 24).graph_hits)
+
     def test_assistant_tabs_are_presentation_only_and_bound_to_mouse_focus(self):
         from claimbranch.application.tui import panes
         from claimbranch.application.tui_input import PrimaryClick

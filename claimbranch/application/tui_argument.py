@@ -40,12 +40,15 @@ def split_card(app):
 
 
 def workspace(app, width, height):
+    return active_workspace(app) if width >= 80 and height >= 24 else None
+
+
+def active_workspace(app):
+    """Tab ownership survives a temporary fallback to the compact layout."""
     ui = getattr(app, "argument", None)
     chat = getattr(app, "graph_chat", None)
     if (
         ui
-        and width >= 80
-        and height >= 24
         and app.navigation == "graph"
         and app.lens == "argument"
         and (app.focus == "outline" or split_card(app))
@@ -90,6 +93,7 @@ class Argument:
         self.overlay = Overlay()
         self.top = 0
         self.pan = (0, 0)
+        self.pan_limit = None
         self.follow = True
         self.tree_scroll = False
         self.previous = None
@@ -173,7 +177,8 @@ class Argument:
             frame.argument_hits.append((x, 2, len(label), 1, ("tab", tab)))
         frame.put(2, 31, app.view["title"], "top_muted", max(0, frame.width - len(count) - 35))
         frame.put(2, frame.width - len(count) - 2, count, "top_muted")
-        self.draw_tree(frame, app, layout, rows)
+        returned = cli_context.returned if assistant and cli_context and getattr(recorded, 'embedded_terminal', None) else ()
+        self.draw_tree(frame, app, layout, rows, returned)
         if assistant:
             self.draw_assistant(frame, recorded, layout, cli_context)
             return
@@ -213,17 +218,17 @@ class Argument:
             detail = "All · A Pin / follow   D Detach / follow   ; t Return to CLI"
         else:
             f.box(x, 3, w, h, "Assistant", False)
-            f.put(6, x + 3, "Choose a CLI with ; t", "accent", w - 6)
-            f.put(8, x + 3, "Your CLI manages sign-in, tools and history.", "body", w - 6)
-            f.put(9, x + 3, "The enabled hook cites on submit.", "body", w - 6)
-            f.put(11, x + 3, "App chat is separate. Find it in ; ? actions.", "muted", w - 6)
+            f.put(6, x + 3, "Choose a CLI · Press ; then t", "accent", w - 6)
+            f.put(7, x + 3, "Type its number and press Enter.", "body", w - 6)
+            f.put(9, x + 3, "Your CLI manages sign-in, tools and history.", "body", w - 6)
+            f.put(10, x + 3, "The enabled hook cites on submit.", "muted", w - 6)
             hints = "F6 Argument   ; t LLM terminal   ↑↓ Siblings"
             detail = "Switching tabs sends nothing."
         f.put(layout.bottom, 2, hints, "top_accent", f.width - 4)
         f.put(layout.bottom + 1, 2, detail, "top_muted", f.width - 4)
         f.put(layout.bottom + 2, 2, app.message, "top_muted", f.width - 4)
 
-    def draw_tree(self, f, app, layout, rows):
+    def draw_tree(self, f, app, layout, rows, returned=()):
         w = layout.tree
         f.box(0, 3, w, layout.bottom - 3, "All", self.tree_focus and not f.terminal_focused)
         if app.collapsed:
@@ -238,19 +243,23 @@ class Argument:
         for y, row in enumerate(rows[self.top : self.top + cap], 5):
             k = row.node_id
             selected = row.path == app.selected_path
+            received = not selected and k in returned
             if selected:
                 f.fill(y, 1, w - 2, "selected")
+            elif received:
+                f.fill(y, 1, w - 2, "returned")
+                f.put(y, 1, "●", "returned")
             label = ("↗ " if row.reference else "") + app.node_label(k)
             end = w - len(label) - 4
-            x = max(1, min(2 + row.depth * 2, end - 10))
+            x = max(2, min(2 + row.depth * 2, end - 10))
             if not row.reference and app.children(k):
                 f.put(y, x, "▶" if k in app.collapsed else "▼", "accent")
             icon = "📌" if k == app.view["thesis_id"] else ICONS.get(app.nodes[k]["kind"], "📝")
             if app.nodes[k].get("draft"):
                 icon = "📝"
             f.put(y, x + 2, icon)
-            f.put(y, x + 5, app.title(k), "selected" if selected else "body", end - x - 6)
-            f.put(y, end, label, "selected_meta" if selected else "muted")
+            f.put(y, x + 5, app.title(k), "selected" if selected else "returned" if received else "body", end - x - 6)
+            f.put(y, end, label, "selected_meta" if selected else "returned" if received else "muted")
             mark, style = badge(row.edges)
             f.put(y, w - 2, mark, style)
             f.argument_hits.append((1, y, w - 2, 1, ("tree", row.path)))
@@ -304,20 +313,21 @@ class Argument:
         f.box(x, 3, w, end - 3, "ARGUMENT GRAPH", not self.tree_focus)
         editing = split_card(recorded)
         top = 4
+        legend = 4 if end < 21 else 5
         if not editing:
             at = x + 2
             for kind, mark in MARKS.items():
-                f.put(5, at, mark + " " + kind, kind)
+                f.put(legend, at, mark + " " + kind, kind)
                 at += len(kind) + 5
             if w >= 69:
-                f.put(5, at, "↗ Shared reference", "muted")
-            top = 7 + draw_authoring_controls(f, recorded, x + 2, 6, w - 4)
+                f.put(legend, at, "↗ Shared reference", "muted")
+            top = legend + 2 + draw_authoring_controls(f, recorded, x + 2, legend + 1, w - 4)
 
         # The editor crops the same scene. Do not rank, wrap or route again
         # using only the selected neighbors or the narrower editor width.
         width, height = w - 2, end - top - 2
         full_width = f.width - x - 2
-        app.graph_size = full_width, end - 9
+        app.graph_size = full_width, end - legend - 4 if editing else height
         scene = graph_scene(app)
         chosen = scene.boxes.get(app.selected_id)
         if not chosen:
@@ -333,6 +343,7 @@ class Argument:
         py = max(0, min(py, scene.height - height))
         if not editing:
             self.pan = px, py
+            self.pan_limit = max(0, scene.width - width), max(0, scene.height - height)
         left = x + 1
         paint_scene(f, app, scene, left, top, width, height, px, py)
         for key, rect in f.graph_hits.items():
@@ -357,9 +368,13 @@ class Argument:
         f.put(end - 2, x + 2, " · ".join(labels) or "No connections", "muted", w - 4)
 
     def pan_by(self, dx, dy):
-        self.follow = False
         x, y = self.pan
-        self.pan = max(0, x + dx), max(0, y + dy)
+        nx, ny = max(0, x + dx), max(0, y + dy)
+        if self.pan_limit is not None:
+            nx, ny = min(nx, self.pan_limit[0]), min(ny, self.pan_limit[1])
+        if (nx, ny) != self.pan:
+            self.follow = False
+            self.pan = nx, ny
 
     def go(self, app, peer):
         row = app.selected_row()
@@ -379,6 +394,8 @@ class Argument:
                 None,
             )
             path = occurrence.path[:-1] if occurrence else app._paths[peer]
+        if any(key in app.collapsed for key in path[:-1]):
+            path = next((r.path for r in app.rows() if r.node_id == peer), path)
         app.select(peer, path=path)
 
     def act(self, app, action):

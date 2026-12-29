@@ -10,6 +10,399 @@ last_reviewed: 2026-11-23
 This is a living plan. Keep `Progress`, `Surprises & Discoveries`, `Decision
 Log`, and `Outcomes & Retrospective` current as work proceeds.
 
+## G7 first-use feedback and repair
+
+Planned 2026-12-28 against main `a7c9cf3`. This is the product work following
+the public introduction in [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44).
+Use the [alpha feedback sequence](#alpha-feedback-and-publication-sequence)
+for its original human outcome and the [current README](../../../README.md)
+for available features. G7 belongs to the launch effort, separate from the
+older graph milestones G01–G06 and protected release gates.
+
+**Success for a researcher.** Open a paper, trace one observation to two
+claims, decide which claim to narrow and say why in their own words. On
+return, find that reason and pick up an unfinished idea. The researcher can
+also withhold judgment. Preserve the distinction between evidence, reasoning
+and proposed changes in the [product principles](../../product/product-spec.md#4-product-principles).
+The first iteration targets one observed source of friction.
+
+### Integrated terminal, graph and UX plan
+
+**Local outcome, 2026-12-29.** All 16 planned goals reached their local
+checkpoints. The owner then approved the focused card and single citation
+preview. Continue G7 feedback separately.
+
+**Approved workspace follow-up, 2026-12-29.** Four delivery steps.
+
+- [x] G1 (#45). Keep the selected statement readable with its units and
+  comparison. The pre-change click probe opened a folded owner of E1 and
+  replaced its visible sibling E2 with P1. A wheel event at the boundary
+  also lost E1 after resizing. Both probes now pass as tests. Preserve
+  compact siblings in the local lens. Opus 5.6 identified a false match
+  inside a grouped number and duplicate values on long statements. Both
+  reproduced, were fixed and passed re-review. All 108 focused checks passed.
+- [x] G2 (#46). Show a single reference and transient returned records.
+  The pre-change socket probe finished an obsolete read after a new hook
+  or detach. Stop that response and signal redraw on a valid final write.
+  Opus 5.6 found that moving to a private idea hid recent returns. Reproduced,
+  fixed and re-reviewed. All 91 focused checks passed, including PTYs.
+- [x] G3. One authorized synthetic question per signed-in client through
+  native noninteractive runs with generated hooks and read tools. Claude
+  Code 2.1.358 returned four pages and Codex 0.180.0 returned two. Both
+  identified the comparison claim and scoped the wording to mask seed 42
+  and the fixed split. Accepted history stayed unchanged. Separate loopback
+  runs verified human cancellation, draft saving and offline provenance
+  with unchanged manuscript and history. All 12 source ZIP checks passed.
+  These live answers were prose. They do not establish an automatic edit
+  or a physical terminal usability result.
+- [ ] G4. Publish alpha.8 only after the pull request passes hosted CI.
+  Check the published source archive and digest against the merged tree.
+  Use the [releases](https://github.com/iNtuitionP/ClaimBranch/releases)
+  and linked checks for the final publication state.
+
+**Research task.** The researcher can
+ask about a selected claim, follow shared evidence to a second claim, find
+a counterexample elsewhere in the paper and review a proposed change to
+the original claim. The researcher can explain the decision or defer it,
+then reopen the work with AI off. Keep `All + Argument` and `All + Assistant`
+as separate tabs. Use English interface text. Preserve the
+[existing terminal baseline](#embedded-terminal-fidelity-2026-12-28).
+
+The four batches below cover the 16 planned goals. GW0–GW6 are the graph
+access goals formerly called W0–W6 in discussion. The earlier
+[W1–W6 workspace delivery](#argument-workspace-integration) stays complete.
+Use the [shared graph design](../../designs/2026-09-22-episode-review.md#shared-graph-access-in-the-native-assistant)
+for the referenced tool schemas, client settings, scope and exclusions.
+Assume the reference interfaces work and exercise them in the first usable
+integration. Do not delay that integration for an alternative API contest.
+
+#### Batch 1 — Keep the question and target together
+
+- [x] **A0 · Capture the failures.** Add reproducible regressions in
+  `tests/application/test_terminal_fidelity.py` and the embedded PTY suite.
+  Exercise the actual input loop, not just direct key dispatch. Preserve
+  baseline evidence for the later resize, redraw and hook tests.
+- [x] **A1 · Route input to its visible owner.** In `tui.py` and
+  `tui_input.py`, click All and press D. The next hook must carry no
+  citation or edit turn. The same D typed in the CLI must remain text.
+  Repeat with a modal, paste, Korean input, focus transfer and child exit.
+- [x] **A2 · Preserve the submitted target.** In `tui_llm_terminal.py`,
+  exercise menu Enter, recalled prompts, repeated prompts, delayed and
+  reversed hooks, pin changes and reattachment. Check the first and last
+  callback. No question may acquire the other card or an extra edit turn.
+  A menu Enter alone does not prove submission. Allow conversation without
+  graph authority when the client cannot disambiguate. Prove a fresh
+  unambiguous question still succeeds.
+- [x] **GW0 · Define the read boundary alongside A0–A2.** Specify session
+  opt-in, graph scope, withdrawal, allowed fields, byte limits and independent
+  read and proposal lifetimes. Record the ADR extending the current
+  [citation decision](../../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md)
+  before personal access. No migration or whole-project dump.
+
+#### Batch 2 — Read a paper in a real Assistant session
+
+- [x] **A3 · Keep the CLI alive and hidden when appropriate.** Exercise
+  `tui_argument.py`, `tui.py` and `tui_embedded_terminal.py` at 120 columns
+  and 24 → 23 → 24 rows. Argument must never expose the hidden CLI or send
+  it keys. Restore the same process on return. Retry a failed picker,
+  revoke the old client generation and preserve user-added files.
+- [x] **GW1 · Build one read service.** Start with `PaperService.query` in
+  `paper_service.py` and a separate allowlisted projection. Derive it from
+  the verified graph, never from screen rows, note search or proposal output.
+  Test known private strings against every result field and search count.
+- [x] **GW2 · Implement the reference reads.** Enumerate, search and open
+  records, returning incident relations from either endpoint. Use
+  `replay_example('manual', paper=True)` to verify 10 nodes and 15 relationships
+  despite 7 visible nodes. Preserve all three parallel pairs. Verify units,
+  comparison and conditions in E1 and R1. Page the large capacity fixture
+  by bytes and count. Test truncation, oversized single records, denied
+  reads, empty results and revision changes between pages.
+- [x] **GW4 · Bind focus and retrieval.** Pass a verified focus first. Let a
+  general question discover an unrelated or disconnected record. Capture
+  returned IDs separately from the selection. Test a private selection,
+  explicit pin, stale pin, detach and session replacement. Reading must
+  leave the cursor and proposal state unchanged.
+- [x] **GW5 · Connect clients early.** As soon as GW1 works, wire one exact
+  read through `llm_terminal_client.py` and the session socket. Complete
+  the remaining tool calls with GW2 and GW4. Start Claude Code and Codex
+  with disposable settings and synthetic loopback replies. Inspect tool
+  discovery, actual calls, results, cancellation and cleanup. Check Gemini
+  independently where available. With MCP disabled, retain the existing
+  manual and single-card paths. Record a missing client as untested.
+
+**First demonstration.** Start at C1, find E1 and its producing run R1,
+then find C3 through the same observation without selecting C3. Close the
+CLI and reopen the paper. Confirm the reads created no accepted changes.
+Show this result before tuning the rest of the renderer.
+
+#### Batch 3 — Complete reasoning and interaction quality
+
+- [x] **A4 · Measure input and wakeups.** After A3, service keyboard, PTY,
+  pending writes, hook sockets and redraw deadlines without starving any.
+  Compare ready-hook dispatch with and without child output separately
+  from key-to-echo time. Keep the existing seven-key median below 100 ms.
+- [x] **A5 · Preserve the complete frame.** Compare color, text and cursor
+  against the full render through alternate screens, resize during a
+  synchronized update, scrolling, wrapped titles and wide characters.
+  Keep the complete render if a partial redraw leaves stale cells.
+- [x] **GW3 · Follow research relationships.** After GW2, verify paths,
+  evidence sharing, corrections, history, and direct or indirect impact.
+  Check `supports`, `challenges`, `qualifies`, `interprets`, `expresses` and
+  `part-of` separately. An unrun plan cannot support a claim. A reachable
+  claim need not change. Return evidence paths and scope limitations.
+- [x] **GW6 · Review a change after exploration.** After GW4 and GW5, ask
+  about A, read B and propose on A. Reject attempts to retarget or reuse
+  an expired proposal. Exercise create, edit, connect, disconnect and
+  remove through existing human review. Cancel once, save a reviewed
+  draft, reopen offline and inspect provenance and unchanged evidence.
+
+#### Batch 4 — Preview, test and return to research
+
+- [x] **A6 · Preview Assistant feedback.** In the existing English status
+  area distinguish keyboard focus, upcoming citation, last returned
+  reference and withheld context. Remove stale setup hints. Check hook
+  pending, connected, disabled and disconnected states.
+- [x] **A7 · Preview graph readability.** Check full focused text, units,
+  comparison, repeated values, click targets and help. Try the unused
+  Nearby area only when no siblings need it. Keep the graph structure,
+  colors, tabs and shortcuts. Show A6 and A7 together for the owner's
+  review before applying visible changes.
+- [x] **A8 · Repeat the research task.** Run the entire flow in both
+  native clients with synthetic replies and an AI-off control. Exercise
+  80×24, 120×38, 180×46, monochrome and the resize boundary. Include a
+  general question, a focused question, a conflicting result and a
+  reviewed proposal. Compare returned records with the graph and verify
+  manuscript bytes, history and saved drafts after reopening. Record
+  client versions, host, skips and remaining failures. Separate observed
+  researcher feedback under [G7](#g7-work-order) from automated results.
+
+2026-12-29 · 9 of 16 goals exercised locally. Five baseline failures
+included three deferred resize and wake regressions. A1 passed 48 tests,
+then overlapping hooks, menu approval and recalled prompts passed focused
+reruns. Hookless menu actions can leave mixed submissions ambiguous until
+relaunch. The original stale tab leak at 120×23 is covered. The last two
+red cases belong to A4 and A5. ADR 0042 records the read decision.
+The synthetic graph returned 10 nodes and 15 relations, including the
+observation shared by claim-pruning-detail and claim-comparison. Full paper
+capacity paging and the standalone helper passed. Claude Code 2.1.358 and
+Codex 0.180.0 invoked open_nodes against loopback replies with a synthetic
+hook reference. The default model in a fresh offline Codex home exposed
+no tools. The gpt-5.4 fixture exposed a namespaced tool. No model override
+in the product. Gemini unavailable. Scoped Opus reviews prompted fixes to
+path filtering, stale grants, mixed submissions, menu approval, history
+keys, oversized pages and Gemini variable forwarding.
+
+2026-12-29 · Before A8, 15 of 16 goals verified. A4 reduced median ready-hook
+dispatch without PTY output from 107.1 to 12.0 ms. With output the change
+was 10.0 to 12.0 ms. The separate seven-key picker echo check passed.
+A5 keeps the full frozen frame across a resize. GW3 distinguishes typed
+links from potential review paths. GW6 retained the cited target across
+reads and rejected cross-target edits. A6 and A7 were shown together
+using real frames at three sizes and illustrative assistant text.
+The alternate layout remains outside the application until owner feedback.
+A8 is the remaining integration check.
+
+2026-12-29 · A8 integration evidence. On arm64 macOS 27.3.1, Python
+3.13.15 and pyte 0.8.2, both native clients executed a generated submit
+hook and four MCP reads against isolated loopback responses. Each returned
+the expected IDs and keys for enumeration, search, exact lookup and
+directional review. The test driver proposed a reversal experiment,
+cancelled review, saved a draft and reopened offline. Manuscript bytes,
+accepted history and AI origin passed. This exercised the clients and
+graph review separately from model judgment. The Codex noninteractive
+fixture trusted only its disposable project and used a test-only hook
+trust override after verifying the sole generated command. The running
+product requires normal trust review. No live provider answer, Gemini,
+human IME or comprehension claim. The PTY harness also ran a synthetic
+client across 80×24, 120×38 and 180×46, with separate monochrome,
+resize and AI-off cases. 134 focused tests and 22 harness tests passed.
+The first full run loaded the prior ZIP budget and failed six packaging
+tests. All six passed after updating the inventory. The migration rerun
+took 28.69 s for registration and 3.02 s for replay. The clean rerun of
+`scripts/verify.py --scope alpha --scope harness` passed 209 contracts,
+1,792 alpha application tests and 22 harness tests with no skips.
+The focused 134-test rerun also covers the final changes to tool
+approval handling and attached private paths. Opus reviewed those fixes.
+When an approval yields no successful read, or several typed targets
+overlap without native submission IDs, a fresh CLI session can still be
+necessary. Do not infer that simulated provider responses demonstrate
+live model behavior or real researcher comprehension.
+
+**Execution and recovery.** Each goal gets an intent check, a failing
+case or baseline, implementation, result review, scoped Opus cross-review
+and a rerun after corrections. Record evidence and the remaining count in
+this plan. Continue independent goals if a client or review is unavailable.
+Resume at the first unchecked dependency. If the adapter fails, close its
+session, discard only unchanged generated configuration and keep native
+chat and the offline project usable. Do not send real research data.
+
+From the repository root with Python 3.13 and the optional pyte 0.8.2
+environment, start with the following checks. Add the new read contracts
+and client integration tests to the explicit run as they land.
+
+```sh
+PYTHONPATH=.:tests python3.13 -B -m unittest -q tests.application.test_tui_focus tests.application.test_terminal_fidelity tests.application.test_tui_embedded_terminal tests.application.test_tui_responsive tests.application.test_graph_edits
+python3.13 scripts/verify.py --scope docs
+git diff --check
+```
+
+At A8 also run `python3.13 scripts/verify.py --scope alpha` and the
+[terminal acceptance cases](../../validation/cases/saturation.md#102-paper-argument-workspace-oracles).
+Report missing optional coverage explicitly.
+
+### Embedded terminal fidelity (2026-12-28)
+
+Goal: preserve the user's native terminal and their choice of evidence at
+submission. Keep graph review, provenance and the offline path intact.
+Test in a temporary Python 3.13 environment with pyte 0.8.2, synthetic
+prompts and loopback replies. Keep client exercises off provider accounts.
+Limit external code review to scoped product code and synthetic scenarios.
+
+The three independent interrogate probes reproduced five failures on
+the local baseline. A 23→24 row resize hid focused input, application arrows
+lost their mode, two delayed hooks retargeted both unpinned and detached
+questions, and title wrapping removed the first terminal line. All retained.
+Run the corresponding regressions in tests/application/test_terminal_fidelity.py
+and repeat the real PTY checks at integration. Keep the existing native
+terminal opt-in and external fallback if the optional emulator is unavailable.
+
+- [x] T1 Preserve key intent and complete or reject a paste.
+- [x] T2 Bind input to a visible, live surface through resize and exit.
+- [x] T3 Preserve supported native colors and attributes.
+- [x] T4 Keep redraws coherent across updates, widths and title changes.
+- [x] T5 Route wheel input inside the CLI without moving the graph.
+- [x] T6 Withhold ambiguous or changed citations across delayed hooks.
+- [x] T7 Reclaim unchanged generated scaffolding after session shutdown.
+- [x] T8 Compare both clients and run regressions, review and docs checks.
+
+**Integration notes.** Three separate baseline checkouts covered editing
+and redraw, key ownership and delayed hooks. Two independent Codex reviews
+and one Opus review substituted for the unavailable Cursor review runners.
+The implementation keeps the native child PTY inside the app. Its output
+still passes through pyte and curses. No provider response parser or graph
+write path was added. In the final Opus review, four additional cases led to
+tests for repeated menu Enter, graph CR/CRLF paste, lost paste terminators,
+and scroll regions above a fixed composer. Native menu actions and prompt
+submissions can share the same keys. The Enter check is conservative and
+cannot supply a provider-side request ID. External terminals still use the
+current selection at hook time. See the
+[linked terminal workflow](../../development/workflow.md#linked-ai-terminal).
+
+On macOS, exercised Claude Code 2.1.358 and Codex CLI 0.180.0 with isolated
+homes, synthetic Korean text and local streaming responses. Both displayed
+the final marker. The Claude fixture also saw an early connection close
+on an auxiliary stream. Compared visible text and cursor coordinates for
+678 completed frames across five captures against xterm.js, including a
+resize. The reference was clipped to the visible width after narrowing.
+No differences in those comparisons. The additional outer curses PTY
+comparison matched visible text on 493 completed fixed-size frames.
+Excluded in-progress synchronized updates, where the display intentionally
+holds the previous frame. Color tests check supported pairs and attribute
+fallback, not pixel equality. The tests cover scroll, selection, consent
+and cancellation without sending a real research question. They do not
+certify other terminal hosts, input methods, CLI versions or providers.
+
+Verification on 2026-12-28 used Python 3.13 with the optional emulator.
+The broader TUI, graph edit and personal project run passed 695 of 697.
+The two failed cases passed on targeted rerun after adding the missing
+nonl operation to the test double and restoring the small-screen save
+status heading. The full 697 were not run again. The terminal fidelity,
+embedded client and focus modules passed all 60 cases after the hook
+changes. Run these explicitly with pyte installed, as the default alpha
+selection does not include every optional terminal case. The documentation,
+whitespace and runtime resource checks also passed.
+
+### G7 work order
+
+- [x] **G7.1 Reproduce the public starting point.** Start now, independently
+  of recruiting. Follow [Quick start](../../../README.md#quick-start) from
+  a clean single-branch checkout in a fresh directory. Record revision,
+  OS, Python, terminal and size. Compare the first screen with the public
+  walkthrough. Check whether the session boundary, different example and
+  AI-off state are visible before someone writes. Follow
+  [Your own paper](../../../README.md#your-own-paper) with a disposable
+  Git/LaTeX paper and private work directory outside Git. Cancel once,
+  create, connect a thought, close and reopen. Compare the manuscript bytes,
+  work location and restored content. Record the first unexpected step
+  and its recovery, including missing prerequisites.
+- [ ] **G7.2 Observe first use.** In parallel with G7.1, use voluntary
+  feedback from the G6 outreach target of three researchers. Start with
+  the public link alone. Ask what they expect to persist and where they
+  would begin. Then give them a prepared disposable personal paper with
+  shared evidence and a different example from the launch video. Offer
+  the paper even if installation failed and report the help separately.
+  Ask “What did the experiment show? Which sentence would you change,
+  if any, and why?” Then ask them to leave a question and find their work
+  after reopening. Withhold the expected links and shortcut hints until
+  they need help. Use the [personal feedback tasks](../../validation/cases/saturation.md#personal-alpha-feedback-tasks)
+  for scientific content and [graph checks](../../validation/cases/saturation.md#102-paper-argument-workspace-oracles)
+  for observation criteria. Keep dated key sequences out of the participant prompt.
+- [x] **G7.3 Select one problem.** Compare expected and actual behavior on
+  the same build. Separate missing documentation, environment/setup,
+  interaction, and loss of scientific meaning. Prioritize any reproducible
+  loss, unintended disclosure, wrong attribution or silent acceptance
+  immediately. Next tackle inability to finish or resume, then repeated
+  confusion or effort. Break ties by independent reports, then earliest
+  affected step. One reproducible blocker is enough to act. Record the
+  chosen failure, competing explanation and a minimal synthetic reproducer.
+  If no failure is supported, record what remains unknown and the next
+  focused observation instead of inventing a feature.
+- [ ] **G7.4 Repair and repeat.** Check the planned fix against the
+  researcher outcome first. Reproduce the failure before editing. For a
+  guide problem replay the changed instructions from a clean start. For a
+  product defect add a failing regression, implement the smallest fix,
+  inspect the resulting state and repeat the same task. For interaction
+  changes use the [UI/UX harness](../../development/uiux-harness.md).
+  Obtain the requested independent Opus review of the scoped diff and
+  synthetic evidence, resolve findings and rerun affected checks. Record
+  unavailable review explicitly. Give the original reporter or another
+  first-time user the task without extra hints. Report technical repair
+  and observed user outcome separately.
+
+### G7 evidence and limits
+
+For each attempted step record the build, task, first hesitation or exit,
+expected versus actual result, help given, and outcome (independent,
+assisted, stopped or untried). Record time to first graph and first saved
+idea when available. Compare like tasks before and after, with counts
+and denominators. Flag prior exposure on repeat. Keep only anonymized
+observations and synthetic examples. No background analytics, private
+papers, chat transcripts, account identifiers or comprehension scores.
+An increase in stars or a successful process exit cannot establish learning.
+
+Choose additional paths according to the report. For existing-paper
+migration, use [original-ledger preparation](../../development/workflow.md#original-ledger-text-preview-v2)
+with a small synthetic ledger. Separate a valid dry run from confirmed
+registration, correction history and reopen. For the
+[linked terminal](../../development/workflow.md#linked-ai-terminal), check
+selection versus submission, cancellation, dismiss versus keep, and
+whether a saved draft remains distinct from an accepted change. Use a
+controlled client first. A live submission needs separate authorization.
+Neither path blocks the manual loop. Preserve originals on failure, start
+retries in fresh disposable directories and keep unknown outcomes open.
+
+Run from the repository root with Python 3.13. For the initial terminal
+comparison use the following focused checks from a POSIX shell.
+
+```sh
+python3.13 -m claimbranch doctor
+suite=application.test_tui_terminal.TerminalProcessTests
+PYTHONPATH=tests python3.13 -B -m unittest -v \
+  "$suite.test_all_sibling_navigation_in_actual_terminal" \
+  "$suite.test_personal_init_writing_resize_restart_without_device_keys" \
+  "$suite.test_private_thought_on_shared_reference_survives_restart" \
+  "$suite.test_personal_result_record_correction_next_question_and_restart"
+python3.13 scripts/verify.py --scope docs
+```
+
+For the selected repair add affected tests from the
+[workspace matrix](#argument-workspace-integration) and a real terminal
+replay at the reported size. Before a release claim follow the existing
+[delivery checks](#github-manual-release-implementation-order). Mark G7
+complete only with evidence for the original obstacle, the change and
+the independent retry outcome. Carry remaining reports to the next
+iteration. Publication and outreach are separate decisions.
+
 ## Argument workspace integration
 
 Planned 2026-12-24 from the approved offline design and GitHub main
@@ -5849,6 +6242,69 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-29 — Implemented terminal routing, shared scientific reads and
+  client adapters. See [integrated verification](#integrated-terminal-graph-and-ux-plan)
+  for goal status, limits and remaining work.
+
+- [x] 2026-12-29 00:30 KST — Reconciled the [integrated plan](#integrated-terminal-graph-and-ux-plan)
+  with the local changes over `a7c9cf3`. Planning and baseline replay only.
+  At baseline all 16 implementation goals were open.
+
+- [x] 2026-12-28 17:14 KST — G7 linked terminal follow-up. The owner's
+  practice launcher lacked pyte in its interpreter and the GUI process
+  lacked the installed CLI directory on PATH. Reused an existing isolated
+  interpreter and corrected the local launcher. Confirmed All and the
+  numbered Claude Code and Codex choices together in iTerm at 120×32.
+  Documented the [launch environment](../../development/workflow.md#linked-ai-terminal).
+  The installed clients and the system Python are unchanged.
+- [x] 2026-12-28 17:14 KST — Fixed the keyboard-only wait in the embedded
+  event loop. The regression failed before the change. Opus flagged split
+  input and readiness handling. Reproduced lost UTF-8 with a nonblocking
+  first read, added a short continuation interval and reran the local
+  check. Embedded, focus and selected personal, resize, paste and signal
+  PTY checks passed (51 tests). No provider submission.
+
+- [x] 2026-12-28 16:51 KST — G7.4 engineering work. The initial regression
+  reproduced the missing interactive details path. Added a compact review
+  and explicit details request. Opus 5.6 reviewed the scoped diff and
+  synthetic observations. Addressed its four findings on escape notation,
+  forgiving details input, configured-provider disclosure and tests for
+  details followed by creation and for literal inputs. Exact `create`
+  remains required. Personal project and label anchor modules plus the
+  four G7 terminal tests passed locally (53 tests, no skips).
+- [ ] G7.4 independent retry awaits first-use feedback. Check whether the
+  researcher can identify what is saved and where, then resume a thought.
+  Record assistance and prior exposure. No public deployment in this step.
+
+- [x] 2026-12-28 16:46 KST — G7.2 preparation only. Tested a disposable
+  CPU A cache example based on the personal feedback tasks through
+  preflight, registration and reopening on the clean checkout. Seven
+  synthetic AI-origin records map 33 leaves with zero unresolved items.
+  One observation supports a repeated-key claim and qualifies a second
+  claim about first requests. Prepared separate participant and facilitator
+  prompts outside the repository. Live observations remain at 0/3.
+- [x] 2026-12-28 16:46 KST — G7.3 selected the creation preview below.
+
+- [x] 2026-12-28 16:43 KST — G7.1. Cloned the public single-branch main
+  at `a7c9cf3` into a new directory. On macOS 26.5.1 arm64 with existing
+  Python 3.13.15, doctor reported ready. The 100×30 xterm-256color PTY
+  showed the pruning paper, AI OFF and session only. Arrows and Enter
+  opened a claim. At 120×38 the README paper example with a disposable
+  LaTeX label accepted Enter to cancel and left the work directory empty.
+  Retried, confirmed and saved a private question with Add node. Its
+  related-to link, text and selection returned at 100×30. The manuscript
+  matched byte for byte. This was an automated Mac walkthrough.
+- [ ] 2026-12-28 16:43 KST — G7.2 has zero first-use reports per the
+  owner. Keep human observation open while investigating the technical
+  finding. Do not count the walkthrough as a participant.
+
+- [x] 2026-12-28 16:39 KST — Planned [G7](#g7-first-use-feedback-and-repair)
+  after #44. On macOS at `a7c9cf3`, doctor reported personal readiness
+  and the four listed terminal methods passed across two local invocations.
+  A separate Mac encrypted-project test also passed outside this baseline.
+  These checks used the existing checkout. Clean setup and first-use
+  observations remain open in the four work items above.
+
 - [x] 2026-12-25 — Prepared the English introduction and six existing
   synthetic walkthroughs for [#44](https://github.com/iNtuitionP/ClaimBranch/pull/44).
   Trace one observation across claims, ask for a subclaim and compare a
@@ -10586,6 +11042,33 @@ The executable milestone names used throughout this plan are:
 
 ## Surprises & Discoveries
 
+- 2026-12-29 — The new terminal palette and graph projection added two
+  Python modules. The 188-member artifact check correctly stopped packaging
+  before publication. The inventory now checks for both modules and exactly
+  190 members. All existing byte budgets remain in force.
+
+- 2026-12-29 — Replayed the synthetic graph, citation and capacity probes.
+  Outgoing-only traversal from the thesis found one of ten nodes. Keying
+  by endpoint pair lost three of fifteen relationships. A private note
+  affected TUI search. Reusing `cite` twice after one simulated Enter queued
+  proposals for two targets. The capacity fixture from
+  `tests/application/paper_capacity_fixture.py` with corrections off and two
+  episodes produced a 964,532-byte view. The current message serializer
+  returned null. Splitting only the 643-node, 898-relation index into
+  64-item pages preserved all 1,541 entries in 25 pages. These observations
+  do not certify full records over MCP.
+
+- 2026-12-28 — A short paper title, thesis, question and section label
+  produced 94 lines of JSON before the interactive creation prompt at
+  `a7c9cf3`. At 120×38 the visible tail was largely unused capacity.
+  Neither the proposed thesis nor work destination remained in view.
+
+- 2026-12-28 — The launch video and one-session demo use different papers
+  as disclosed in the README. The earlier UC-1 script starts with a bare
+  semicolon, while the current personal terminal test opens actions with
+  `;` then `?`. Both are candidates for observation. Neither establishes
+  the cause of a new user's difficulty.
+
 - 2026-12-24 — On the manual paper fixture, Right on a shared reference
   changed the selected path. At 80×24 the existing layout returned a
   single 78×18 outline. Direct inspection confirmed the closed v1 view
@@ -11670,6 +12153,33 @@ The executable milestone names used throughout this plan are:
 
 ## Decision Log
 
+- 2026-12-29 — [ADR 0042](../../architecture/decisions/0042-session-graph-reads.md)
+  separates on-demand retrieval from the original edit capability. The
+  app keeps existing tab layouts and user-selected native models.
+
+- 2026-12-29 — Adopt the reference read interfaces and native client
+  configuration as the initial assumption. Prioritize one working
+  focus-to-evidence path ahead of a tool-design comparison. Keep
+  ClaimBranch-specific scientific semantics, disclosure and human review
+  in the graph service. The [design](../../designs/2026-09-22-episode-review.md#shared-graph-access-in-the-native-assistant)
+  identifies the source for each interface and the necessary adaptations.
+
+- 2026-12-28 — G7.3. Reproduce with the README section label, short
+  answers and a 120×38 or 80×24 terminal. The confirmation obscures the
+  paper and destination because `project_commands.py` prints the full
+  dry-run serialization before branching on mode. This happens even
+  with short paths and fewer than ten words per field. The demo already
+  identifies session-only use and AI status. No user report establishes
+  that a different demo topic or a missing feature blocks use.
+  Prioritize an interactive review of exactly what will be created.
+  Keep full details available, the dry-run JSON contract, explicit
+  confirmation, source recheck and no-write cancellation. Test exact
+  long inputs separately from the short 80×24 readability target.
+
+- 2026-12-28 — Keep G7 centered on one observed failure in the research
+  workflow. Start reproduction alongside recruiting. Use the optional
+  linked AI or import path when implicated by a report.
+
 - 2026-12-24 — Preserve the existing typed endpoint uniqueness rule for
   saved private links. It supports stable selection across list changes
   without an extra link-ID migration. Plan a separate version for the
@@ -12673,6 +13183,35 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- 2026-12-29 — Confirmed disclosure and recovery with synthetic records.
+  A returned relation does not establish that a researcher understood or
+  adopted it. The [integrated plan](#integrated-terminal-graph-and-ux-plan)
+  distinguishes local verification from G7 user feedback.
+
+- 2026-12-29 — Existing five-module baseline passed 107 tests under
+  Python 3.13 with pyte. Claude Code 2.1.358 advertised `--mcp-config`.
+  Codex CLI 0.180.0 listed a disposable server from a launch override
+  without writing config.toml. Its help marks that override deprecated.
+  Gemini CLI was absent. No graph tool invocation or client interoperability
+  was established by this planning check.
+
+- G7 Assistant — On the synthetic 120×32 macOS PTY, measured from a key
+  write to the output chunk showing that character in the picker, waiting
+  for each echo. Median across 16 keys fell from 111.85 ms to 14.55 ms.
+  The final run also displayed all seven Hangul syllables sent with a
+  3 ms gap inside each character. These are local input observations.
+  They do not measure remote model response or every client renderer.
+
+- G7 technical comparison — Replayed the same short inputs in a separate
+  copy of the public checkout with the candidate CLI file. The interactive
+  review went from 94 JSON lines to 13 summary lines before the prompt.
+  Both paths, manuscript label and three authored fields stayed visible at
+  80×24. Details returned to the summary. Cancel left no files. After
+  details and creation the selected thought and its link survived reopening
+  at 100×30 and the manuscript bytes matched. With a fixed project ID the
+  old and new 94-line dry-run outputs matched byte for byte. This covers
+  a local macOS PTY. Linux and independent human retry remain unobserved.
 
 - W6. The six workspace implementation units now have separate commits. The
   private disposable view can be replaced without restoring authority. Current

@@ -146,10 +146,15 @@ class PersonalProjectTests(unittest.TestCase):
             self.assertTrue(available(workspace)); self.assertFalse(workspace.paper.ai_available)
             workspace.keep_draft('내 판단','내 이유'); workspace.recovery.save(workspace)
             return 0
-        with redirect_stdout(io.StringIO()), patch('sys.stdin.isatty',return_value=True), \
+        with redirect_stdout(io.StringIO()) as out, patch('sys.stdin.isatty',return_value=True), \
              patch('sys.stdout.isatty',return_value=True), patch.dict(os.environ,{'TERM':'xterm-256color'}), \
-             patch('builtins.input',return_value='create'), patch('socket.socket',side_effect=AssertionError('no network')), \
+             patch('builtins.input',side_effect=['', 'create']), patch('socket.socket',side_effect=AssertionError('no network')), \
              patch('claimbranch.application.tui.run_terminal',side_effect=inspect):
+            self.assertEqual(0,main(self.arguments()+['--provider-directory',str(config)]))
+            self.assertIn('my/personal-model', out.getvalue())
+            self.assertIn('Provider configured, no request sent', out.getvalue())
+            self.assertNotIn('AI off', out.getvalue())
+            self.assertEqual([], list(self.directory.iterdir()))
             self.assertEqual(0,main(self.arguments()+['--provider-directory',str(config)]))
             self.assertEqual(0,main(['project','open','--directory',str(self.directory),'--provider-directory',str(config)]))
         self.assertTrue(all(not c.enabled and c.store._dir is None for c in connections))
@@ -225,6 +230,54 @@ class PersonalProjectTests(unittest.TestCase):
         self.assertEqual([], list(self.directory.iterdir()))
         self.assertEqual(self.source, (self.paper / 'paper.tex').read_bytes())
 
+    def test_paper_init_reviews_both_paths_and_question_at_confirmation(self):
+        from claimbranch.application.tui_model import cell_width
+        manuscript = self.paper / 'paper.tex'
+        source = b'\\section{Results}\\label{sec:results}\nMeasurements.\n'
+        manuscript.write_bytes(source)
+        args = self.arguments() + ['--profile', 'paper', '--label', 'sec:results']
+        reviews = []
+        def inspect(prompt):
+            reviews.append(out.getvalue() + prompt)
+            out.seek(0)
+            out.truncate()
+            return ' Details ' if len(reviews) == 1 else ''
+
+        with redirect_stdout(io.StringIO()) as out, patch('sys.stdin.isatty', return_value=True), \
+             patch('sys.stdout.isatty', return_value=True), patch.dict(os.environ, TERM='xterm'), \
+             patch('builtins.input', side_effect=inspect):
+            self.assertEqual(0, main(args))
+        first, details = reviews
+        self.assertTrue(details.endswith(first))
+        for value in ('My study', '훈련 조건에 따라 결과가 달라진다.', '어떤 조건에서 재현될까?',
+                      'sec:results', 'anchor', str(self.paper), 'paper.tex', str(self.directory),
+                      'read-only', 'unencrypted', 'AI off', 'details', 'create', 'cancel'):
+            self.assertIn(value, first)
+        self.assertNotIn('"history-bytes"', first)
+        self.assertIn('"history-bytes"', details)
+        self.assertLessEqual(sum(1 + cell_width(line) // 80 for line in first.splitlines()), 22)
+        self.assertEqual([], list(self.directory.iterdir()))
+        self.assertEqual(source, manuscript.read_bytes())
+
+    def test_long_thesis_is_complete_and_source_changed_during_review_is_refused(self):
+        args = self.arguments()
+        thesis = 'Measured only. ' * 30 + 'Scope ends here.'
+        args[args.index('--thesis') + 1] = thesis
+        manuscript = self.paper / 'paper.tex'
+        changed = self.source.replace(b'Unfinished', b'New text')
+
+        def confirm(prompt):
+            self.assertIn(thesis, out.getvalue())
+            manuscript.write_bytes(changed)
+            return 'create'
+
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()), \
+             patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
+             patch.dict(os.environ, TERM='xterm'), patch('builtins.input', side_effect=confirm):
+            self.assertEqual(1, main(args))
+        self.assertEqual([], list(self.directory.iterdir()))
+        self.assertEqual(changed, manuscript.read_bytes())
+
     def test_cancel_creates_no_project_or_key(self):
         with redirect_stdout(io.StringIO()), patch('sys.stdin.isatty', return_value=True), \
              patch('sys.stdout.isatty', return_value=True), patch.dict(os.environ, {'TERM': 'xterm-256color'}), \
@@ -232,6 +285,21 @@ class PersonalProjectTests(unittest.TestCase):
             self.assertEqual(0, main(self.arguments()))
         native.assert_not_called()
         self.assertEqual([], list(self.directory.iterdir()))
+
+    def test_review_escapes_controls_preserves_path_and_requires_exact_create(self):
+        args = self.arguments()
+        args[args.index('--thesis') + 1] = 'Test $\\alpha$\n\x1b[31m\u202eEnd'
+        destination = self.root / 'cafe\u0301'
+        destination.mkdir(mode=0o700)
+        args[args.index('--directory') + 1] = str(destination)
+        with redirect_stdout(io.StringIO()) as out, patch('sys.stdin.isatty', return_value=True), \
+             patch('sys.stdout.isatty', return_value=True), patch.dict(os.environ, TERM='xterm'), \
+             patch('builtins.input', return_value='create '):
+            self.assertEqual(0, main(args))
+        self.assertIn(str(destination), out.getvalue())
+        self.assertIn(r'Test $\\alpha$\n\x1b[31m\u202eEnd', out.getvalue())
+        self.assertIn('one backslash', out.getvalue())
+        self.assertEqual([], list(destination.iterdir()))
 
     def test_public_create_and_open_keep_writing_without_native_code(self):
         created_history = []
@@ -244,7 +312,7 @@ class PersonalProjectTests(unittest.TestCase):
             return 0
         with redirect_stdout(io.StringIO()), patch('sys.stdin.isatty', return_value=True), \
              patch('sys.stdout.isatty', return_value=True), patch.dict(os.environ, {'TERM': 'xterm-256color'}), \
-             patch('builtins.input', return_value='create'), patch('claimbranch.application.work_cipher.MacWorkCipher') as native, \
+             patch('builtins.input', side_effect=['details', 'create']), patch('claimbranch.application.work_cipher.MacWorkCipher') as native, \
              patch('claimbranch.application.tui.run_terminal', side_effect=write):
             self.assertEqual(0, main(self.arguments()))
         native.assert_not_called()

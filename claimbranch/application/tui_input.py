@@ -4,6 +4,10 @@ import re
 import sys
 
 
+MAX_INPUT_BYTES = 256 * 1024
+CITATION_KEYS = frozenset({"A", "D"})
+
+
 @dataclass(frozen=True)
 class Wheel:
     x: int

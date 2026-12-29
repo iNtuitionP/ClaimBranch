@@ -736,6 +736,43 @@ same IDs. Change the source or candidate to force a conflict. Revert to a
 private backup and verify the binding, original source, unverified attribution
 and recorded history.
 
+Select E1 through its comparison claim with the pruning branch folded.
+Check its unit, comparison and visible sibling after resizing to 80×24.
+In Assistant, deliver a page across two socket writes. Only a completed
+page for the same question and revision may briefly mark visible records.
+Repeat with a new hook, detach and a revision change between writes.
+Verify the marks expire without typing and the selected row stays distinct.
+
+In the embedded picker at 120×32, wait for each of seven separate keys
+to echo before typing the next one. Check that the median local echo
+arrives before the 100 ms idle tick. Split a Korean character across
+two writes 3 ms apart and verify that it appears intact. Clear the line,
+close the picker and check terminal restoration. Separate local echo
+from provider latency.
+
+Replay a synchronized redraw in fragments, including a Korean prompt,
+a color change and a variation selector. Check the complete frame and
+cursor after release and timeout. Wrap the citation title with a live
+question at row one. Keep its first line. In the CLI body, check wheel
+coordinates with SGR reporting and local scrollback without it. Resize below
+the visible input threshold and verify the child receives no hidden input.
+Check Ctrl+J separately from Enter and reject an oversized paste in full.
+
+In a disposable embedded session, exercise the [graph read contract](../../../tests/application/test_native_graph_reads.py).
+Verify the default supplies no context ID. With graph reads enabled, cite
+claim-pruning-detail, open obs-1, then find run-accuracy and claim-comparison
+without moving the cursor. Check that changing the returned record is
+refused until separately cited. A delayed, stale, private or detached
+question grants no new reads. Review a proposed change on the original
+card, reopen offline and verify provenance, evidence and manuscript bytes.
+Repeat with the standalone client, empty results and large pages. Never
+infer human understanding or scientific validity from a returned record.
+
+Delay the hook past unpin or reattachment and a second question. No earlier
+question may acquire the new card. Close the picker and check that only its
+unchanged generated folder is removed. Preserve edits and additional files.
+See [terminal regressions](../../../tests/application/test_terminal_fidelity.py).
+
 Start an embedded local client. Switch tabs twice with the same process,
 select a private idea, submit through the hook and expect no citation or edit
 turn. Repeat with a verified explicit pin, then detach. Cite A, move to B and
@@ -1850,6 +1887,21 @@ return reproduces saved bytes; old checkpoint/frame readers refuse the new forma
 Existing legacy goldens remain unchanged. Paper profiles continue refusing
 provider use before credentials/dispatch. Synthetic verification does not establish
 actual private-source conversion fidelity or user benefit.
+
+#### Personal project creation review
+
+Use the [personal setup](../../development/workflow.md#personal-project-writing-in-the-terminal)
+with a short thesis, question, two short paths and a section label at
+80×24. At the confirmation prompt check that both paths, anchor, label,
+project text, unencrypted storage and AI state are visible. Verify complete
+long text separately. Inspect details, return and cancel. No file appears
+in the work directory. A changed manuscript must prevent creation even
+after exact confirmation. With unchanged input, create, save a private
+thought and reopen. The manuscript must match the original bytes.
+Run the same input with `--dry-run` and explicit fields to check JSON
+independently. For an episode with a provider, verify readiness disclosure
+before confirmation and no dispatch. None of these checks requires a live
+model or establishes human understanding.
 
 #### Personal-alpha feedback tasks
 

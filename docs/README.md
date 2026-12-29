@@ -11,7 +11,8 @@ in-progress material visibly different.
   [validation case](validation/README.md); use the
   [UI/UX harness](development/uiux-harness.md) for design exploration and review.
 - Current scope and sequencing: [active execution plans](plans/active/README.md)
-  -> [alpha feedback and publication sequence](plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#alpha-feedback-and-publication-sequence).
+  -> [integrated terminal, graph and UX plan](plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#integrated-terminal-graph-and-ux-plan)
+  within [G7 first-use feedback and repair](plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#g7-first-use-feedback-and-repair).
   Current UI feedback is scoped by the
   [responsive terminal reading plan](plans/active/2026-08-04-claimbranch-v1-and-gpu-systems.md#responsive-terminal-reading-implementation-plan):
   Herdr trackpad input, available-width graphs, content-bearing cards, readable

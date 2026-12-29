@@ -862,15 +862,41 @@ a Python 3.13 virtual environment and run its Python with
 Without the emulator the launcher uses an available Herdr or tmux split, or
 Terminal.app on macOS.
 
-Choose Claude Code, Codex or Gemini CLI from the installed commands. The
-selected CLI uses its regular login, API credentials, model and tools. The
+Type the number shown next to your CLI and press Enter. For example, if
+you see `1  Claude Code`, enter `1`. The picker numbers only the programs it
+finds. If the list is empty, check `command -v claude`, `command -v codex`
+or `command -v gemini` in the shell you use to launch ClaimBranch. A launcher
+started from the desktop may have a different PATH. If Claude Code is in
+`$HOME/.local/bin`, include that directory in the launcher's PATH before
+starting ClaimBranch. Reopen the project with the Python that has pyte.
+
+The selected CLI uses its regular login, API credentials, model and tools. The
 embedded process inherits the launch environment. If Claude Code asks whether
 you trust the session folder, review its hook prompt and select **Yes, I trust
 this folder** to continue. On Claude Code 2.1.333, Enter on the default **No,
 exit** returns to the picker. The picker reports how the CLI exited and lets
 you try again. Type `q` at the picker to close it.
 
-The built-in panel shows **Next citation** and the card title above the CLI.
+The embedded panel displays the CLI's own output. Colors use the host's
+available palette. Set `NO_COLOR=1` for a monochrome session. Scroll over
+the CLI body to use the client's SGR mouse reporting when enabled. Otherwise
+the primary screen keeps up to 300 scrolled lines in memory. Type to return to
+live output. Alternate screens without mouse reporting have no local history.
+
+Enter passes a carriage return to the client. Ctrl+J passes a line feed.
+The client decides how to interpret each. The panel accepts bracketed pastes
+up to 256 KiB and refuses interrupted or oversized pastes. Use a client
+with bracketed paste enabled for multiline text. If the pane is hidden,
+restore it before typing.
+
+Closing the embedded picker removes the generated hook and skill directory
+only when its contents are unchanged. Extra files or changed entries keep
+the directory in place. External terminal folders, earlier sessions and
+the CLI's own account files and conversation history are outside this cleanup.
+
+The built-in panel shows the next `@id` and its title on one line above the
+CLI. **Pinned** keeps that target while you browse. **No citation** means
+the current selection supplies no card.
 Use **; ? → Inspect next LLM citation** to read the allowed excerpt and
 its revision. The preview shows whether the citation is pinned.
 The highlighted panel title and the keyboard footer show where typing goes.
@@ -879,17 +905,78 @@ question. For example, ask about a claim, move the graph cursor to a run, then
 ask about the method in the same terminal. The second turn carries the run’s
 `@id`, scientific excerpt and revision. With an external CLI, the graph footer
 previews the reference.
+
+Wait for the hook before changing cards. In the embedded panel, a selection
+change between Enter and the hook can withhold the citation for that question.
+The hook still lets the CLI send the question. Check the CLI's citation
+message for the actual turn. Menu choices also use Enter and may cause a
+conservative refusal. Pin the intended card before continuing or reopen the
+CLI to reset pending entries. External clients use the selection at hook time.
+
 To keep discussing a particular node while browsing, press **A** on it. Press
 **A** again anywhere in the graph outline to resume following selection. A stale
 pin supplies no citation. This linkage applies to CLIs started in the linked
 terminal. Codex may ask about folder trust first, then offer **Review hooks**.
 Inspect the session's ClaimBranch `UserPromptSubmit` hook before trusting it.
-In a running Codex session, open the same review with `/hooks`. The graph
-shows **LLM hook pending** until it receives a
+In a running Codex session, open the same review with `/hooks`. For external
+terminals the graph shows **LLM hook pending** until it receives a
 submit-hook request. A disabled hook leaves the conversation without automatic
 citations. Selected scientific text, ID, revision and source signals can enter
 the CLI's history and its provider's context. Manuscript anchors and critique nodes share their ID and kind only. An unavailable citation is indicated in the hook response.
 [Cursor citation boundary](../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md)
+
+**Optional scientific graph access.** With the emulator installed, enable
+on-demand reads for embedded clients in one app invocation. For example,
+from this checkout with the virtual environment described in the README:
+
+```sh
+CLAIMBRANCH_GRAPH_READ=1 .venv/bin/python -m claimbranch demo tui --navigation graph
+```
+
+For your own work, prefix your usual `project open` command the same way.
+Use the setting only if the CLI and its provider may receive the scientific
+content of this project, including folded and disconnected records. The
+CLI can retain this information in history. Do not export the setting in
+your shell profile. Omit it to return to the single-card default. External
+terminal fallback stays single-card. No project or global CLI configuration
+change is required. The CLI may ask you to review its hook and tool server.
+
+In **All**, a green **●** briefly marks visible records returned to the
+linked client. The selected row retains its own highlight. A marker means
+the client received a record, possibly just its identity. It cannot tell
+you whether the model used it. The tree stays folded where you left it.
+
+Select a claim and ask *Which other claim uses this evidence? Open the
+original experiment and compare the conditions before suggesting a change.*
+The hook includes a `context_id` with the cited card. All three MCP tools
+require this reference. The tools can also be called with the session helper
+by passing the same JSON arguments on standard input to
+`"$CLAIMBRANCH_GRAPH_PYTHON" -I "$CLAIMBRANCH_GRAPH_HELPER" read open_nodes`
+or substituting the other tool names. Keep client keys out of prompts.
+
+- `read_graph` returns an index of the current project, episode, branch and
+  revision. Start with `observationLimit` set to zero for a compact overview.
+  `entityTypes` filters by record kind. The counts describe allowed fields.
+- `search_nodes` matches `query` in permitted names, types and field text.
+  `limit` restricts matched entities. Each selected entity retains its links.
+- `open_nodes` takes exact IDs in `names`. It returns incident links in
+  both directions. Set `impactDepth` to 1, 2 or 3 for possible review paths
+  instead. Inspect a link's type and direction. An affected claim may stand.
+
+Repeat a request with `nextCursor` as `cursor` until null. Inspect
+`withheld`, `oversized` and `omitted` even on the last page. A page can
+contain links alone. Larger tables and full cell history require inspection
+in ClaimBranch. The tool excludes manuscript and private critique text,
+private ideas and notes, artifact files, raw ledgers and unsaved edits.
+Scientific prose can itself contain sensitive details. The native CLI
+keeps its own operating system permissions.
+
+A new submit hook replaces the old read context. A revision change makes
+the reference stale. Press **D** with All focused to detach. Earlier
+disclosures can persist. Reopen the CLI if mixed menu and prompt input keeps
+withholding references. A private selection supplies none unless you pinned
+a scientific card. Reads keep the selected card and editable target unchanged.
+See [ADR 0042](../architecture/decisions/0042-session-graph-reads.md) for the limits.
 
 For the linked-terminal authoring slice, select a claim and ask Claude Code or
 Codex explicitly to propose an unrun experiment. The session's
@@ -4785,10 +4872,14 @@ python3.13 -m claimbranch project init --directory /path/to/private-work --paper
 python3.13 -m claimbranch project open --directory /path/to/private-work
 ```
 
-The dry run requires explicit title/thesis/question and writes nothing. Interactive
-init prompts for omitted fields, shows the source and separate storage preview,
-and creates only after `create`; Enter cancels. An optional `--project-id` fixes
-or checks identity; otherwise init generates it and open reads it from saved work.
+The dry run requires an explicit title, thesis and question and prints the
+full JSON preview without writing. Interactive init prompts for omitted
+fields. Check the words, read-only manuscript, anchor, separate unencrypted
+save location and AI status together. Escapes in the summary are display
+only. Type `details` to inspect the JSON, including paper capacity, and
+return to the same summary. Only exact `create` proceeds to a fresh source
+check and save. Enter cancels. An optional `--project-id` fixes or checks
+identity. Otherwise init generates it and open reads it from saved work.
 A directory containing encrypted work is refused, with no automatic conversion.
 
 In the TUI, `; ?` opens named manual actions, `Ctrl+N` edits a separate node note, `e` edits the

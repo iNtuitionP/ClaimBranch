@@ -2,6 +2,7 @@
 from collections import deque
 import locale
 import os
+import select
 import signal
 import sys
 import time
@@ -9,12 +10,18 @@ import time
 from claimbranch.core.canonical import ContractError
 from .tui_model import TerminalWorkspace, cell_width, char_width, clean, clip, excerpt, wrap
 from .tui_graph import graph, graph_scene, move_graph
-from .tui_argument import Argument, workspace as argument_workspace
+from .tui_argument import Argument, active_workspace, workspace as argument_workspace
 from .tui_work_recovery import enabled as encrypted_judgments, excluded_work, save_failure_message
 from .tui_retention import recovery_copy, personal
-from .tui_input import Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
+from .tui_terminal_colors import TerminalPalette, TerminalStyle
+from .tui_input import CITATION_KEYS, MAX_INPUT_BYTES, Mouse, PrimaryButton, PrimaryClick, Wheel, sgr_mouse
 from .tui_help import READ_VIEWS, ENTRY_VIEWS, help_ui
 from .tui_reading import ConnectionText, active_observation, choose_connection, follow_connection
+
+
+IDLE_TICK_MS = 100
+# A nonblocking get_wch can lose a UTF-8 character split across reads.
+CLI_KEY_WAIT_MS = 8
 
 
 class Frame:
@@ -99,6 +106,9 @@ def panes(app, width, height, *, embedded_allowed=True, margin=None):
     h = height - y - (5 if height >= 36 else 3)
     available = width - 2 * margin
     embedded = getattr(app, 'embedded_terminal', None) if embedded_allowed else None
+    owner = active_workspace(app)
+    if owner and not owner.assistant:
+        embedded = None
     chat = getattr(app, 'graph_chat', None)
     if (embedded_allowed and not (embedded and embedded.focused)
             and app.navigation == 'graph' and app.focus == 'outline'
@@ -619,7 +629,7 @@ class Terminal:
                        "graph_dim": c.A_DIM, "graph_dim_border": c.A_DIM,
                        "top_muted": 0, "top_accent": c.A_BOLD, "top_warning": c.A_BOLD,
                        "warning": c.A_BOLD, "selected": c.A_REVERSE | c.A_BOLD,
-                       "selected_meta": c.A_REVERSE | c.A_BOLD}
+                       "selected_meta": c.A_REVERSE | c.A_BOLD, "returned": c.A_BOLD}
         for name in ("claim", "evidence", "plan", "run", "interpretation", "writing",
                      "supports", "challenges", "qualifies", "inconclusive"):
             self.styles[name] = c.A_BOLD
@@ -635,7 +645,8 @@ class Terminal:
                                "border": (240, surface), "accent": (117, surface),
                                "graph_dim": (245, surface), "graph_dim_border": (242, surface),
                                "warning": (222, surface), "selected": (255, selection),
-                               "selected_meta": (189, selection), "top_muted": (246, canvas),
+                               "selected_meta": (117, selection), "returned": (157, 22),
+                               "top_muted": (246, canvas),
                                "top_accent": (117, canvas), "top_warning": (222, canvas),
                                "claim": (183, surface), "evidence": (116, surface),
                                "plan": (222, surface), "run": (111, surface),
@@ -652,7 +663,7 @@ class Terminal:
                     colors = {"claim": c.COLOR_MAGENTA, "evidence": c.COLOR_CYAN,
                               "plan": c.COLOR_YELLOW, "run": c.COLOR_BLUE,
                               "interpretation": c.COLOR_YELLOW, "writing": c.COLOR_MAGENTA,
-                              "supports": c.COLOR_GREEN, "challenges": c.COLOR_RED,
+                              "supports": c.COLOR_GREEN, "returned": c.COLOR_GREEN, "challenges": c.COLOR_RED,
                               "qualifies": c.COLOR_YELLOW, "inconclusive": c.COLOR_YELLOW,
                               "brand": c.COLOR_MAGENTA, "accent": c.COLOR_CYAN,
                               "top_accent": c.COLOR_CYAN, "warning": c.COLOR_YELLOW,
@@ -672,20 +683,71 @@ class Terminal:
                            md_em=self.styles['body'] | getattr(c, 'A_ITALIC', getattr(c, 'A_UNDERLINE', 0)),
                            md_link=self.styles['accent'] | getattr(c, 'A_UNDERLINE', 0))
 
-    def read(self, timeout=100):
+        self.terminal_palette = TerminalPalette(c, self.styles['body'])
+
+    def next_event(self):
+        embedded = getattr(self.app, 'embedded_terminal', None)
+        if embedded is None or embedded.fd is None:
+            return self.read()
+
+        # Curses may already hold input that isn't visible on stdin. Drain
+        # only one event so a change of focus still takes effect immediately.
+        event = self.read(CLI_KEY_WAIT_MS)
+        if event is not None or self.pending:
+            return event
+        # Wake for child output (including local echo) as well as keyboard
+        # input. Keep the idle tick for checkpoints and pending proposals.
+        writable = [embedded.fd] if embedded.pending else []
+        readers = [sys.stdin, embedded.fd]
+        deadline = time.monotonic() + (IDLE_TICK_MS - CLI_KEY_WAIT_MS) / 1000
+        live = getattr(self, 'live_terminal', None)
+        if live and hasattr(live, 'peers'):
+            if len(live.peers) < live.MAX_PEERS:
+                readers.append(live.sock)
+            for conn, peer in live.peers.items():
+                (readers if peer.outgoing is None else writable).append(conn)
+                deadline = min(deadline, peer.deadline)
+        screens = getattr(embedded, 'screens', None)
+        if screens and screens.frozen is not None:
+            deadline = min(deadline, screens.deadline)
+        readable, _, _ = select.select(readers, writable, [], max(0, deadline - time.monotonic()))
+        return self.read(CLI_KEY_WAIT_MS) if sys.stdin in readable else None
+
+    def read(self, timeout=IDLE_TICK_MS):
         self.screen.timeout(timeout)
         c = self.curses
         controls = {"\n": "enter", "\r": "enter", "\t": "tab", "\x7f": "backspace", "\b": "backspace",
                     "\x03": "interrupt", "\x13": "keep", "\x0c": "redraw",
                     "\x1f": "undo", "\x19": "redo", "\x1a": "suspend", "\x0f": "source", "\x12": "reuse-reason"}
+        embedded = getattr(getattr(self, 'app', None), 'embedded_terminal', None)
+        cli_input = embedded and embedded.focused and not self.modal
+        if cli_input:
+            # LF (Ctrl+J) and CR (submit) belong to the child, not the graph.
+            controls.pop("\n")
+        if getattr(self, '_discard_paste', None) is not None:
+            # A late CR still belongs to the interrupted paste. Drain in
+            # bounded chunks, even across focus changes and child exit.
+            marker = "\x1b[201~"
+            for _ in range(4096):
+                try:
+                    part = self.screen.get_wch()
+                except c.error:
+                    break
+                self.screen.timeout(0)
+                if part == c.KEY_RESIZE:
+                    return 'resize'
+                if isinstance(part, str):
+                    self._discard_paste = (self._discard_paste + part)[-len(marker):]
+                    if self._discard_paste == marker:
+                        self._discard_paste = None
+                        return ('paste-error', 'Interrupted paste discarded. Ready.') if cli_input else None
+            return None
         if self.pending:
             event = self.pending.popleft()
             return controls.get(event, event)
         prefix = getattr(self, '_paste_prefix', '')
-        embedded = getattr(getattr(self, 'app', None), 'embedded_terminal', None)
         if embedded:
             controls['\x1c'] = 'terminal-focus'
-        cli_input = embedded and embedded.focused and not self.modal
         if prefix:
             event = '\x1b'
         else:
@@ -744,6 +806,8 @@ class Terminal:
                 # pasted text from becoming shortcuts. It must never swallow a
                 # subsequent control or a curses-decoded navigation event.
                 if isinstance(part, str) and part in controls:
+                    if cli_input and not suffix:
+                        return ('terminal-sequence', '\x1b' + part)
                     return controls[part] if suffix else None
                 if not isinstance(part, str):
                     if part == c.KEY_RESIZE or (part == getattr(c, 'KEY_MOUSE', -1) and getattr(self, 'mouse', None)):
@@ -780,6 +844,8 @@ class Terminal:
         if suffix == "[200~":
             self.screen.timeout(100)
             data, ending, deadline = [], "", time.monotonic() + 5
+            limit = MAX_INPUT_BYTES if cli_input else 24000
+            overflow = False
             while time.monotonic() < deadline:
                 try:
                     part = self.screen.get_wch()
@@ -791,14 +857,24 @@ class Terminal:
                 ending += part
                 if ending.endswith("\x1b[201~"):
                     self.screen.timeout(timeout)
-                    return ("paste", "".join(data))
+                    if cli_input and overflow:
+                        return ("paste-error", "Paste exceeds 256 KiB. Nothing pasted.")
+                    text = "".join(data)
+                    if not cli_input:
+                        text = text.replace('\r\n', '\n').replace('\r', '\n')
+                    return ("paste", text)
                 while ending and not "\x1b[201~".startswith(ending):
-                    if len(data) < 24000:
+                    if len(data) < limit:
                         data.append(ending[0])
+                    else:
+                        overflow = True
                     ending = ending[1:]
             self.screen.timeout(timeout)
+            if cli_input:
+                self._discard_paste = ending
+                return ("paste-error", "Paste interrupted. Waiting for end marker. Paste a space to reset.")
             self.app.message = "Paste interrupted; received text stays in the active input."
-            return ("paste", "".join(data))
+            return ("paste", "".join(data).replace('\r\n', '\n').replace('\r', '\n'))
         decoded = {"[A": "up", "[B": "down", "[C": "right", "[D": "left", "[H": "home", "[F": "end",
                    "[5~": "page-up", "[6~": "page-down", "[3~": "delete", "[Z": "backtab",
                    "OA": "up", "OB": "down", "OC": "right", "OD": "left", "OH": "home", "OF": "end"}
@@ -855,6 +931,8 @@ class Terminal:
         if self.modal in ('save-status', 'llm-citation', 'llm-review', 'llm-origin', 'llm-history') and (frame.width < 48 or frame.height < 18):
             if self.modal == 'llm-review':
                 self.native_plan_basis = None
+            if self.modal == 'save-status':
+                frame.put(2, 1, 'Save details paused', 'top_warning', frame.width - 2)
             frame.put(3, 1, 'Enlarge to 48 × 18 to read the details.', 'top_warning', frame.width - 2)
             frame.put(5, 1, 'Esc returns. Writing stays in memory.', 'top_muted', frame.width - 2)
             return frame
@@ -1106,7 +1184,9 @@ class Terminal:
                     text = clip(text, width - start - 1, ellipsis=False)
                 if text:
                     try:
-                        self.screen.addstr(y, start, text, self.styles.get(style, 0))
+                        attr = (self.terminal_palette.attr(style) if isinstance(style, TerminalStyle)
+                                else self.styles.get(style, 0))
+                        self.screen.addstr(y, start, text, attr)
                     except c.error:
                         if self.screen.getmaxyx() == (height, width):
                             raise
@@ -1598,6 +1678,9 @@ class Terminal:
                     was_terminal_focused = bool(embedded and embedded.focused)
                     if split:
                         embedded.focused = kind == 'embedded'
+                        ui = getattr(self.app, 'argument', None)
+                        if ui and self.app.lens == 'argument':
+                            ui.switch(self.app, embedded.focused)
                         if embedded.focused:
                             self._graph_control = None
                             self._graph_connection = None
@@ -1639,6 +1722,14 @@ class Terminal:
             return
         height, width = self.screen.getmaxyx()
         ui = argument_workspace(self.app, width, height)
+        embedded = getattr(self.app, 'embedded_terminal', None)
+        if embedded:
+            for pane, x, y, w, h in panes(self.app, width, height):
+                if pane == 'embedded' and x <= event.x < x+w and y <= event.y < y+h:
+                    painted = getattr(self, '_paint_layout', None)
+                    if painted and painted[:2] == (width, height) and not painted[3]:
+                        embedded.wheel(event)
+                    return
         if ui and self.app.focus=='outline':
             ui.wheel(self.app, event, width, height)
             return
@@ -1679,7 +1770,7 @@ class Terminal:
         if event == 'terminal-focus' and self.modal:
             return None
         if event == 'terminal-focus' and getattr(app, 'argument', None):
-            ui = argument_workspace(app, *reversed(self.screen.getmaxyx()))
+            ui = active_workspace(app)
             if ui:
                 self._command_prefix = False
                 self._graph_control = self._graph_connection = None
@@ -1696,7 +1787,20 @@ class Terminal:
                     self.live_terminal.focus()
                 return None
             if embedded.focused and event != 'resize' and not isinstance(event, Wheel):
-                embedded.key(event)
+                # A resize may have hidden the prompt between input and dispatch.
+                painted = getattr(self, '_paint_layout', None)
+                if painted is not None:
+                    width, height, layout, modal = painted
+                    if (width < 48 or height < 18 or modal or
+                            (height, width) != self.screen.getmaxyx() or
+                            not any(pane[0] == 'embedded' for pane in panes(app, width, height))):
+                        return None
+                accepted = embedded.key(event)
+                if accepted and getattr(self, 'live_terminal', None):
+                    if event == 'enter':
+                        self.live_terminal.note_enter()
+                    elif isinstance(event, tuple) or (isinstance(event, str) and (len(event) == 1 or event in ('up', 'down', 'tab', 'right'))):
+                        self.live_terminal.typed_since_enter = True
                 return None
         if isinstance(event, Wheel):
             self._command_prefix = False
@@ -1753,7 +1857,7 @@ class Terminal:
             else:
                 chat.key(event)
             return None
-        if event in ('A', 'D') and app.navigation == 'graph' and app.focus == 'outline' and not getattr(self, '_command_prefix', False):
+        if event in CITATION_KEYS and app.navigation == 'graph' and app.focus == 'outline' and not getattr(self, '_command_prefix', False):
             session = getattr(self, 'live_terminal', None)
             if session and session.active():
                 if event == 'A':
@@ -2148,6 +2252,7 @@ class Terminal:
         except ValueError:
             escape_delay = 35
         self.curses.set_escdelay(escape_delay)
+        self.curses.nonl()  # Keep Return distinct from Ctrl+J.
         self.curses.raw()  # Receive Ctrl+S without SSH flow-control freezing output.
         self.curses.typeahead(-1)  # Finish each frame even when unused keys are queued.
         self.screen.scrollok(False)
@@ -2169,7 +2274,7 @@ class Terminal:
             last_checkpoint = time.monotonic()
             while True:
                 if self.stopping is not None: return self.stopping
-                event = self.read()
+                event = self.next_event()
                 if self.stopping is not None: return self.stopping
                 changed = self.app.review.poll()
                 if getattr(self, 'live_terminal', None):
@@ -2186,7 +2291,15 @@ class Terminal:
                     else:
                         self.live_terminal.close()
                         self.live_terminal = None
-                        self.app.message = 'LLM terminal disconnected · Use ;t to open a new session.'
+                        if embedded and embedded.output_error:
+                            self.app.message = 'Cannot display CLI output · Press ; then t to reconnect.'
+                        else:
+                            self.app.message = 'LLM terminal disconnected · Use ;t to open a new session.'
+                        if embedded and embedded.focused and not self.modal:
+                            # Ordinary EOF and decoder failures both end input ownership.
+                            event = None
+                            self.pending.clear()
+                            self.curses.flushinp()
                         changed = True
                 if hasattr(self, '_proposals_ui'):
                     changed = self._proposals_ui.poll() or changed
@@ -2208,7 +2321,11 @@ class Terminal:
                         self.key(event)
                         if _ == 31 or time.monotonic() >= deadline:
                             break
-                        event = self.read(0)
+                        # Batch ready keys without waiting for another key
+                        # before painting a response from the child.
+                        if not self.pending and not select.select([sys.stdin], [], [], 0)[0]:
+                            break
+                        event = self.read(CLI_KEY_WAIT_MS)
                         if event is None:
                             break
                         continue
@@ -2217,7 +2334,7 @@ class Terminal:
                             and not (chat and chat.focus) and isinstance(event, str) and event not in
                             {"interrupt", "suspend", "redraw", "resize", "terminal-focus", "tab", "backtab", "up", "down", "left", "right",
                              "page-up", "page-down", "home", "end", "enter", "escape", "keep",
-                             *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wAcRyxGBtWCM,V;*h\x0e\x02"}):
+                             *CITATION_KEYS, *"q?jk ofHJKLg12[]vzbru dimpsenNEU/Pla+-=wcRyxGBtWCM,V;*h\x0e\x02"}):
                         break
                     before = (self.modal, self.app.focus, self.app.mode)
                     code = self.key(event)

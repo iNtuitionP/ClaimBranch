@@ -14,6 +14,22 @@ class GraphEditTests(unittest.TestCase):
     setUp=prior.ManuscriptAnchorTests.setUp
     register=prior.ManuscriptAnchorTests.register
 
+    def cite_then_explore(self, live, key):
+        from types import SimpleNamespace
+        live.embedded = SimpleNamespace(close=lambda: None)
+        live.graph_enabled = True
+        live.note_enter()
+        citation = live.client_request(dict(action='cite', key=key))
+        target = citation['id']
+        other = 'T' if target != 'T' else 'C'
+        turn = live.turn
+        page = live.client_request(dict(action='read', key=key, context_id=citation['context_id'],
+                                        tool='open_nodes', arguments={'names':[other]}))
+        self.assertEqual([other], [n['name'] for n in page['entities']])
+        self.assertEqual(target, live.terminal.app.selected_id)
+        self.assertIs(turn, live.turn)
+        return citation
+
     def test_reviewed_native_revisions_keep_node_and_edge_identity_on_the_cited_branch(self):
         from datetime import datetime, timezone
         from types import SimpleNamespace
@@ -54,7 +70,7 @@ class GraphEditTests(unittest.TestCase):
 
             def propose(node_id, change):
                 app.select(node_id)
-                citation = live.client_request(dict(action='cite', key=key))
+                citation = self.cite_then_explore(live, key)
                 request = dict(action='propose-topology', key=key, schema='claimbranch.native-topology/v1',
                                turn_id=citation['edit_turn'], change=change)
                 return live.client_request(request)
@@ -179,7 +195,7 @@ class GraphEditTests(unittest.TestCase):
 
             def request(cited, node):
                 terminal.app.select(cited)
-                citation = live.client_request(dict(action='cite', key=key))
+                citation = self.cite_then_explore(live, key)
                 terminal.app.select('T')
                 return dict(action='propose-node', key=key, schema='claimbranch.native-node/v1',
                             turn_id=citation['edit_turn'], node=node)
@@ -333,7 +349,7 @@ class GraphEditTests(unittest.TestCase):
 
             def propose(node, change):
                 app.select(node)
-                citation = live.client_request(dict(action='cite', key=key))
+                citation = self.cite_then_explore(live, key)
                 request = dict(action='propose-topology', key=key, schema='claimbranch.native-topology/v1',
                                turn_id=citation['edit_turn'], change=change)
                 app.select('T')
@@ -397,7 +413,7 @@ class GraphEditTests(unittest.TestCase):
             history = updated.work.history
             self.assertEqual('previously-delivered', live.client_request(request)['status'])
             source = history.view('main')['argument_connections'][-1]['native_source']
-            self.assertEqual({k: v for k, v in citation.items() if k != 'edit_turn'}, source['source']['citation'])
+            self.assertEqual({k: v for k, v in citation.items() if k not in ('edit_turn', 'context_id')}, source['source']['citation'])
             self.assertEqual(change, source['source']['request'])
             self.assertEqual('원본 표본의 측정 조건에서만 해석합니다.', source['reviewed']['body']['rationale'])
             self.assertIn(('AI source', f'Codex · {edge}'), topology_history(project_workspace(updated).view))

@@ -573,7 +573,13 @@ credential, browser, LaTeX installation, or graph knowledge.
 
 ### 6.2 Initialize one compatible paper
 
-The researcher first previews project initialization. The dry run reports:
+The personal alpha presents the title, thesis, question, read-only paper
+connection, save destination and storage and AI boundaries at confirmation.
+The researcher can inspect the full preview and return before deciding.
+The [personal workflow](../development/workflow.md#personal-project-writing-in-the-terminal)
+describes this narrower initialization and the separate JSON dry run.
+
+For the full product target, the dry run reports:
 
 - resolved paper root and planned ClaimBranch paths;
 - Git and dirty-worktree state;
@@ -631,6 +637,11 @@ The reference identifies the quoted card, including its identity, revision and
 available provenance. The CLI owns its account and conversation. The researcher
 owns subsequent scientific changes. The separate managed multi-record composer
 remains a named action. See the [cursor citation decision](../architecture/decisions/0033-live-cursor-in-native-ai-terminals.md).
+
+The optional [session read boundary](../architecture/decisions/0042-session-graph-reads.md)
+lets a researcher ask about the wider scientific graph starting from this
+card. A returned record is evidence of disclosure only. Exploring another
+claim cannot switch the subject of a pending edit or settle understanding debt.
 
 The linked-terminal authoring slice can receive one typed unrun-plan proposal
 from a Claude Code or Codex question that cited a claim. Its review shows the
@@ -851,9 +862,16 @@ presentation cache.
 
 
 Keep All visible when switching between Argument and a native Assistant. The
-client owns sign-in, submission and history. Following a private idea supplies
+single citation line previews the next question's target. Briefly mark
+visible records returned to the client in All. Preserve the current selection
+and never present a returned record as proof of use or understanding. The
+embedded pane should show CLI output as it arrives, including a single
+echoed key before the next keystroke. The client owns sign-in, submission
+and history. Following a private idea supplies
 no citation. A visible pin has its own verified target. A detached session
-supplies none. Navigation never submits a question or transfers authority to
+supplies none. When a delayed native hook disagrees with a pending
+embedded submission, withhold the citation and its edit turn. A researcher
+can still use the CLI without a citation. Navigation never submits a question or transfers authority to
 the client.
 
 
@@ -1037,7 +1055,10 @@ refinement keeps small content-bearing base cards and enlarges only the selected
 card with more source text. Relative branch order and base navigation remain
 stable; only lower cards in the same column move to avoid overlap. Focus never
 unfolds a branch implicitly. Available pane width expands rank spacing and the
-focus allowance. When the graph exceeds the viewport, panning and the
+focus allowance. Use available height for the focused statement, including
+the comparison and unit. Keep a distinct recorded value visible if the
+statement omits it. Mark truncation when a record still needs the full
+reader. When the graph exceeds the viewport, panning and the
 selected-source reader keep the record accessible.
 Inspecting one relation reveals its actual type and prioritizes that trace.
 Visual occlusion cannot delete a relation or replace its recorded direction. Full graph, contextual reading and
