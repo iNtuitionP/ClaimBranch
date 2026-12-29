@@ -197,10 +197,10 @@ def run_saved_command(args):
         raise ContractError('Choose a separate archive and work directory; no file was replaced.')
     if action=='restore':
         with PersonalArchive(args.archive_directory) as archive: raw=archive.read()
-        project=split_personal_backup(raw)
-        if args.project_id and project.project_id!=args.project_id:
-            raise ContractError('Backup belongs to another project; no restore was started.')
         if args.dry_run:
+            project=split_personal_backup(raw)
+            if args.project_id is not None and project.project_id!=args.project_id:
+                raise ContractError('Backup belongs to another project; no restore was started.')
             _workspace(args.directory)
             for name in ('personal.cbp','work.cbw','backup.cbp','project.json'):
                 path=Path(args.directory)/name

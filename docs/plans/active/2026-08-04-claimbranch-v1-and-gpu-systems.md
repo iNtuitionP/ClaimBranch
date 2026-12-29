@@ -55,10 +55,32 @@ preview. Continue G7 feedback separately.
   with unchanged manuscript and history. All 12 source ZIP checks passed.
   These live answers were prose. They do not establish an automatic edit
   or a physical terminal usability result.
-- [ ] G4. Publish alpha.8 only after the pull request passes hosted CI.
-  Check the published source archive and digest against the merged tree.
-  Use the [releases](https://github.com/iNtuitionP/ClaimBranch/releases)
-  and linked checks for the final publication state.
+- [x] G4. All ten checks on [PR #47](https://github.com/iNtuitionP/ClaimBranch/pull/47)
+  passed before merge. The [alpha.8 ZIP and checksum](https://github.com/iNtuitionP/ClaimBranch/releases/tag/v0.1.0-alpha.8)
+  were published for `0e125fd`. The downloaded ZIP passed its checksum and
+  matched a fresh build of that tree byte for byte.
+
+**Post-merge restore check, 2026-12-29.** In the separate
+[main run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/52428508769),
+Linux took 60.54 seconds to restore the synthetic paper, exceeding the
+60-second limit. Keep the limit and the complete workload. Local regression
+tests first reproduced three project reconstructions for one restore and
+four authoring reconstructions across two fresh editor sessions.
+The local change retains archive and save validation, reads back the saved
+frame and checks its fingerprint and full payload. Reopening uses the existing
+successful validation keyed by exact history and canonical writing bytes.
+Each editor receives a separate decoded copy and builds its own session.
+
+On this Mac, one fresh process per build restored the same 430-record
+backup in 46.12 seconds from the published ZIP and 40.41 seconds from
+the local change. Checkpoint bytes and manifest digests matched. Opus 5.6
+reviewed the change, including the CLI identity check. Preview and actual
+restore reject a different project before writing. Separately, the full
+extracted-source journey on the modified build took 36.69 s to register,
+36.23 s to open, 36.88 s to back up and 36.90 s to restore. The highest
+peak RSS was 543.3 MiB. All four operations returned identical project
+and manifest digests. These measurements do not establish a Linux pass.
+The published archive has not changed.
 
 **Research task.** The researcher can
 ask about a selected claim, follow shared evidence to a second claim, find
@@ -360,6 +382,19 @@ whitespace and runtime resource checks also passed.
   and observed user outcome separately.
 
 ### G7 evidence and limits
+
+**Facilitator check, 2026-12-29.** Using the downloaded alpha.8 on macOS
+with Python 3.13 and a 152×42 PTY, prepared a disposable personal project
+from the [cache study](../../validation/cases/saturation.md#personal-alpha-feedback-tasks).
+The synthetic source records have AI origin. The four claims share one
+argument with one observation, one experiment and four scientific links.
+No participant answer was supplied. On a separate test copy, saved a
+question using Ctrl+N and Ctrl+S, closed the app, opened it again and read
+the same note. Verified cancellation and exit after waiting for each
+screen and draining terminal output. The initial automated exit attempts
+timed out. The final runs preserved manuscript bytes and the history
+manifest. This is setup evidence only. G7.2 and the independent repeat
+in G7.4 still need a participant.
 
 For each attempted step record the build, task, first hesitation or exit,
 expected versus actual result, help given, and outcome (independent,

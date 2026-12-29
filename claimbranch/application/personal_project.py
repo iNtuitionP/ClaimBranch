@@ -240,7 +240,11 @@ class PersonalProjectStore(ProjectAssociationStore, PaperWorkStore):
             with cls.create(directory,project_id=project.project_id) as store:
                 save_attempted=True
                 store._save_restored(project)
-                if store.load().payload!=project.payload:
+                # The archive and save each validated the complete project.
+                # Recheck the on-disk fingerprint and frame, then compare the
+                # exact payload without replaying the same history a third time.
+                checkpoint = store._read_verified_checkpoint()
+                if checkpoint is None or store._codec.open(checkpoint) != project.payload:
                     raise ContractError('Restored work does not match; preserve files and inspect the destination.')
         except WorkReopenRequired as error:
             if save_attempted:

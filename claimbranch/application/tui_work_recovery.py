@@ -8,8 +8,8 @@ from copy import deepcopy
 import sys
 
 from claimbranch.core.canonical import ContractError
-from .paper_work_store import PaperWork, WorkReopenRequired
-from .paper_workspace_snapshot import paper_snapshot, restore_paper, validate_workspace
+from .paper_work_store import PaperWork, WorkReopenRequired, checked_workspace
+from .paper_workspace_snapshot import paper_snapshot, restore_paper
 
 
 def enabled(app):
@@ -123,7 +123,7 @@ def restore(app, work):
     if ('workspace' not in value or not app.series or app.paper.history.seed != work.history.seed
             or app.paper.history.commands != work.history.commands):
         raise ContractError('Judgment checkpoint requires its exact cumulative example and variant; no data was replaced.')
-    value = validate_workspace(work.history, value['workspace'])
+    value = checked_workspace(work.history, value)
     paper = restore_paper(work.history, value['paper'],
                           frozen_response=FROZEN_CRITIQUE if app.paper.ai_available else None)
     # Validate a complete detached result before installing anything in the UI.
