@@ -115,15 +115,16 @@ def run_personal_smoke(*, profile="episode"):
             t.send('c','PERSONAL RECORD PREVIEW'); t.send('\x1b[F\x0c','Enter record')
             t.send('\n','Personal research recorded and saved')
             t.open_actions()
-            t.send('\x1b[H'+'\x1b[B'*5+'\n','WRITE A CLAIM')
-            t.send('\n','CLAIM LEVEL'); t.send('\n','WRITE A CLAIM')
-            t.send('\x1b[B\n','PARENT'); t.send('\n','WRITE A CLAIM')
-            for i,value in ((2,'잡음 입력에서 지연이 늘어난다.'),(3,'Measured hardware only.')):
-                t.send('\x1b[H'+'\x1b[B'*i+'\n','Ctrl+S returns')
-                t.send('\x1b[200~'+value+'\x1b[201~\x13','WRITE A CLAIM')
+            statement, scope = '잡음 입력에서 지연이 늘어난다.', 'Measured hardware only.'
+            t.send('\x1b[H'+'\x1b[B'*5+'\n','DRAFT · claim')
+            t.send('\x1b[200~'+statement+'\x1b[201~\t'+scope+'\t\n','CLAIM LEVEL')
+            t.send('\n','DRAFT · claim')
+            t.send('\t\n','PARENT')
+            t.send('\n','DRAFT · claim')
             t.send('\x13','YOUR ARGUMENT DRAFTS')
             for target,kind,reason in (('claim','supports','24 ms exceeds 20 ms.'),('thesis','qualifies','Only measured hardware is covered.')):
-                t.send('l','WRITE A SCIENTIFIC CHANGE')
+                t.send('l','DRAFT · scientific-edge')
+                t.send('\x0f\x1b[H','WRITE A SCIENTIFIC CHANGE')
                 t.send('\n','FROM / SOURCE'); t.send('\x1b[B\n','WRITE A SCIENTIFIC CHANGE')
                 t.send('\x1b[B\n','TO / CLAIM')
                 t.send(('\x1b[F' if target=='claim' else '\x1b[H')+'\n','WRITE A SCIENTIFIC CHANGE')
@@ -160,6 +161,9 @@ def run_personal_smoke(*, profile="episode"):
             if len(project.work.history.episodes())!=2: raise ValueError('Later question not retained')
             if [e['value'] for e in view['evidence'][0]['history']]!=['24','23']: raise ValueError('Correction history lost')
             if view['judgments'][0]['rationale']!='입력 이외의 조건을 고정했다.': raise ValueError('Original reason lost')
+            claims = [r['body'] for r in view['changes'] if r['kind'] == 'claim']
+            if not any(c['statement'] == statement and c['scope'] == scope for c in claims):
+                raise ValueError('Direct claim editing lost the statement or scope')
             links=[r['body'] for r in view['changes'] if r['kind']=='scientific-edge']
             if len({r['source_id'] for r in links})!=1 or {r['edge_type'] for r in links}!={'supports','qualifies'}:
                 raise ValueError('Shared evidence identity or relation meaning lost')
