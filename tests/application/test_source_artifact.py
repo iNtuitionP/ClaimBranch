@@ -27,7 +27,9 @@ class SourceArtifactTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             with zipfile.ZipFile(first) as archive:
                 names = archive.namelist()
-                self.assertEqual(190, len(names))
+                self.assertEqual(193, len(names))
+                for module in ('inline_plan', 'tui_inline_plan', 'tui_plan_preview'):
+                    self.assertIn(f'claimbranch/application/{module}.py', names)
                 self.assertIn('claimbranch/application/tui_terminal_colors.py', names)
                 self.assertIn('claimbranch/application/native_graph_reads.py', names)
                 for module in ('tui_argument','tui_private_graph','private_adoption','tui_adoption'):

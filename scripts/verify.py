@@ -72,6 +72,7 @@ ALPHA_APPLICATION_TARGETS = (
     'application.test_personal_project',
     'application.test_paper_capacity',
     'application.test_personal_research',
+    'application.test_inline_plan',
     'application.test_provider_profile',
     'application.test_provider_transport',
     'application.test_tui',

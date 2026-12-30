@@ -650,7 +650,9 @@ proposals live in the graph session. The researcher can edit, save as an
 unrun draft or dismiss a proposal. A saved plan retains its original claim
 citation, native CLI source, the proposed fields and the researcher's
 revisions in the personal checkpoint. Reopening with AI off restores the
-draft and its `tests` relationship. Recording science is a separate review.
+draft and its `tests` relationship. The researcher can also schedule the
+reviewed plan directly from its card under [ADR 0044](../architecture/decisions/0044-inline-plan-review.md).
+The proposed connection is visible before it becomes part of the graph.
 See the [linked terminal workflow](../development/workflow.md#personal-project-writing-in-the-terminal).
 
 A linked CLI may also suggest a claim or interpretation. The researcher can
@@ -897,8 +899,18 @@ their meanings and choices. Opening or leaving an unchanged card creates no
 writing revision. The editor must distinguish session input, a privately saved
 draft and a reviewed change. A proposal opened directly on the graph must
 offer the same editing and comparison steps as one opened from the queue.
-Only the comparison can save a proposed experiment as a private draft.
-Saving never records a change to the scientific graph.
+For an Assistant experiment, the editable card itself shows the comparison.
+**Save draft** only keeps private writing. **Add to graph** separately
+authorizes recording this reviewed test on active main. A proposed plan
+and its directed `tests` connection are visually distinct from recorded
+work. Neither contributes to recorded counts or the Assistant's graph reads.
+
+On active main a researcher may also [add one saved Assistant plan](../architecture/decisions/0043-add-one-plan.md)
+from Drafts. Show the current target statement, objective, conditions,
+metric and consequence before the action. Add only the highlighted,
+included experiment plan and derive its `tests` link. The plan remains
+unrun with its AI source and revisions. Leave the episode decision,
+evidence, explanations and all other drafts unchanged.
 
 The personal draft list must offer a direct path to the existing episode
 review. Show selected drafts, the experiment target and the one-decision

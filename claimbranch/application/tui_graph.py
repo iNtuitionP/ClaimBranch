@@ -540,11 +540,13 @@ def draw_authoring_controls(frame, app, x, y, width):
     return row - y
 
 
-def draw_proposal_cards(frame, app, x, y, width, height):
+def draw_proposal_cards(frame, app, x, y, width, height, cards=None):
     """Only paint in empty graph cells. The annotation never enters the graph scene."""
-    occupied = list(frame.graph_hits.values())
+    occupied = [*frame.graph_hits.values(), *frame.proposal_hits.values()]
     overflow = {}
-    for card in getattr(app, 'native_proposal_cards', ()):
+    for card in (getattr(app, 'native_proposal_cards', ()) if cards is None else cards):
+        if card.id in frame.proposal_hits:
+            continue
         anchor = frame.graph_hits.get(card.anchor)
         if anchor is None:
             continue
@@ -673,7 +675,7 @@ def graph(frame, app, x, y, width, height, *, authoring=False):
     frame.put(y + height - 1, x + 2, footer, 'muted', width - 4)
 
 
-def paint_scene(frame, app, scene, left, top, visible_w, visible_h, px, py):
+def paint_scene(frame, app, scene, left, top, visible_w, visible_h, px, py, *, proposal=None):
     """Paint only the intersection of each route and card with the viewport."""
     # Anchor the map at the top-left. Re-centering after every card expansion
     # would move all otherwise stationary branches under the user's eyes.
@@ -711,6 +713,8 @@ def paint_scene(frame, app, scene, left, top, visible_w, visible_h, px, py):
     outside = {link.target_id for link in app.links()} - scene.boxes.keys()
     def edge_style(route):
         edge = route.edge
+        if proposal and edge['source_id'] == proposal:
+            return 'warning'
         emphasized = edge["key"] in focused_edges
         return (edge["type"] if edge["scientific"] else "accent") if emphasized else "border"
 
@@ -838,4 +842,9 @@ def paint_scene(frame, app, scene, left, top, visible_w, visible_h, px, py):
             end = route.points[-1]
             glyph = {(-1, 0): '▶', (1, 0): '◀', (0, -1): '▼', (0, 1): '▲'}[target.outward(end)]
             put(*end, glyph, edge_style(route))
+            if proposal and edge['source_id'] == proposal:
+                sx, sy = route.points[0]
+                if (sx - route.points[1][0] >= 6 and sy > py
+                        and all((x, sy - 1) not in strokes for x in range(sx - 5, sx))):
+                    put(sx - 5, sy - 1, edge['type'], 'warning')
     return visible, clipped, hidden, outside, selected_edge, focused_edges

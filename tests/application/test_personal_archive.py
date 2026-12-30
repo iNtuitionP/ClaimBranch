@@ -36,6 +36,20 @@ class PersonalArchiveTests(unittest.TestCase):
         with redirect_stdout(out),redirect_stderr(err): code=main(['project',*args])
         return code,out.getvalue(),err.getvalue()
 
+    def test_added_plan_source_survives_backup_restore(self):
+        origin = fixture.PersonalResearchTests.saved_plan(self)
+        key = origin.amendment['id']
+        self.research.commit(self.research.prepare('plan', item_id=key))
+        self.store.close()
+        archive, dest = self.folder('backup'), self.folder('restored')
+        for action, directory in (('backup', self.directory), ('restore', dest)):
+            code, _, err = self.invoke(action, '--directory', str(directory), '--archive-directory', str(archive), '--json')
+            self.assertEqual(code, 0, err)
+        with PersonalProjectStore(dest) as store:
+            restored = project_workspace(store.load())
+            self.assertEqual(restored.paper.origin_for(key), origin)
+            self.assertEqual(restored.nodes[key]['content']['status'], 'planned')
+
     def complete_work(self):
         observation=self.confirm_result(); self.author(observation)
         self.research.commit(self.research.prepare('reasoning'))

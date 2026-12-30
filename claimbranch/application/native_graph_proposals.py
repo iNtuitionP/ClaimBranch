@@ -366,6 +366,7 @@ class ProposalCard:
     title: str
     relation: str
     from_anchor: bool = False
+    plan: bool = False
 
 
 def proposal_cards(terminal, proposals):
@@ -376,6 +377,9 @@ def proposal_cards(terminal, proposals):
         if (episode, ref) != (app.episode_id, app.ref) or anchor not in app.nodes:
             continue
         item = plan_record(terminal, proposal)
+        document = getattr(terminal, 'document', None)
+        if isinstance(proposal, NativePlan) and getattr(getattr(document, 'owner', None), 'native_edit', None) == proposal:
+            item = document.record
         body = item.get('body', {})
         from_anchor = False
         if isinstance(proposal, NativePlan):
@@ -397,7 +401,7 @@ def proposal_cards(terminal, proposals):
             title = (item.get('patch') or {}).get('title') or app.title(anchor)
             relation = body.get('edge_type', '')
             from_anchor = body.get('source_id') == anchor
-        result.append(ProposalCard(proposal.id, anchor, heading, title, relation, from_anchor))
+        result.append(ProposalCard(proposal.id, anchor, heading, title, relation, from_anchor, isinstance(proposal, NativePlan)))
     return tuple(result)
 
 
@@ -458,16 +462,16 @@ def review_plan(terminal):
     return f'LLM PROPOSALS · {len(plans)} pending', details
 
 
-def save_native_draft(terminal, proposal):
+def checkpoint_native_draft(terminal, proposal, record, basis):
+    """Keep exactly the reviewed values. Navigation belongs to the caller."""
     from .tui_retention import personal
-    from .tui_candidates_ui import candidates_ui
     app = terminal.app
     if not personal(app):
         raise ContractError('Open a personal project to save a draft.')
     with app.paper._lock:
         current, _ = proposal.current_target(app)
-        record = plan_record(terminal, proposal)
-        if terminal.native_plan_basis != (proposal.id, current, digest(record)):
+        if (terminal.native_plans.get(proposal.id) != proposal
+                or basis != (proposal.id, current, digest(record))):
             raise ContractError('The target or draft changed. Compare the current preview and try again.')
         if _controls(record['body']):
             raise ContractError('Remove unsupported control characters before saving the draft.')
@@ -483,10 +487,19 @@ def save_native_draft(terminal, proposal):
     terminal.native_plans.pop(proposal.id, None)
     terminal.native_plan_edits.pop(proposal.id, None)
     terminal.native_plan_notice = ''
+    return key
+
+
+def save_native_draft(terminal, proposal):
+    from .tui_candidates_ui import candidates_ui
+    app = terminal.app
+    key = checkpoint_native_draft(terminal, proposal, plan_record(terminal, proposal), terminal.native_plan_basis)
     ui = candidates_ui(terminal)
     ui.owner_key = key
     ui.open('list')
     ui.index = next((i for i, key in enumerate(ui.items()) if key == proposal.id), 0)
     ui.notice = ('Draft saved privately · Review & add to record on main · h original'
                  if proposal.id in ui.work.selected else 'Draft saved privately · Space selects it for review · h original')
+    if isinstance(proposal, NativePlan) and proposal.id in ui.work.selected:
+        ui.notice = 'Saved privately · Add plan records this plan only · h original'
     app.message = ('Experiment draft saved.' if isinstance(proposal, NativePlan) else 'Argument draft saved.') + ' Open Drafts to review & add.'

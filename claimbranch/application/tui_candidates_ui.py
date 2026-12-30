@@ -62,6 +62,8 @@ class CandidatesUI:
         self.markdown = None
         self.quick_title = None
         self.quick_buffers = {}
+        self.plan_page = 0
+        self.plan_paint = None
 
     @property
     def app(self):
@@ -77,6 +79,7 @@ class CandidatesUI:
 
     def open(self, mode):
         self.index, self.notice = 0, ''
+        self.plan_page, self.plan_paint = 0, None
         self.terminal.modal = 'candidate-' + mode
 
     def enter(self, action, *, peer=None, inline=True):
@@ -629,7 +632,9 @@ class CandidatesUI:
             records = self.items()
             self.index = min(self.index, max(0, len(records) - 1))
             key = list(records)[self.index] if records else None
-            if event == 'n':
+            if event in ('+', 'left', 'right') or isinstance(event, tuple) and event[0] in ('+', 'left', 'right'):
+                self.plan_action(key, event)
+            elif event == 'n':
                 self.new('claim')
             elif event == 'l':
                 self.new('scientific-edge')
@@ -755,12 +760,101 @@ class CandidatesUI:
             graph.graph_pan = graph.graph_pan[0] + dx, graph.graph_pan[1] + dy
             graph.graph_follow = False
 
+    def plan_basis(self, key):
+        from claimbranch.core.canonical import decode
+        if (not key or key not in self.work.selected or key in self.inputs
+                or key in self.app.nodes or not personal(self.app)):
+            return None
+        origin = self.work.origins.get(key)
+        if not origin or not decode(origin.payload)['schema'].endswith('/v4'):
+            return None
+        return (key, origin.digest, self.owner_key, self.work.revision, self.app.paper.history)
+
+    def plan_action(self, key, event):
+        painted = self.plan_paint
+        if not painted or not key:
+            return
+        basis, size, page, last = painted
+        if (self.plan_basis(key) != basis or page != self.plan_page
+                or size != self.terminal.screen.getmaxyx()
+                or isinstance(event, tuple) and event[1] != painted):
+            self.plan_paint = None
+            raise ContractError('Draft or view changed. Check the highlighted plan again.')
+        if isinstance(event, tuple):
+            event = event[0]
+        if event in ('left', 'right'):
+            self.plan_page = max(0, min(last, page + (1 if event == 'right' else -1)))
+            return
+        if page != last:
+            self.notice = 'Read the remaining plan details with → before adding.'
+            return
+        from .personal_research import PersonalResearch
+        service = PersonalResearch(self.app)
+        self.plan_paint = None
+        preview = service.prepare('plan', item_id=key)
+        try:
+            service.commit(preview)
+        except OSError as error:
+            raise ContractError('Plan save failed. Check storage and return to Drafts.') from error
+        if getattr(self.app, 'argument', None):
+            self.app.argument.tree_focus = False
+        self.terminal.modal = None
+        self.app.message = 'Plan added to main · unrun · episode decision unchanged.'
+
+    def draw_plan(self, frame, x, measure, selected):
+        """Keep a single highlighted plan and its effect above the list footer."""
+        from .tui import Buffer
+        from .tui_model import clean
+        from .personal_research import saved_native_plan
+        basis = self.plan_basis(selected['id'])
+        if not basis:
+            self.plan_paint = None
+            return 0
+        key = selected['id']
+        try:
+            _, _, target = saved_native_plan(self.app, key)
+            body = selected['body']
+        except ContractError as error:
+            self.plan_paint = None
+            frame.put(frame.height - 7, x, str(error), 'top_warning', measure)
+            return 1
+        metric = body['metric']
+        lines = []
+        for label, text in (
+                (f'{self.work.alias(key)} · Plan', body['objective']),
+                ('Tests @' + body['claim_id'], target['fields']['statement']),
+                ('Conditions', body['conditions']),
+                ('Metric', f"{metric['name']} ({metric['unit']}) · {metric['definition']}"),
+                ('Comparison', metric['comparison'])):
+            lines.extend(line for line, _, _ in Buffer(clean(f'{label}  {text}')).segments(measure))
+        size = frame.height, frame.width
+        count = min(len(lines), frame.height - 16)
+        last = (len(lines) - 1) // count
+        if not self.plan_paint or self.plan_paint[:2] != (basis, size):
+            self.plan_page = 0
+        page = self.plan_page
+        self.plan_paint = basis, size, page, last
+        start = min(frame.height - 7 - count, 6 + len(self.items()) * 3)
+        action_row = start + count
+        for i, text in enumerate(lines[page * count:(page + 1) * count]):
+            frame.put(start + i, x, text, 'body', measure)
+        col = x
+        for label, action in ([('[←]', 'left')] if page else []) + (
+                [('[Add plan · +]', '+')] if page == last else [(f'[More → {page+1}/{last+1}]', 'right')]):
+            frame.put(action_row, col, label, 'top_accent')
+            frame.card_actions.append((action_row, col, col + len(label), (action, self.plan_paint)))
+            col += len(label) + 1
+        effect = '1 unrun plan · decision unchanged' if x + measure - col >= 33 else '1 unrun · no decision'
+        frame.put(action_row, col, effect, 'heading', x + measure - col)
+        return count + 1
+
     def draw(self, frame):
         from .tui import Frame, compose
         t, mode = self.terminal, self.terminal.modal.removeprefix('candidate-')
         w, h = frame.width, frame.height
         frame = Frame(w, h)
         if w < 48 or h < 18:
+            self.plan_paint = None
             frame.put(1, 1, 'Authoring paused', 'top_warning', w - 2)
             frame.put(3, 1, 'Enlarge to 48 x 18. Esc retains text.', 'top_muted', w - 2)
             return frame
@@ -957,7 +1051,10 @@ class CandidatesUI:
                             col += len(label) + 1
                     detail = ('Only selected drafts and required changes enter review.' if chosen else
                               'Select a kept draft first. No changes recorded.') + '\nd remove · u unkeep · b judgment · s refresh'
-            visible = max(1, (h - 12) // 3)
+            reserved = self.draw_plan(frame, x, measure, selected) if mode == 'list' and selected else 0
+            if reserved and self.plan_paint:
+                detail = '+ adds this plan only · A reviews the selection for an episode decision.\nd remove · u unkeep · b judgment · s refresh'
+            visible = max(1, (h - 11 - reserved) // 3) if reserved else max(1, (h - 12) // 3)
             offset = max(0, self.index - visible + 1)
             for row, (label, text) in enumerate(items[offset:offset + visible]):
                 active, y = row + offset == self.index, 5 + row * 3

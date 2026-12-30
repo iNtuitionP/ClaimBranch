@@ -684,6 +684,7 @@ class Terminal:
                            md_em=self.styles['body'] | getattr(c, 'A_ITALIC', getattr(c, 'A_UNDERLINE', 0)),
                            md_link=self.styles['accent'] | getattr(c, 'A_UNDERLINE', 0))
 
+        self.styles['plan_primary'] = c.A_REVERSE | self.styles['accent']
         self.terminal_palette = TerminalPalette(c, self.styles['body'])
 
     def next_event(self):
@@ -1144,6 +1145,8 @@ class Terminal:
         pending = pending_plans(self) if getattr(self, 'native_plans', None) else ()
         self.app.native_plan_count = len(pending)
         self.app.native_proposal_cards = proposal_cards(self, pending)
+        self.app.editing_proposal = (self.native_plan_id if self.modal == 'draft-document'
+                                     and getattr(getattr(self.document, 'owner', None), 'native_edit', None) else None)
         self.app.native_plan_targets = {plan.owner[2] for plan in pending
                                         if plan.owner[:2] == (self.app.episode_id, self.app.ref)}
         embedded = getattr(self.app, 'embedded_terminal', None)

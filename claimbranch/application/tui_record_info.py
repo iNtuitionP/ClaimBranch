@@ -2,6 +2,7 @@
 from .tui_reading import Reading
 from .tui_markdown import paint
 from .tui_presenters import metadata
+from .tui_retention import personal
 
 
 class RecordInfo:
@@ -59,6 +60,12 @@ class RecordInfo:
                         content.extend([('RETAINED ORIGINAL / UNINTERPRETED','heading'),
                             (original if original is not None else 'Original source unavailable.','warning')])
                 else:content.extend(metadata(app,w-6,detailed=True,content=source,kind=node['kind'] if node else 'scientific-edge'))
+            key = self.record_id or app.selected_id
+            if not self.raw and personal(app) and key in app.paper.history.native_plans:
+                from .native_graph_proposals import saved_native_details
+                content.append(('Saved Assistant plan · original and edits', 'heading'))
+                for label, value in saved_native_details(app.paper.origin_for(key), app.paper.history):
+                    content.extend([(label, 'heading'), (value, 'body')])
             self.rows=Reading(content,w-6)
             self.width=w
         self.visible=h-6

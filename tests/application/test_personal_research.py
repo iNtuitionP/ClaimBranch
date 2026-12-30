@@ -31,6 +31,218 @@ class PersonalResearchTests(unittest.TestCase):
         from claimbranch.application.personal_research import PersonalResearch
         self.research = PersonalResearch(self.app, clock=lambda: 2000000000)
 
+    def saved_plan(self, token='a'):
+        from claimbranch.application.native_graph_proposals import NativePlan, citation_record
+        from claimbranch.core.canonical import canonical_bytes
+        app = self.app
+        citation = citation_record(app.view, app.selected_id)
+        body = {'objective': 'Repeat on CPU-B', 'conditions': 'Same input and noise',
+                'metric': {'name': 'Latency', 'definition': 'End to end time',
+                           'unit': 'ms', 'comparison': 'CPU-A'}}
+        origin = NativePlan('draft-' + token * 32, 'Claude Code', canonical_bytes(citation),
+                            canonical_bytes(body), len(app.paper.history.commands)).lineage()
+        app.review.candidates().save_new_native_draft(origin, lambda: app.recovery.save(app))
+        return origin
+
+    def test_record_one_unrun_plan_without_a_decision(self):
+        app = self.app
+        origin = self.saved_plan()
+        history = app.paper.history
+        command = dict(schema_version=22, project_id=app.view['project_id'], id='personal-plan',
+                       episode_id=app.episode_id, expected_heads=dict(history.heads),
+                       evidence_watermark=history.watermark, created_at='2033-05-18T03:33:20Z',
+                       operation_type='add-native-plan', payload={'lineage': decode(origin.payload)})
+        from copy import deepcopy
+        changed = deepcopy(origin.amendment)
+        changed['body']['claim_id'] = 'different'
+        chain = origin.revise(changed).revise(origin.amendment)
+        with self.assertRaises(ContractError):
+            history.append(dict(command, payload={'lineage':decode(chain.payload)}))
+        for field, value in [('status', 'completed'), ('conditions', '  '), ('metric', {})]:
+            invalid = deepcopy(origin.amendment)
+            invalid['body'][field] = value
+            with self.subTest(field=field), self.assertRaises(ContractError):
+                history.append(dict(command, payload={'lineage':decode(origin.revise(invalid).payload)}))
+        updated = history.append(command)
+        self.assertEqual(updated.watermark, history.watermark)
+        self.assertEqual(updated.commands[:-1], history.commands)
+        self.assertEqual(updated.append(command), updated)
+        from claimbranch.application.paper_service import PaperService
+        after = PaperService(updated).query('main', episode_id=app.episode_id)
+        self.assertEqual(len(app.view['nodes']) + 1, len(after['nodes']))
+        self.assertEqual([('tests', origin.amendment['id'], 'thesis')],
+            [(r['type'],r['source_id'],r['target_id']) for r in after['relations'] if r not in app.view['relations']])
+        self.assertTrue(all(r in after['relations'] for r in app.view['relations']))
+        with self.assertRaises(ContractError):
+            updated.append(dict(command, id='duplicate', expected_heads=dict(updated.heads)))
+
+    def test_plan_replay_rejects_changed_claim_forged_citation_and_exhaustion(self):
+        from copy import deepcopy
+        from claimbranch.core.canonical import digest
+        from claimbranch.core.research_schema import PAPER_SERIES_LIMITS
+        from claimbranch.application.paper_work_store import PaperWork
+        origin = self.saved_plan()
+        candidate = self.research.prepare('plan', item_id=origin.amendment['id']).history
+        history = self.app.paper.history
+        command = decode(candidate.commands[-1])
+        with self.assertRaisesRegex(ContractError, 'stale'):
+            history.append(dict(command, evidence_watermark=1))
+        with self.assertRaisesRegex(ContractError, 'claim changed'):
+            changed = deepcopy(command)
+            source = changed['payload']['lineage']['revisions'][0]['native_origin']
+            source['citation']['fields']['statement'] = 'A different claim'
+            source['citation_digest'] = digest(source['citation'])
+            history.append(changed)
+        changed = deepcopy(command)
+        source = changed['payload']['lineage']['revisions'][0]['native_origin']
+        source['citation']['revision'] = '0' * 64
+        source['citation_digest'] = digest(source['citation'])
+        with self.assertRaises(ContractError):
+            PaperWork.create(history.append(changed))
+        alternative = history.append(dict(command, id='open-alternative', schema_version=history.schema_version,
+                                          operation_type='create-reasoning-branch', payload={}))
+        with self.assertRaisesRegex(ContractError,'alternative'):
+            alternative.append(dict(command,expected_heads=dict(alternative.heads)))
+        for i in range(PAPER_SERIES_LIMITS['plans'] + 1):
+            addition = deepcopy(command)
+            addition.update(id=f'operation-{i}', expected_heads=dict(history.heads))
+            first = addition['payload']['lineage']['revisions'][0]
+            amended = first['amendment']
+            amended['id'] = 'draft-' + f'{i:032x}'
+            first['native_origin'].update(proposal_id=amended['id'],initial_amendment_digest=digest(amended))
+            if i == PAPER_SERIES_LIMITS['plans']:
+                with self.assertRaisesRegex(ContractError,'cardinality'):
+                    history.append(addition)
+            else:
+                history = history.append(addition)
+        self.assertEqual(self.app.paper.history, self.store.load().work.history)
+
+    def test_add_plan_checkpoint(self):
+        app = self.app
+        origin, other = self.saved_plan(), self.saved_plan('b')
+        key = origin.amendment['id']
+        work = app.review.candidates()
+        revised = origin.amendment
+        revised['body']['objective'] = 'Repeat on CPU-B twice'
+        work.put(revised)
+        origin = work.origins[key]
+        app.recovery.save(app)
+        preview = self.research.prepare('plan', item_id=key)
+        self.research.commit(preview)
+        self.assertEqual(app.selected_id, key)
+        self.assertEqual(app.paper.history.watermark, 0)
+        self.assertIsNone(app.paper.history.view('main')['judgment'])
+        with self.assertRaises(ContractError):
+            self.research.commit(preview)
+        reopened = project_workspace(self.store.load())
+        self.assertEqual(reopened.paper.origin_for(key), origin)
+        self.assertEqual(reopened.nodes[key]['content']['objective'], revised['body']['objective'])
+        reopened.select('thesis')
+        remaining = reopened.review.candidates()
+        self.assertEqual(remaining.selected, {other.amendment['id']})
+        self.assertEqual(remaining.origins, {other.amendment['id']:other})
+        self.assertEqual(self.source, (self.paper / 'paper.tex').read_bytes())
+
+    def test_add_plan_before_and_after_decision_then_next_episode(self):
+        observation = self.confirm_result()
+        self.app.select('thesis')
+        first = self.saved_plan()
+        self.research.commit(self.research.prepare('plan', item_id=first.amendment['id']))
+        claim = self.author(observation)
+        self.research.commit(self.research.prepare('reasoning'))
+        self.app.select(claim)
+        decision = self.app.paper.history.view('main')['judgment']
+        second = self.saved_plan('b')
+        self.research.commit(self.research.prepare('plan', item_id=second.amendment['id']))
+        self.assertEqual(self.app.paper.history.view('main')['judgment'], decision)
+        with self.assertRaisesRegex(ContractError, 'already'):
+            self.research.prepare('reasoning')
+        self.research.commit(self.research.prepare('next',question='Try CPU-C?'))
+        self.assertEqual(self.app.paper.origin_for(first.amendment['id']), first)
+        self.assertEqual(self.app.paper.origin_for(second.amendment['id']), second)
+        self.assertIn(second.amendment['id'], project_workspace(self.store.load()).nodes)
+
+    def test_plan_refusal_no_side_effects(self):
+        origin = self.saved_plan()
+        key = origin.amendment['id']
+        app = self.app
+        before = self.store.load().payload
+        app.review.candidate_inputs.setdefault(app.work_key(), {})[key] = origin.amendment
+        with self.assertRaisesRegex(ContractError,'Finish editing'):
+            self.research.prepare('plan', item_id=key)
+        app.review.candidate_inputs.pop(app.work_key())
+        preview = self.research.prepare('plan', item_id=key)
+        app.keep_note('Keep my work')
+        with self.assertRaisesRegex(ContractError,'changed'):
+            self.research.commit(preview)
+        preview = self.research.prepare('plan', item_id=key)
+        with patch.object(self.store,'save',side_effect=OSError('Full disk')):
+            with self.assertRaises(OSError):
+                self.research.commit(preview)
+        self.assertEqual(before, self.store.load().payload)
+        self.assertNotIn(key, app.nodes)
+        self.assertEqual(app.review.candidates().origins[key], origin)
+
+    def test_judgment_on_added_plan_still_requires_explanation_choice(self):
+        origin = self.saved_plan()
+        self.research.commit(self.research.prepare('plan', item_id=origin.amendment['id']))
+        self.app.keep_draft('The comparison is needed.', 'No run on CPU-B yet.')
+        preview = self.research.prepare('reasoning')
+        self.assertTrue(preview.display['ai_origin_retained'])
+        with self.assertRaises(ContractError):
+            self.research.commit(preview)
+        self.research.commit(self.research.prepare('reasoning', explanation_state='leave-for-later'))
+        reopened = project_workspace(self.store.load())
+        self.assertEqual(reopened.paper.origin_for(origin.amendment['id']), origin)
+        self.assertEqual(reopened.paper.recorded_origins()[0]['explanation']['state'], 'leave-for-later')
+
+    def test_imported_claim_keeps_its_original_identity(self):
+        from application.test_argument_registration import ImportedProjectTests
+        from claimbranch.application.personal_research import PersonalResearch
+        helper = ImportedProjectTests()
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        self.app = helper.personal_app()
+        self.app.select('C')
+        origin = self.saved_plan()
+        key = origin.amendment['id']
+        service = PersonalResearch(self.app)
+        service.commit(service.prepare('plan',item_id=key))
+        reopened = project_workspace(self.app.recovery.store.load())
+        self.assertEqual(reopened.nodes[key]['content']['claim_id'], 'C')
+        from claimbranch.application.canonical_share import _catalog
+        from claimbranch.application.graph_edits import prepare_retirement
+        saved = self.app.recovery.store.load()
+        shared = _catalog(saved)[0][key]['content']
+        self.assertEqual(shared['origins'], ['ai', 'human'])
+        self.assertNotIn('citation', shared)
+        retired, _ = prepare_retirement(saved, episode='local', ref='main', node_id=key,
+                                        rationale='No longer scheduled')
+        self.assertNotIn(key, project_workspace(retired).nodes)
+        self.assertIn(key, retired.work.history.native_plans)
+        self.assertEqual(reopened.paper.origin_for(key), origin)
+
+    def test_uncertain_plan_save_reopens_one_copy(self):
+        from claimbranch.application.tui_work_recovery import WorkReopenRequired
+        key = self.saved_plan().amendment['id']
+        preview = self.research.prepare('plan', item_id=key)
+        original = self.store._sync
+        def sync(descriptor):
+            if descriptor == self.store._dir:
+                raise OSError('Injected directory sync failure')
+            return original(descriptor)
+        with patch.object(self.store,'_sync',side_effect=sync), self.assertRaises(WorkReopenRequired):
+            self.research.commit(preview)
+        self.assertNotIn(key, self.app.nodes)
+        with self.assertRaises(WorkReopenRequired):
+            self.app.recovery.save(self.app)
+        self.store.close()
+        with PersonalProjectStore(self.directory) as store:
+            reopened = project_workspace(store.load())
+            self.assertEqual([key], list(reopened.paper.history.native_plans))
+            reopened.select('thesis')
+            self.assertNotIn(key, reopened.review.candidates().record_ids)
+
     def result(self):
         key = self.app.intake.create((self.app.episode_id, self.app.ref, self.app.selected_id))
         for field, value in {'observation':'잡음 조건에서 지연시간은 24 ms였다.',

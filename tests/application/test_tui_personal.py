@@ -21,6 +21,59 @@ class PersonalUITests(unittest.TestCase):
         personal_ui(terminal).service.clock=lambda:2000000000
         return terminal
 
+    def test_add_plan_requires_all_details_and_rechecks_the_frame(self):
+        from claimbranch.application.tui_candidates_ui import candidates_ui
+        origin = fixture.PersonalResearchTests.saved_plan(self)
+        work = self.app.review.candidates()
+        record = origin.amendment
+        record['body']['conditions'] = 'Same noise and hardware. ' * 90
+        work.put(record)
+        self.app.recovery.save(self.app)
+        terminal = self.terminal()
+        ui = candidates_ui(terminal)
+        ui.enter('drafts')
+        frame = terminal.draw_modal(Frame(80,24))
+        self.assertIn('More →', frame.plain())
+        self.assertNotIn('Add plan', frame.plain())
+        terminal.key('+')
+        self.assertNotIn(record['id'], self.app.nodes)
+        terminal.key('right')
+        terminal.draw_modal(Frame(80,24))
+        terminal.key('left')
+        frame = terminal.draw_modal(Frame(80,24))
+        for _ in range(10):
+            if 'Add plan' in frame.plain():
+                break
+            terminal.key('right')
+            frame = terminal.draw_modal(Frame(80,24))
+        self.assertIn('Add plan', frame.plain())
+        terminal.screen.getmaxyx = lambda: (38,132)
+        terminal.key('+')
+        self.assertNotIn(record['id'], self.app.nodes)
+        self.assertIn('More →', terminal.draw_modal(Frame(132,38)).plain())
+        terminal.key('escape')
+        self.assertIn(record['id'], work.selected)
+
+    def test_recorded_plan_offline_source_reader(self):
+        from claimbranch.application.tui_record_info import record_info
+        from claimbranch.application.tui_project import project_workspace
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        origin = fixture.PersonalResearchTests.saved_plan(self)
+        key = origin.amendment['id']
+        self.research.commit(self.research.prepare('plan',item_id=key))
+        project = self.store.load()
+        self.app = project_workspace(project)
+        self.app.recovery = PersonalProjectRecovery(self.store, self.app, project)
+        self.app.select(key)
+        terminal = self.terminal()
+        info = record_info(terminal)
+        info.open(record_id=key)
+        info.draw(Frame(132,38))
+        info.rows.ensure()
+        text = ' '.join(line for line, _ in info.rows.rows)
+        self.assertIn('Repeat on CPU-B', text)
+        self.assertIn('Claude Code', text)
+
     def test_result_preview_requires_reading_cancel_keeps_text_and_enter_records(self):
         terminal=self.terminal(); intake=intake_ui(terminal)
         intake.entry_id=self.result(); intake.open('form')

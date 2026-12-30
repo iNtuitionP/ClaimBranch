@@ -361,11 +361,26 @@ class Argument:
             self.pan = px, py
             self.pan_limit = max(0, scene.width - width), max(0, scene.height - height)
         left = x + 1
-        paint_scene(f, app, scene, left, top, width, height, px, py)
+        from .tui_plan_preview import paint_prediction, stack_plans
+        cards = getattr(recorded, 'native_proposal_cards', ())
+        if editing:
+            cards = tuple(c for c in cards if getattr(c, 'plan', False) and c.id == getattr(recorded, 'editing_proposal', None))
+        plans = [c for c in cards if getattr(c, 'plan', False)]
+        if not paint_prediction(self, f, app, plans, left, top, width, height):
+            if plans and (editing or self.follow):
+                target_id = plans[0].anchor if editing else app.selected_id
+                target = scene.boxes.get(target_id)
+                if target and any(c.anchor == target_id for c in plans):
+                    if editing:
+                        px = max(0, target.x - 1)
+                    if editing or height - target.height <= 5:
+                        py = target.y
+            paint_scene(f, app, scene, left, top, width, height, px, py)
+            stack_plans(f, plans, left, top, width, height)
         for key, rect in f.graph_hits.items():
             f.argument_hits.append((*rect, ("node", key)))
-        if not editing:
-            draw_proposal_cards(f, app, left, top, width, height)
+        if cards:
+            draw_proposal_cards(f, app, left, top, width, height, cards)
 
         groups, hidden = self.groups(app)
         labels = [relation(app, edge) for group in groups for edges in group.values() for edge in edges]

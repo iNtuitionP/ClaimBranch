@@ -2317,6 +2317,33 @@ with its `tests` link, the original claim and native proposal, and the human
 edit. Retry using the same identity. Check the plan's source in the TUI and
 restore the same draft from a private backup into a fresh directory.
 
+For inline addition, start with two pending experiments targeting the
+same claim. Navigate elsewhere, click the CPU-B proposal and verify
+the dashed `tests` arrow points to the cited claim. Check that a clipped
+endpoint cannot attach to another claim. Fold the cited branch and use
+the card's target label to read the claim. Its parent must stay folded.
+Projection does not change
+counts or recorded graph reads. Keep an incomplete sibling. Edit the
+objective with Korean text, paste a plus sign and insert a line break.
+After resizing, review the remaining details. Neither paging nor Enter
+in prose records the plan. Activate **Add to graph** explicitly and
+check the new solid relation has the preview's source, type and target.
+Repeat the activation and reopen offline. Expect one unrun plan with
+original citation and edits. Independently test **Ctrl+S** (private
+draft only), discard cancellation, a changed claim before the first write
+and lost responses after each write. The last two outcomes must freeze
+autosave until reopen. See [ADR 0044](../../architecture/decisions/0044-inline-plan-review.md).
+
+On active main, select two saved Assistant plans. Highlight one and read
+the actual target and all fields. Verify **Add plan** appears only after
+the final page, rejects a stale click and leaves Escape non-recording.
+Add once and repeat the key. Expect only that ID, one derived `tests` link,
+a focused unrun plan, unchanged evidence and decision allowance, and the
+other selected draft. Replay before and after a decision. Check original
+and edited wording after backup and restore. Inject a failed save and
+an uncertain replacement. Reopen to find the draft or one recorded plan,
+never both. See [ADR 0043](../../architecture/decisions/0043-add-one-plan.md).
+
 Ask for a new claim with no parent. Before the response, browse to a different
 card. Edit the Korean statement on the left, save the draft, reopen the
 project and inspect its original citation and the revised wording. Connect

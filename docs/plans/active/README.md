@@ -6,7 +6,10 @@ index and keep its progress current.
 
 - [ClaimBranch graph contract to live-paper validation](2026-08-04-claimbranch-v1-and-gpu-systems.md)
   — active execution from canonical scope lock through finite H0/H1 evidence
-  and preregistered V0 live-paper validation. Observe first use of the
+  and preregistered V0 live-paper validation. The
+  [inline Assistant plan and proposed tests arrow](2026-08-04-claimbranch-v1-and-gpu-systems.md#inline-assistant-plan-and-proposed-tests-arrow)
+  follows the [saved-plan operation](2026-08-04-claimbranch-v1-and-gpu-systems.md#add-one-saved-experiment-plan-to-the-graph).
+  Observe first use of the
   [direct card editing goals](2026-08-04-claimbranch-v1-and-gpu-systems.md#direct-card-editing-goals)
   after local verification under [G7 first-use feedback and repair](2026-08-04-claimbranch-v1-and-gpu-systems.md#g7-first-use-feedback-and-repair).
   The [integrated terminal, graph and UX plan](2026-08-04-claimbranch-v1-and-gpu-systems.md#integrated-terminal-graph-and-ux-plan)

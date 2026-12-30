@@ -157,6 +157,11 @@ def prepare_native_topology(project, proposal, reviewed, review_reason):
 @lru_cache(maxsize=4)
 def verify_native_graph_history(history):
     from .native_graph_proposals import check_topology_source
+    from .paper_proposal_work import _origin_check
+    from claimbranch.core.paper_changes import AmendmentLineage
+    from claimbranch.core.canonical import canonical_bytes
+    for lineage in history.native_plans.values():
+        _origin_check(history, AmendmentLineage.restore(canonical_bytes(lineage)), {})
     for raw in history.commands:
         if b'"apply-native-argument-change"' in raw:
             command = decode(raw, purpose='history')

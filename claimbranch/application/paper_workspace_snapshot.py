@@ -123,7 +123,7 @@ def validate_workspace(history, value):
         raise ContractError("writing workspace capacity/profile mismatch")
     schema = native_workspace_schema(history.schema_version) if native else workspace_schema()
     value = normalize(value, schema, profile='paper' if history.schema_version in (4, 5, 14, 18) else 'episode')
-    if native and not has_native_lineage(value['proposals']) and not value.get('card_edits'):
+    if native and not history.native_plans and not has_native_lineage(value['proposals']) and not value.get('card_edits'):
         raise ContractError('Authoring checkpoint requires native provenance or retained card writing.')
     if value.get('card_edits'):
         from .graph_edits import card_draft_record

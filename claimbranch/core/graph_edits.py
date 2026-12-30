@@ -243,6 +243,43 @@ def inherit_native_revisions(source, target, selected):
                 target.setdefault('titles', {})[key] = source['titles'][key]
 
 
+def add_native_plan(state, command):
+    from .canonical import canonical_bytes
+    from .paper_changes import AmendmentLineage, NATIVE_CITATION_FIELDS
+    from .research_history import _paper_changes, _record_ids, _view
+    episode = command['episode_id']
+    if state['active_episode'] != episode or ('alternative' in state['branches'] and
+            not any(m['episode_id'] == episode for m in state['merges'])):
+        raise ContractError('Return to active main and finish the open alternative before adding a plan.')
+    value = command['payload']['lineage']
+    origin = AmendmentLineage.restore(canonical_bytes(value))
+    source = value['revisions'][0]['native_origin']
+    citation = source['citation']
+    key = source['proposal_id']
+    if (value['project_id'] != command['project_id'] or value['episode_id'] != episode
+            or citation['ref'] != 'main' or citation['kind'] != 'claim'
+            or source['source_commands'] > state['operation_positions'][command['id']]):
+        raise ContractError('Use a saved plan from the active main claim.')
+    if key in _record_ids(state):
+        raise ContractError('This plan identity has already been used.')
+    for revision in value['revisions']:
+        item = revision['amendment']
+        if (item['id'] != key or item['kind'] != 'experiment-plan'
+                or item['body']['claim_id'] != citation['id'] or revision['sources']):
+            raise ContractError('A saved plan must keep its original target and identity.')
+    view = _view(state, 'main')
+    claim = next((c for c in view['claims'] if c['id'] == citation['id']), None)
+    if claim and claim['id'] in view.get('titles', {}):
+        claim['title'] = view['titles'][claim['id']]
+    if not claim or citation['fields'] != {k: claim[k] for k in NATIVE_CITATION_FIELDS['claim']
+                                           if isinstance(claim.get(k), str)}:
+        raise ContractError('The cited claim changed. Review the current claim before proposing a new plan.')
+    branch = state['branches']['main']
+    changes = {**branch['changes'], key: origin.amendment}
+    _paper_changes({**branch, 'changes': changes}, state)
+    branch.update(changes=changes, head=command['id'])
+
+
 def connect_argument(state, command):
     from .research_history import _paper_changes, _record_ids
     payload = command['payload']

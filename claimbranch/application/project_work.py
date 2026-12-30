@@ -173,7 +173,7 @@ PROJECT_V27=deepcopy(PROJECT_V26)
 PROJECT_V27['properties']['schema']={'const':'claimbranch.project-work/v27'}
 PROJECT_V27['properties']['work']=WORK_V31
 
-from .paper_work_store import WORK_V32, WORK_V33
+from .paper_work_store import WORK_V32, WORK_V33, WORK_V34
 PROJECT_V28=deepcopy(PROJECT_V27)
 PROJECT_V28['properties']['schema']={'const':'claimbranch.project-work/v28'}
 PROJECT_V28['properties']['work']=WORK_V32
@@ -183,6 +183,10 @@ PROJECT_V29['properties']['schema'] = {'const': 'claimbranch.project-work/v29'}
 PROJECT_V29['properties']['work'] = WORK_V33
 for field in ('sources', 'public_ids', 'critique_sources', 'import_input_sha256'):
     PROJECT_V29['required'].remove(field)
+
+PLAN_PROJECT = 'claimbranch.project-work/v33'
+PROJECT_V33 = deepcopy(PROJECT_V29)
+PROJECT_V33['properties'].update(schema={'const': PLAN_PROJECT}, work=WORK_V34)
 
 
 from .paper_storage_codec import encode as canonical_bytes, decode, normalize
@@ -217,6 +221,14 @@ def _selector_upgrade(before,after):
 
 
 def project_work_schema(version=1):
+    if type(version) is int and version == 33:
+        from .playground import SCHEMA, BOUND_SCHEMA
+        schema = project_work_schema(29)
+        schema['$id'] = 'urn:claimbranch:project-work:v33'
+        schema.update(deepcopy(PROJECT_V33))
+        schema['properties'].update(playground={'oneOf': [SCHEMA, BOUND_SCHEMA]}, writing_cards=WRITING_CARDS)
+        schema['dependentRequired'] = {'writing_cards': ['playground']}
+        return schema
     if type(version) is int and version in (30,31,32):
         from .playground import SCHEMA, BOUND_SCHEMA
         variants = []
@@ -251,6 +263,9 @@ def project_work_schema(version=1):
 
 def _playground_base(value):
     base = dict(value)
+    if base.get('schema') == PLAN_PROJECT:
+        base.pop('writing_cards', None)
+        base.pop('playground', None)
     if base.get('schema') in PRIVATE_PROJECTS:
         if base['schema'] == WRITING_PROJECT:
             base.pop('writing_cards', None)
@@ -264,10 +279,14 @@ def _with_playground(value, playground, writing=None):
         if playground is None:
             from .playground import empty_playground
             playground = empty_playground()
+        if value['schema'] == PLAN_PROJECT:
+            return {**value, 'playground': playground, 'writing_cards': writing}
         return {**value, 'schema': WRITING_PROJECT, 'base_schema': value['schema'],
                 'playground': playground, 'writing_cards': writing}
     if playground is None:
         return value
+    if value['schema'] == PLAN_PROJECT:
+        return {**value, 'playground': playground}
     return {**value, 'schema': BOUND_PROJECT if 'bindings' in playground else PLAYGROUND_PROJECT, 'base_schema': value['schema'], 'playground': playground}
 
 
@@ -519,15 +538,16 @@ class ProjectWork:
         base = _playground_base(stored)
         playground = None
         writing = None
-        if stored.get('schema') == WRITING_PROJECT:
+        planned = stored.get('schema') == PLAN_PROJECT
+        if stored.get('schema') == WRITING_PROJECT or (planned and 'writing_cards' in stored):
             from claimbranch.core.research_schema import normalize as schema_normalize
             writing = schema_normalize(stored.get('writing_cards'), WRITING_CARDS, profile='paper')
-        if stored.get('schema') in PRIVATE_PROJECTS:
+        if stored.get('schema') in PRIVATE_PROJECTS or (planned and 'playground' in stored):
             from .playground import validate_playground
-            if base['schema'] not in tuple(f'claimbranch.project-work/v{version}' for version in range(10, 30)):
+            if not planned and base['schema'] not in tuple(f'claimbranch.project-work/v{version}' for version in range(10, 30)):
                 raise ContractError('Unsupported playground base project version.')
             playground = validate_playground(stored.get('playground'))
-        value = normalize(base, {'oneOf': [PROJECT, PROJECT_V2, PROJECT_V3, PROJECT_V4, PROJECT_V5, PROJECT_V6, PROJECT_V7, PROJECT_V8, PROJECT_V9, PROJECT_V10, PROJECT_V11, PROJECT_V12, PROJECT_V13, PROJECT_V14, PROJECT_V15, PROJECT_V16, PROJECT_V17, PROJECT_V18, PROJECT_V19, PROJECT_V20, PROJECT_V21, PROJECT_V22, PROJECT_V23, PROJECT_V24, PROJECT_V25, PROJECT_V26, PROJECT_V27, PROJECT_V28, PROJECT_V29]})
+        value = normalize(base, {'oneOf': [PROJECT, PROJECT_V2, PROJECT_V3, PROJECT_V4, PROJECT_V5, PROJECT_V6, PROJECT_V7, PROJECT_V8, PROJECT_V9, PROJECT_V10, PROJECT_V11, PROJECT_V12, PROJECT_V13, PROJECT_V14, PROJECT_V15, PROJECT_V16, PROJECT_V17, PROJECT_V18, PROJECT_V19, PROJECT_V20, PROJECT_V21, PROJECT_V22, PROJECT_V23, PROJECT_V24, PROJECT_V25, PROJECT_V26, PROJECT_V27, PROJECT_V28, PROJECT_V29, PROJECT_V33]})
         if canonical_bytes(_with_playground(value, playground, writing)) != self.payload:
             raise ContractError('canonical project work required')
         work = self.work
@@ -544,8 +564,8 @@ class ProjectWork:
                 anchors.remove(key)
                 if any(c in card['title'] for c in '\r\n'):
                     raise ContractError('Writing titles must fit on one line.')
-        native = value['schema'] == 'claimbranch.project-work/v29'
-        if native != (decode(work.payload)['schema'] == 'claimbranch.paper-work/v33'):
+        native = planned or value['schema'] == 'claimbranch.project-work/v29'
+        if native != (decode(work.payload)['schema'] in ('claimbranch.paper-work/v33', 'claimbranch.paper-work/v34')):
             raise ContractError('Native draft project/work mismatch')
         if (native and (work.history.has_critiques or work.history.has_metadata_origins or
                         work.history.has_graph_edits or work.history.schema_version in (14, 18))
@@ -616,10 +636,10 @@ class ProjectWork:
             from claimbranch.core.paper_capacity import source_record
             retained_import = source_record(import_input)
         retained = decode(work.payload)
-        pooled = retained['schema'] in ('claimbranch.paper-work/v7', 'claimbranch.paper-work/v8', 'claimbranch.paper-work/v9', 'claimbranch.paper-work/v10', 'claimbranch.paper-work/v11', 'claimbranch.paper-work/v12', 'claimbranch.paper-work/v13', 'claimbranch.paper-work/v14', 'claimbranch.paper-work/v15', 'claimbranch.paper-work/v16', 'claimbranch.paper-work/v17','claimbranch.paper-work/v18','claimbranch.paper-work/v19','claimbranch.paper-work/v20','claimbranch.paper-work/v21','claimbranch.paper-work/v22','claimbranch.paper-work/v23','claimbranch.paper-work/v24','claimbranch.paper-work/v25','claimbranch.paper-work/v26','claimbranch.paper-work/v27','claimbranch.paper-work/v28','claimbranch.paper-work/v29','claimbranch.paper-work/v30','claimbranch.paper-work/v31','claimbranch.paper-work/v32','claimbranch.paper-work/v33')
+        pooled = retained['schema'] in ('claimbranch.paper-work/v7', 'claimbranch.paper-work/v8', 'claimbranch.paper-work/v9', 'claimbranch.paper-work/v10', 'claimbranch.paper-work/v11', 'claimbranch.paper-work/v12', 'claimbranch.paper-work/v13', 'claimbranch.paper-work/v14', 'claimbranch.paper-work/v15', 'claimbranch.paper-work/v16', 'claimbranch.paper-work/v17','claimbranch.paper-work/v18','claimbranch.paper-work/v19','claimbranch.paper-work/v20','claimbranch.paper-work/v21','claimbranch.paper-work/v22','claimbranch.paper-work/v23','claimbranch.paper-work/v24','claimbranch.paper-work/v25','claimbranch.paper-work/v26','claimbranch.paper-work/v27','claimbranch.paper-work/v28','claimbranch.paper-work/v29','claimbranch.paper-work/v30','claimbranch.paper-work/v31','claimbranch.paper-work/v32','claimbranch.paper-work/v33','claimbranch.paper-work/v34')
         labeled='selector' in value['source'] or retained['schema']=='claimbranch.paper-work/v26'
         if labeled and work.history.schema_version not in (4,5,14,18):raise ContractError('Label connection requires a personal paper profile')
-        return cls(canonical_bytes({'schema': 'claimbranch.project-work/v29' if retained['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if retained['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if retained['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if retained['schema']=='claimbranch.paper-work/v30' else 'claimbranch.project-work/v25' if retained['schema']=='claimbranch.paper-work/v29' else 'claimbranch.project-work/v24' if _conditional_selector(value['source']) or retained['schema']=='claimbranch.paper-work/v28' else 'claimbranch.project-work/v23' if retained['schema']=='claimbranch.paper-work/v27' else 'claimbranch.project-work/v22' if labeled else ('claimbranch.project-work/v'+str(int(retained['schema'].rsplit('/v',1)[1])-4)) if pooled else 'claimbranch.project-work/v1',
+        return cls(canonical_bytes({'schema': PLAN_PROJECT if retained['schema']=='claimbranch.paper-work/v34' else 'claimbranch.project-work/v29' if retained['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if retained['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if retained['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if retained['schema']=='claimbranch.paper-work/v30' else 'claimbranch.project-work/v25' if retained['schema']=='claimbranch.paper-work/v29' else 'claimbranch.project-work/v24' if _conditional_selector(value['source']) or retained['schema']=='claimbranch.paper-work/v28' else 'claimbranch.project-work/v23' if retained['schema']=='claimbranch.paper-work/v27' else 'claimbranch.project-work/v22' if labeled else ('claimbranch.project-work/v'+str(int(retained['schema'].rsplit('/v',1)[1])-4)) if pooled else 'claimbranch.project-work/v1',
             **({'transitions': []} if pooled else {}),
             **({'sources':([retained_import] if work.history.schema_version == 5 else []), 'public_ids':_public_ids(work.history,[])} if work.history.schema_version in (4, 5, 14, 18) else {}),
             **({'import_input_sha256':hashlib.sha256(import_input).hexdigest()} if work.history.schema_version in (5, 14, 18) else {'import_input_sha256':None} if work.history.has_manuscript_anchors or work.history.has_wording_policies or work.history.has_co_reports or work.history.has_measurements or work.history.has_protocols or work.history.has_critiques or work.history.has_graph_edits else {'import_input_sha256':None} if labeled else {}), 'project_id': work.project_id,
@@ -673,9 +693,9 @@ class ProjectWork:
         elif critique_source is not None:raise ContractError('Private critique source requires its exact recorded question')
         if work.history.schema_version in (4, 5, 14, 18):
             value['public_ids'] = _public_ids(work.history,value.get('public_ids',[]))
-        if value['work']['schema'] in ('claimbranch.paper-work/v7', 'claimbranch.paper-work/v8', 'claimbranch.paper-work/v9', 'claimbranch.paper-work/v10', 'claimbranch.paper-work/v11', 'claimbranch.paper-work/v12', 'claimbranch.paper-work/v13', 'claimbranch.paper-work/v14', 'claimbranch.paper-work/v15', 'claimbranch.paper-work/v16', 'claimbranch.paper-work/v17','claimbranch.paper-work/v18','claimbranch.paper-work/v19','claimbranch.paper-work/v20','claimbranch.paper-work/v21','claimbranch.paper-work/v22','claimbranch.paper-work/v23','claimbranch.paper-work/v24','claimbranch.paper-work/v25','claimbranch.paper-work/v26','claimbranch.paper-work/v27','claimbranch.paper-work/v28','claimbranch.paper-work/v29','claimbranch.paper-work/v30','claimbranch.paper-work/v31','claimbranch.paper-work/v32','claimbranch.paper-work/v33'):
+        if value['work']['schema'] in ('claimbranch.paper-work/v7', 'claimbranch.paper-work/v8', 'claimbranch.paper-work/v9', 'claimbranch.paper-work/v10', 'claimbranch.paper-work/v11', 'claimbranch.paper-work/v12', 'claimbranch.paper-work/v13', 'claimbranch.paper-work/v14', 'claimbranch.paper-work/v15', 'claimbranch.paper-work/v16', 'claimbranch.paper-work/v17','claimbranch.paper-work/v18','claimbranch.paper-work/v19','claimbranch.paper-work/v20','claimbranch.paper-work/v21','claimbranch.paper-work/v22','claimbranch.paper-work/v23','claimbranch.paper-work/v24','claimbranch.paper-work/v25','claimbranch.paper-work/v26','claimbranch.paper-work/v27','claimbranch.paper-work/v28','claimbranch.paper-work/v29','claimbranch.paper-work/v30','claimbranch.paper-work/v31','claimbranch.paper-work/v32','claimbranch.paper-work/v33','claimbranch.paper-work/v34'):
             value['transitions'] = _transitions(value)
-            value['schema'] = 'claimbranch.project-work/v29' if value['work']['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if value['work']['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if value['work']['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if value['work']['schema']=='claimbranch.paper-work/v30' else 'claimbranch.project-work/v25' if value['work']['schema']=='claimbranch.paper-work/v29' else 'claimbranch.project-work/v24' if value['schema']=='claimbranch.project-work/v24' or value['work']['schema']=='claimbranch.paper-work/v28' else 'claimbranch.project-work/v23' if value['work']['schema']=='claimbranch.paper-work/v27' else 'claimbranch.project-work/v22' if value['schema']=='claimbranch.project-work/v22' or value['work']['schema']=='claimbranch.paper-work/v26' else 'claimbranch.project-work/v'+str(int(value['work']['schema'].rsplit('/v',1)[1])-4)
+            value['schema'] = PLAN_PROJECT if value['work']['schema']=='claimbranch.paper-work/v34' else 'claimbranch.project-work/v29' if value['work']['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if value['work']['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if value['work']['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if value['work']['schema']=='claimbranch.paper-work/v30' else 'claimbranch.project-work/v25' if value['work']['schema']=='claimbranch.paper-work/v29' else 'claimbranch.project-work/v24' if value['schema']=='claimbranch.project-work/v24' or value['work']['schema']=='claimbranch.paper-work/v28' else 'claimbranch.project-work/v23' if value['work']['schema']=='claimbranch.paper-work/v27' else 'claimbranch.project-work/v22' if value['schema']=='claimbranch.project-work/v22' or value['work']['schema']=='claimbranch.paper-work/v26' else 'claimbranch.project-work/v'+str(int(value['work']['schema'].rsplit('/v',1)[1])-4)
             if value['schema']=='claimbranch.project-work/v22':value.setdefault('critique_sources',[])
             if value['schema'] in ('claimbranch.project-work/v12','claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28'): value.setdefault('import_input_sha256',None)
         return ProjectWork(canonical_bytes(_with_playground(value, stored.get('playground'), stored.get('writing_cards'))))
@@ -705,8 +725,8 @@ class ProjectWork:
         value = _playground_base(stored)
         transitions = _transitions(value)
         before = value['associations'][-1]
-        value['schema'] = value['schema'] if value['schema'] in ('claimbranch.project-work/v3', 'claimbranch.project-work/v4', 'claimbranch.project-work/v5', 'claimbranch.project-work/v6', 'claimbranch.project-work/v7', 'claimbranch.project-work/v8', 'claimbranch.project-work/v9', 'claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12', 'claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29') else 'claimbranch.project-work/v2'
-        if _conditional_selector(preview['source']) and value['schema'] not in ('claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29'):value['schema']='claimbranch.project-work/v24'
+        value['schema'] = value['schema'] if value['schema'] in ('claimbranch.project-work/v3', 'claimbranch.project-work/v4', 'claimbranch.project-work/v5', 'claimbranch.project-work/v6', 'claimbranch.project-work/v7', 'claimbranch.project-work/v8', 'claimbranch.project-work/v9', 'claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12', 'claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29',PLAN_PROJECT) else 'claimbranch.project-work/v2'
+        if _conditional_selector(preview['source']) and value['schema'] not in ('claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29',PLAN_PROJECT):value['schema']='claimbranch.project-work/v24'
         value['associations'].append(preview['source'])
         value['transitions'] = transitions + [_transition('source-refresh', before, preview['source'])]
         # Nested writing/reviews retain their exact original context. A refreshed
@@ -776,7 +796,7 @@ class SourceRefreshReview:
                 'before_source_digest': before['source_digest'],
                 'after_source_digest': after['source_digest'],
                 'current_work_schema': decode(project.payload)['schema'],
-                'result_work_schema': (decode(project.payload)['schema'] if project.playground is not None else 'claimbranch.project-work/v29' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if project.work.history.schema_version==18 else 'claimbranch.project-work/v25' if decode(project.payload)['schema']=='claimbranch.project-work/v25' else 'claimbranch.project-work/v24' if _conditional_selector(after) else decode(project.payload)['schema'] if decode(project.payload)['schema'] in ('claimbranch.project-work/v3', 'claimbranch.project-work/v4', 'claimbranch.project-work/v5', 'claimbranch.project-work/v6', 'claimbranch.project-work/v7', 'claimbranch.project-work/v8', 'claimbranch.project-work/v9', 'claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12', 'claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29') else 'claimbranch.project-work/v2'),
+                'result_work_schema': (decode(project.payload)['schema'] if project.playground is not None else PLAN_PROJECT if decode(project.work.payload)['schema']=='claimbranch.paper-work/v34' else 'claimbranch.project-work/v29' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v33' else 'claimbranch.project-work/v28' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v32' else 'claimbranch.project-work/v27' if decode(project.work.payload)['schema']=='claimbranch.paper-work/v31' else 'claimbranch.project-work/v26' if project.work.history.schema_version==18 else 'claimbranch.project-work/v25' if decode(project.payload)['schema']=='claimbranch.project-work/v25' else 'claimbranch.project-work/v24' if _conditional_selector(after) else decode(project.payload)['schema'] if decode(project.payload)['schema'] in ('claimbranch.project-work/v3', 'claimbranch.project-work/v4', 'claimbranch.project-work/v5', 'claimbranch.project-work/v6', 'claimbranch.project-work/v7', 'claimbranch.project-work/v8', 'claimbranch.project-work/v9', 'claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12', 'claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29',PLAN_PROJECT) else 'claimbranch.project-work/v2'),
                 'v1_readers_can_open_result': False,
                 'remaining_source_snapshots': ASSOCIATION_LIMIT - len(decode(project.payload)['associations']) - 1,
                 'writing_preserved': True, 'source_fidelity_verified': False,
@@ -889,7 +909,7 @@ class ProjectAssociationStore:
                     raise ContractError('source refresh requires the exact prior work and reviewed source')
                 preview = AssociationPreview(canonical_bytes(decode(source_review.payload)['preview']))
             elif source_review is not None or ('transitions' in after and 'transitions' not in before
-                                              and after['schema'] not in ('claimbranch.project-work/v3', 'claimbranch.project-work/v4', 'claimbranch.project-work/v5', 'claimbranch.project-work/v6', 'claimbranch.project-work/v7', 'claimbranch.project-work/v8', 'claimbranch.project-work/v9', 'claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12', 'claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29')):
+                                              and after['schema'] not in ('claimbranch.project-work/v3', 'claimbranch.project-work/v4', 'claimbranch.project-work/v5', 'claimbranch.project-work/v6', 'claimbranch.project-work/v7', 'claimbranch.project-work/v8', 'claimbranch.project-work/v9', 'claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12', 'claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29',PLAN_PROJECT)):
                 raise ContractError('source review is only valid for an explicit refresh')
             elif association_changed and _same_association(before['associations'][-1], after['associations'][-1]):
                 raise ContractError('relocation must change the paper association')

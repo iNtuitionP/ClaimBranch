@@ -51,7 +51,8 @@ def bindings(app, width=80, height=24):
         ('Ctrl+S', 'Writing · save private draft' if app.nodes[app.selected_id]['kind']=='manuscript-anchor'
          else 'Card · review changes'),
         *([('Ctrl+G', 'Writing · read linked manuscript')] if app.nodes[app.selected_id]['kind']=='manuscript-anchor' else []),
-        ('Ctrl+S / s', 'LLM draft comparison · save draft'),
+        ('Ctrl+S', 'AI plan · save draft only'),
+        ('Shift+Tab', 'First plan field · actions, then ← → and Enter'),
         ('d', 'Read card'),
         ('h', 'Source & history'),
         ('r', 'Read connection type and rationale'),

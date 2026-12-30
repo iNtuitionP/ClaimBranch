@@ -59,8 +59,9 @@ def _collect_snapshot(app, active=None, *, proposals=True):
     if proposals:
         from .paper_proposal_work import NATIVE_WORKSPACE, proposal_snapshot, proposal_workspace_schema
         retained = proposal_snapshot(app.paper)
-        if getattr(app, 'card_edits', None):
-            value['card_edits'] = [draft for _, draft in sorted(app.card_edits.items())]
+        if getattr(app, 'card_edits', None) or app.paper.history.native_plans:
+            if getattr(app, 'card_edits', None):
+                value['card_edits'] = [draft for _, draft in sorted(app.card_edits.items())]
             value['schema'] = NATIVE_WORKSPACE
             value['proposals'] = retained
         elif any(retained.values()):

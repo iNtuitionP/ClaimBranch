@@ -8,7 +8,7 @@ import zipfile
 
 from scripts.export_runtime_resources import ROOT, check_resources, require_unlinked
 
-MAX_SOURCE_MEMBERS = 190
+MAX_SOURCE_MEMBERS = 193
 
 README = """ClaimBranch experimental personal terminal alpha
 
@@ -72,8 +72,9 @@ Optional embedded graph reads: prefix the launch command with CLAIMBRANCH_GRAPH_
 only if your CLI and provider may receive this graph's scientific records.
 Press D with All focused to stop subsequent reads. CLI history may persist.
 From a cited claim in Claude Code or Codex, ask for an unrun experiment and
-open Proposals in the graph or press ; then ? for Actions. Review the original
-citation, edit, save as a draft or dismiss there.
+follow the dashed tests arrow to the cited claim and open the proposed plan.
+Review the claim and fields. Ctrl+S saves a private draft. Add to graph records
+that plan as unrun. Open Proposals to find a plan outside the current view.
 
 ; then ? opens Actions. Press ? alone for help. Graph controls include Add node,
 Add branch and Connect. Tab focuses them, and Enter or a click opens them. In a
