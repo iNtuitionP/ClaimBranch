@@ -6696,6 +6696,16 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-30 16:40 KST — [PR #49](https://github.com/iNtuitionP/ClaimBranch/pull/49)
+  reached the 65-minute Linux job limit during independent ZIP execution.
+  Both macOS runtime jobs passed. In the
+  [Linux push run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/52695588692)
+  the focused checks took 484 seconds and the full application suite took
+  3,241 seconds. The suite, harness and security checks had passed when ZIP
+  execution ran out of time. Split the existing publication checks into
+  their own concurrent Linux and macOS jobs. Preserve the full suite, job
+  limit for portable runtime, per-operation budgets and artifact checks.
+
 - [x] 2026-12-30 15:32 KST — Verified one live synthetic plan for the
   [inline path](#inline-assistant-plan-and-proposed-tests-arrow). Claude Code
   2.1.358 with Opus 5.6 received the thesis through the actual submit hook.

@@ -44,15 +44,34 @@ jobs:
         run: |
           python scripts/check_truth_packet.py
           python -m unittest discover -s tests/validation -p "test_*.py" -v
+  # Keep the full suite and independent ZIP checks on separate clocks.
   portable-runtime:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # Hosted Linux can reach the previous 55-minute limit after all checks
-    # return results. Allow time for the job to finish.
     timeout-minutes: 65
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.13"
+      - name: Verify personal alpha including portable contracts, PTY and source extraction
+        run: python scripts/verify.py --scope alpha --scope harness --temp-root "$RUNNER_TEMP"
+      - name: Preserve portable ingress and context security regression
+        run: python -m unittest discover -s tests/security -t . -p "test_*.py" -v
+  publication:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -78,10 +97,6 @@ jobs:
           suite = unittest.TestSuite(test for test in alpha_suite() if test.id().startswith(targets))
           sys.exit(run_suite(suite, sys.stderr))
           PY
-      - name: Verify personal alpha including portable contracts, PTY and source extraction
-        run: python scripts/verify.py --scope alpha --scope harness --temp-root "$RUNNER_TEMP"
-      - name: Preserve portable ingress and context security regression
-        run: python -m unittest discover -s tests/security -t . -p "test_*.py" -v
       - name: Build and run the independent personal alpha
         run: |
           python -m scripts.build_source --output "$RUNNER_TEMP/claimbranch-source.zip"
