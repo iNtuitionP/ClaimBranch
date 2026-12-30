@@ -24,6 +24,8 @@ class CardDocument:
         ui = self.editor
         if self is not card or value != ui.fields[field][1].text:
             return
+        if getattr(ui,'plan_actions',None):
+            ui.plan_actions.focus = None
         ui.field = field
         self.follow = True
         self.needs_placement = offset is None
@@ -107,7 +109,12 @@ class CardDocument:
             if w < 36:
                 heading = heading.replace('experiment-plan','Plan').replace('scientific-edge','Link')
         x,y,w,h=frame.panel(x,y,w,h,heading,True)
-        if ui.terminal.modal in ('graph-edit-text', 'draft-document'):
+        plan_actions = getattr(ui, 'plan_actions', None)
+        if plan_actions:
+            if w >= 43:
+                frame.put(y,x+w-10,'Esc Back','muted')
+                frame.card_actions.append((y,x+w-10,x+w-2,'escape'))
+        elif ui.terminal.modal in ('graph-edit-text', 'draft-document'):
             left = x + 2
             compact = w < 36
             save = ui.save_label if draft else 'Review'
@@ -126,7 +133,8 @@ class CardDocument:
         content=ui.source_content()
         properties=[ui.record['kind'],ui.record['id']]
         if content.get('status'):properties.append(content['status'])
-        frame.put(y+2,x+2,ui.context if draft else ' · '.join(properties)+' · Not recorded','muted',w-4)
+        if not plan_actions:
+            frame.put(y+2,x+2,ui.context if draft else ' · '.join(properties)+' · Not recorded','muted',w-4)
         signals=list(source_signals(content))
         alerts=[]
         for text,style in signals:
@@ -140,6 +148,8 @@ class CardDocument:
         hits = {}
         for index in editable_sections(ui):
             name,buf=ui.fields[index];label=document_label(ui.record['kind'],name)
+            if plan_actions:
+                rows.extend(plan_actions.comparison(name,buf.text,label,measure))
             active=index==ui.field and not preview
             if active:
                 active_start=len(rows)
@@ -172,6 +182,12 @@ class CardDocument:
         for text,style in signals:
             if text.startswith(('Source ·','Needs review ·')):continue
             rows.extend((line,style,'text') for line in wrap(text,measure))
+        if plan_actions:
+            plan_actions.claim_row = len(rows)
+            if w < 45:
+                rows.append(('AI · ' + plan_actions.plan.client, 'muted', 'text'))
+            rows.append(('Claim to test' if plan_actions.inspection else 'Original claim', 'heading', 'text'))
+            rows.extend((line,'body','text') for line in wrap(plan_actions.source,measure))
         if getattr(ui, 'writing', False):
             rows.extend((line, 'heading', 'text') for line in wrap('Linked manuscript · Read only', measure))
             rows.extend((line, 'muted', 'text') for line in wrap(ui.reference, measure))
@@ -202,6 +218,9 @@ class CardDocument:
             frame.cursor=(body_y+cursor[0]-self.offset,body_x+min(cursor[1],measure-3))
         frame.put(y+h-1,x+2,f'{self.offset+1}–{min(self.total,self.offset+self.visible)} / {self.total} · PgUp/PgDn scroll','muted',w-4)
         for yy in range(frame.height-3,frame.height):frame.fill(yy,0,frame.width,'canvas')
+        if plan_actions:
+            plan_actions.draw(ui,frame,rows,x,y,w,h)
+            return frame
         action='Enter Choose' if ui.choice_field() else '/ Format' if ui.fields[ui.field][0] in PROSE_FIELDS else 'Type to edit'
         if draft:
             frame.put(frame.height-3,2,f'Ctrl+S {ui.save_label}   {action}   Esc Back','top_accent',frame.width-4)
@@ -233,6 +252,7 @@ class DraftDocument:
     """Shared card surface. The existing owners still validate and save their own work."""
 
     writing = False
+    plan_actions = None
     choices = {'claim_id', 'parent_ids', 'observation_ids', 'role',
                'source_id', 'target_id', 'edge_type'}
 
@@ -264,8 +284,14 @@ class DraftDocument:
             kind = self.record['kind']
             target = self.record['body'].get('claim_id')
             if proposal:
+                from .native_graph_proposals import NativePlan
+                from .tui_inline_plan import PlanActions
+                if isinstance(proposal, NativePlan) and back is None:
+                    self.plan_actions = PlanActions(self, proposal)
                 self.save_label = 'Compare'
                 self.draft_label = 'AI PROPOSAL · ' + kind
+                if self.plan_actions:
+                    self.draft_label = 'AI PROPOSAL · Unrun plan'
                 self.context = ('Would test @' + target if target else 'Cited @' + proposal.owner[2])
             else:
                 origin = (owner.work.origins.get(self.record['id'])
@@ -378,6 +404,8 @@ class DraftDocument:
         t = self.terminal
         height, width = t.screen.getmaxyx()
         if (width < 48 or height < 18) and event != 'escape':
+            return
+        if self.plan_actions and not self.slash and self.plan_actions.handle(self,event):
             return
         if self.card.guard(event):
             return

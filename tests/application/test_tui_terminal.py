@@ -308,6 +308,62 @@ class TerminalProcessTests(unittest.TestCase):
             self.assertEqual(original,p.work.history.view('main')['claim']['statement'])
             self.assertEqual(helper.project.work.history.commands,p.work.history.commands[:-1])
 
+    def test_inline_plan_edited_from_dashed_link_in_actual_terminal(self):
+        self.resize(144,38)
+        self.process = subprocess.Popen(
+            [sys.executable, '-B', '-c', 'from tests.application.test_inline_plan import run_example; raise SystemExit(run_example())'],
+            cwd=ROOT, env={**os.environ, 'TERM':'xterm-256color','PYTHONUTF8':'1'},
+            stdin=self.slave, stdout=self.slave, stderr=self.slave, process_group=0)
+        self.expect('Proposed unrun plan')
+        self.expect('◀┄')
+        self.send('\x1b[<0;83;9M\x1b[<0;83;9m','Add to graph')
+        self.send('\x1b[<0;132;37M')
+        self.resize(80,24)
+        self.send('\x0c','PgDn')
+        self.send('\x1b[<0;132;37m')
+        self.resize(120,30)
+        self.send('\x0c','AI PROPOSAL')
+        self.assertNotIn(b'Plan added', self.output)
+        self.resize(144,38)
+        self.send('\x1b[200~ 한글\x1b[201~\x0c','AI original')
+        self.send('\x1b[<0;132;37M\x1b[<0;132;37m','Plan added')
+        self.expect('P1 tests T')
+        self.send('q')
+        self.assert_restored(0)
+
+    def test_add_saved_plan_resize_and_repeat_in_actual_terminal(self):
+        from application.test_personal_project import PersonalProjectTests
+        from application.test_personal_research import PersonalResearchTests
+        from claimbranch.application.paper_profile_project import new_paper_project
+        from claimbranch.application.personal_project import PersonalProjectRecovery
+        from claimbranch.application.tui_project import project_workspace
+
+        helper = PersonalProjectTests()
+        helper.setUp()
+        self.addCleanup(helper.doCleanups)
+        helper.project = new_paper_project(helper.preview, 'my-study', 'New study',
+                                           'Noise delays a response.', 'What about CPU-B?')
+        helper.save_initial()
+        with helper.store() as store:
+            helper.app = project_workspace(helper.project)
+            helper.app.recovery = PersonalProjectRecovery(store, helper.app, helper.project)
+            origin = PersonalResearchTests.saved_plan(helper)
+        self.resize(80, 24)
+        self.launch(personal_arguments=['open', '--directory', str(helper.directory)])
+        self.expect('Drafts 1')
+        self.send('\x1b[<0;34;3M\x1b[<0;34;3m', 'Add plan')
+        self.send('\x1b', 'Drafts 1')
+        self.resize(132, 38)
+        self.send('\x0c', 'ARGUMENT GRAPH')
+        self.send('\x1b[<0;34;3M\x1b[<0;34;3m', 'Add plan')
+        self.send('++', 'decision unchanged')
+        self.send('q')
+        self.assert_restored(0)
+        with helper.store() as store:
+            app = project_workspace(store.load())
+            self.assertEqual([origin.amendment['id']], list(app.paper.history.native_plans))
+            self.assertEqual(app.paper.origin_for(origin.amendment['id']), origin)
+
     def test_personal_title_first_add_node_saves_a_draft_in_actual_terminal(self):
         from application.test_argument_registration import ImportedProjectTests
         from claimbranch.application.personal_project import PersonalProjectStore

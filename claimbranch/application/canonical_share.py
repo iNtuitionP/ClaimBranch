@@ -46,7 +46,7 @@ def _catalog(project):
         reviewed_dependencies={n['id'] for n in PaperService(history).query('main')['nodes'] if n['content'].get('review_required')}
     mappings = {m['private_id']: m['public_id'] for m in decode(project.payload, purpose='project')['public_ids']}
     records, dependencies, reasons = {}, {}, {}
-    record_origins = {}
+    record_origins = {key: {'ai', 'human'} for key in history.native_plans}
     from claimbranch.core.research_history import _reduce
     # Only actually adopted amendments influence main. Unmerged proposals and
     # unchanged dependencies cannot contribute a new record origin.

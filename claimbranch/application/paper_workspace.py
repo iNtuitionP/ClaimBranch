@@ -177,7 +177,8 @@ class PaperWorkspace:
                 origin = AmendmentLineage.restore(canonical_bytes(raw))
                 if origin.amendment['id'] == record_id:
                     return origin
-        return None
+        lineage = self.history.native_plans.get(record_id)
+        return AmendmentLineage.restore(canonical_bytes(lineage)) if lineage else None
 
     def erase_proposal_payload(self, request_id):
         """Explicit historical erasure retains adopted origin and trace hashes."""

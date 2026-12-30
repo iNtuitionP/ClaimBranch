@@ -56,6 +56,8 @@ alternatives, and consequences. Use the [ADR template](../../_meta/templates/adr
 | [0040](0040-private-playground-templates.md) | accepted | Keep project-local exploratory types and templates in private project work |
 | [0041](0041-private-candidate-bindings.md) | accepted | Bind private sources to omitted claim candidates in one checkpoint. |
 | [0042](0042-session-graph-reads.md) | accepted | Optional read access to the current scientific graph in a linked terminal |
+| [0043](0043-add-one-plan.md) | accepted | Add one saved experiment plan independently of an episode decision |
+| [0044](0044-inline-plan-review.md) | accepted | Review and add one experiment from its graph card |
 
 Numbers are never reused. A proposed ADR may change during review. After
 acceptance, repair only wording, links, metadata, or explicit supersession;

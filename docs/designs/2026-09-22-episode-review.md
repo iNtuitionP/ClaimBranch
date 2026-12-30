@@ -23,6 +23,20 @@ The product's [PG-1 through PG-5](../product/product-spec.md#7-interaction-and-v
 are user requirements; the interaction mechanisms proposed below remain in
 review. A rendered screen does not establish understanding or live product value.
 
+## Inline experiment plan review
+
+Follow the [inline review decision](../architecture/decisions/0044-inline-plan-review.md).
+The approved CPU-B interaction keeps the graph in view while editing.
+A dashed node and a dashed arrow labelled `tests` identify both endpoints
+before recording. In a narrow pane the arrow can run upward to the claim.
+When a clear route is unavailable, retain the target label. For a folded
+target, let the researcher jump to the statement in the card. Keep plan
+actions in a fixed footer outside the scrollable comparison. A researcher
+can schedule one experiment without making a decision about its outcome.
+The existing list remains useful for returning to saved work. Check
+[the terminal workflow](../development/workflow.md#linked-ai-terminal)
+and [acceptance cases](../validation/cases/saturation.md).
+
 ## Shared graph access in the native Assistant
 
 **Implementation check, 2026-12-29.** See the [session read decision](../architecture/decisions/0042-session-graph-reads.md)

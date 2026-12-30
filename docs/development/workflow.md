@@ -1022,6 +1022,12 @@ withholding references. A private selection supplies none unless you pinned
 a scientific card. Reads keep the selected card and editable target unchanged.
 See [ADR 0042](../architecture/decisions/0042-session-graph-reads.md) for the limits.
 
+**Upgrading from alpha.9 or earlier?** If you need to reopen your work in
+the old version, [make a backup](#personal-project-writing-in-the-terminal)
+before the first **Add to graph** or **Add plan**. Recording an individual
+plan uses [project work v33 and paper work v34](../architecture/decisions/0043-add-one-plan.md).
+Older versions cannot read that checkpoint.
+
 For the linked-terminal authoring slice, select a claim and ask Claude Code or
 Codex explicitly to propose an unrun experiment. The session's
 `graph-authoring` skill delivers a typed plan to the graph. Click the proposal
@@ -1031,13 +1037,27 @@ on the graph or open **; ? → Review LLM proposals**.
    **Tab** and **Shift+Tab** move between sections. **Enter** adds a line
    in prose or opens a picker on a fixed choice. **Esc** steps back and
    keeps edits in this session. Pending proposals have no checkpoint.
-2. Press **Ctrl+S Compare**. Check the original suggestion, your edits,
-   the cited claim, any newer wording and the proposed tests link.
-   **e** returns to writing.
-3. In the comparison, **Ctrl+S** or **s** saves the private draft. Recording
-   a scientific change requires a separate review.
+2. Check the plan and its dashed **tests** arrow. The arrow points to the
+   claim the experiment would test. Read the claim and the edited fields,
+   including the original wording beside changes. Use **PgUp** and **PgDn**
+   to see any remaining details. Editing or resizing can require another
+   look. Dense views can show a target label instead of a full route.
+   If the claim is folded away, click **[tests → C1 ↓]** in the card to
+   read the cited statement without changing the folds. The ID varies.
+3. Choose **+ Add to graph** to schedule this one unrun experiment.
+   To use the keyboard, start in Objective, press **Shift+Tab** to focus
+   the actions, choose with **←** or **→** and press **Enter**. The
+   graph focuses the recorded plan. Check its solid link and the target
+   ID. Evidence, the claim and the episode decision stay unchanged.
+4. To keep the plan for later, use **Save draft** or **Ctrl+S** instead.
+   **Discard** asks before dropping the proposal. **Esc** cancels that
+   choice. If the draft was saved but adding failed, find it in **Drafts**.
+   On uncertain storage, reopen the project and check the plan and Drafts
+   before trying again.
 
-In the comparison use **Tab** or **Shift+Tab** to move between proposals.
+**Ctrl+G** opens the separate source comparison. Use **e** to return
+to writing from that comparison. **Ctrl+S** or **s** there keeps a
+private draft. Use **Tab** or **Shift+Tab** to move between proposals.
 **d** dismisses the displayed proposal. For an edited proposal, press
 **d** again to discard it or **Esc** to cancel. The queue stays available after the CLI exits and
 clears when the graph closes. With focus in the CLI, **Ctrl+S** goes to
@@ -1059,7 +1079,19 @@ the query. Undo after insertion restores it.
 Click **Drafts** beside Argument and Assistant to return to kept drafts in
 the current episode and branch. Choose the owning work if several appear.
 An Assistant plan starts selected for review. Use **Space** to include or
-omit the highlighted item. Check the count before **Review & add** (**a**).
+omit the highlighted item.
+
+To schedule a test without deciding the episode, highlight one included
+Assistant plan on active main. Check the target, objective, conditions
+and metric. Use **→** for more details when shown and **←** to go back.
+Click **Add plan** or press **+** on the last page. **Esc** leaves the
+draft private. The graph focuses the unrun plan with one `tests` link.
+Other selections stay in Drafts. Open **Source & history** on the plan
+to compare the original suggestion and edits. If the claim has changed,
+compare the original with **h** and request a fresh plan.
+
+To record an episode decision instead, check the count before
+**Review & add** (**a**).
 
 1. Check the target and write your decision. **Tab** moves to the reason.
    **Ctrl+S** keeps the writing and opens the change preview. **Esc** goes

@@ -44,7 +44,7 @@ class _PersonalCodec:
             if len(raw) > PROJECT_BYTES:
                 raise ContractError('personal work exceeds its limit')
             return PLAYGROUND_PERSONAL_MAGIC + raw
-        native = value.get('schema') == 'claimbranch.project-work/v29'
+        native = value.get('schema') in ('claimbranch.project-work/v29', 'claimbranch.project-work/v33')
         iteration = value.get('schema') == 'claimbranch.project-work/v28'
         new_history = value.get('schema') == 'claimbranch.project-work/v27'
         historical = value.get('schema') == 'claimbranch.project-work/v26'
@@ -64,7 +64,7 @@ class _PersonalCodec:
         anchored = value.get('schema') == 'claimbranch.project-work/v12'
         imported = value.get('schema') == 'claimbranch.project-work/v11'
         paper = value.get('schema') in ('claimbranch.project-work/v10', 'claimbranch.project-work/v11', 'claimbranch.project-work/v12','claimbranch.project-work/v13','claimbranch.project-work/v14','claimbranch.project-work/v15','claimbranch.project-work/v16','claimbranch.project-work/v17','claimbranch.project-work/v18','claimbranch.project-work/v19','claimbranch.project-work/v20','claimbranch.project-work/v21','claimbranch.project-work/v22','claimbranch.project-work/v23','claimbranch.project-work/v24','claimbranch.project-work/v25','claimbranch.project-work/v26','claimbranch.project-work/v27','claimbranch.project-work/v28','claimbranch.project-work/v29')
-        maximum = PROJECT_BYTES if paper else MAX_BYTES
+        maximum = PROJECT_BYTES if paper or native else MAX_BYTES
         if len(raw) > maximum:
             raise ContractError('personal work exceeds its limit')
         return (NATIVE_PERSONAL_MAGIC if native else ITERATION_PERSONAL_MAGIC if iteration else HISTORY_PERSONAL_MAGIC if new_history else HISTORICAL_PERSONAL_MAGIC if historical else SOURCE_PERSONAL_MAGIC if source_v3 else CONDITIONAL_PERSONAL_MAGIC if conditional else SHARED_PERSONAL_MAGIC if shared else LABEL_PERSONAL_MAGIC if labeled else RETAINED_PERSONAL_MAGIC if retained else ORIGINAL_PERSONAL_MAGIC if original else EDIT_PERSONAL_MAGIC if edited else METADATA_PERSONAL_MAGIC if metadata else CRITIQUE_PERSONAL_MAGIC if critique else PROTOCOL_PERSONAL_MAGIC if protocol else MEASUREMENT_PERSONAL_MAGIC if measurement else CO_REPORT_PERSONAL_MAGIC if co_report else WORDING_PERSONAL_MAGIC if wording else ANCHOR_PERSONAL_MAGIC if anchored else IMPORT_PERSONAL_MAGIC if imported else PAPER_PERSONAL_MAGIC if paper else PERSONAL_MAGIC) + raw
@@ -122,7 +122,7 @@ class _PersonalCodec:
             raise ContractError('personal checkpoint exceeds its versioned limit')
         payload = raw[len(prefix):]
         value = storage_decode(payload)
-        expected = {WRITING_PROJECT: PLAYGROUND_PERSONAL_MAGIC, BOUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, PLAYGROUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, 'claimbranch.project-work/v29': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v28':ITERATION_PERSONAL_MAGIC,'claimbranch.project-work/v27':HISTORY_PERSONAL_MAGIC,'claimbranch.project-work/v26':HISTORICAL_PERSONAL_MAGIC,'claimbranch.project-work/v25':SOURCE_PERSONAL_MAGIC,'claimbranch.project-work/v24':CONDITIONAL_PERSONAL_MAGIC,'claimbranch.project-work/v23':SHARED_PERSONAL_MAGIC,'claimbranch.project-work/v22':LABEL_PERSONAL_MAGIC,'claimbranch.project-work/v21':RETAINED_PERSONAL_MAGIC,'claimbranch.project-work/v20':ORIGINAL_PERSONAL_MAGIC,'claimbranch.project-work/v19':EDIT_PERSONAL_MAGIC,'claimbranch.project-work/v10': PAPER_PERSONAL_MAGIC, 'claimbranch.project-work/v11': IMPORT_PERSONAL_MAGIC,'claimbranch.project-work/v12':ANCHOR_PERSONAL_MAGIC,'claimbranch.project-work/v13':WORDING_PERSONAL_MAGIC,'claimbranch.project-work/v14':CO_REPORT_PERSONAL_MAGIC,'claimbranch.project-work/v15':MEASUREMENT_PERSONAL_MAGIC,'claimbranch.project-work/v16':PROTOCOL_PERSONAL_MAGIC,'claimbranch.project-work/v17':CRITIQUE_PERSONAL_MAGIC,'claimbranch.project-work/v18':METADATA_PERSONAL_MAGIC}.get(value.get('schema'), PERSONAL_MAGIC)
+        expected = {WRITING_PROJECT: PLAYGROUND_PERSONAL_MAGIC, BOUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, PLAYGROUND_PROJECT: PLAYGROUND_PERSONAL_MAGIC, 'claimbranch.project-work/v33': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v29': NATIVE_PERSONAL_MAGIC, 'claimbranch.project-work/v28':ITERATION_PERSONAL_MAGIC,'claimbranch.project-work/v27':HISTORY_PERSONAL_MAGIC,'claimbranch.project-work/v26':HISTORICAL_PERSONAL_MAGIC,'claimbranch.project-work/v25':SOURCE_PERSONAL_MAGIC,'claimbranch.project-work/v24':CONDITIONAL_PERSONAL_MAGIC,'claimbranch.project-work/v23':SHARED_PERSONAL_MAGIC,'claimbranch.project-work/v22':LABEL_PERSONAL_MAGIC,'claimbranch.project-work/v21':RETAINED_PERSONAL_MAGIC,'claimbranch.project-work/v20':ORIGINAL_PERSONAL_MAGIC,'claimbranch.project-work/v19':EDIT_PERSONAL_MAGIC,'claimbranch.project-work/v10': PAPER_PERSONAL_MAGIC, 'claimbranch.project-work/v11': IMPORT_PERSONAL_MAGIC,'claimbranch.project-work/v12':ANCHOR_PERSONAL_MAGIC,'claimbranch.project-work/v13':WORDING_PERSONAL_MAGIC,'claimbranch.project-work/v14':CO_REPORT_PERSONAL_MAGIC,'claimbranch.project-work/v15':MEASUREMENT_PERSONAL_MAGIC,'claimbranch.project-work/v16':PROTOCOL_PERSONAL_MAGIC,'claimbranch.project-work/v17':CRITIQUE_PERSONAL_MAGIC,'claimbranch.project-work/v18':METADATA_PERSONAL_MAGIC}.get(value.get('schema'), PERSONAL_MAGIC)
         if prefix != expected:
             raise ContractError('personal checkpoint frame/profile mismatch')
         return payload
@@ -209,6 +209,11 @@ class PersonalProjectStore(ProjectAssociationStore, PaperWorkStore):
         except OSError:
             raise ContractError('work could not be read; original files retained') from None
 
+    def matches_checkpoint(self, project):
+        """Compare to the caller's last acknowledged project, even if the store advanced."""
+        raw = self._read_verified_checkpoint()
+        return raw is not None and self._codec.open(raw) == project.payload
+
     def backup(self):
         """Only the verified saved workspace, never newer live editor buffers."""
         from .personal_archive import _frame_personal_backup
@@ -267,6 +272,24 @@ class PersonalProjectRecovery(ProjectRecovery):
         loaded = app.__dict__.pop('_loaded_writing', None)
         if loaded and loaded[0] == project.payload:
             self.previous_input = (self._checkpoint_basis(app), loaded[1])
+
+    def _store_call(self, action):
+        try:
+            return super()._store_call(action)
+        except WorkReopenRequired:
+            raise
+        except OSError as error:
+            # A lost response can follow a successful replacement. In that
+            # case the store fingerprint already matches the *new* file.
+            try:
+                unchanged = self.store.matches_checkpoint(self.project)
+            except (OSError, ContractError):
+                unchanged = False
+            if unchanged:
+                raise
+            self.previous_input = None
+            self._reopen_error = WorkReopenRequired('Save outcome uncertain. Close and reopen to inspect the checkpoint.')
+            raise self._reopen_error from error
 
     def save(self,app,active=None):
         super().save(app,active)

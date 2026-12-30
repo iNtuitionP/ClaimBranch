@@ -608,7 +608,11 @@ def restore_proposals(workspace, value, *, unfinished=None, native=False):
         if record['cause']['origin_digests'] != sorted(o.digest for o in lineages):
             raise ContractError('Recorded origin registry commitment differs')
         references = set(science['selection']['selected']) | set(science['selection']['required']) | set(science['selection']['existing_references'])
+        if cause['owner'][2] in original.native_plans:
+            references.add(cause['owner'][2])
         identities = [o.amendment['id'] for o in lineages]
+        if (references & original.native_plans.keys()) - set(identities):
+            raise ContractError('Plan influence must retain the original Assistant lineage.')
         if len(set(identities)) != len(identities) or not set(identities) <= references:
             raise ContractError('Recorded item origins require unique chosen or inherited references; omitted items stay unrecorded')
         for origin in lineages:
@@ -701,7 +705,11 @@ def _validate_explanation_topics(topics, explanation):
 def record_provenance(workspace, work, science, request, judgment):
     included = set(science['selection']['selected']) | set(science['selection']['required'])
     references = included | set(science['selection']['existing_references'])
-    origins = {}
+    plans = workspace.history.native_plans
+    if work.owner[2] in plans:
+        references.add(work.owner[2])
+    origins = {key: AmendmentLineage.restore(canonical_bytes(raw))
+               for key, raw in plans.items() if key in references}
     for record in workspace._recorded_origins:
         for raw in record['lineages']:
             origin = AmendmentLineage.restore(canonical_bytes(raw))

@@ -121,6 +121,12 @@ python3.13 -m venv .venv
    Choose **Save draft** or **Dismiss**. Recording a scientific change requires
    a separate review. An AI suggestion cannot confirm evidence.
 
+For an experiment proposal, follow the dashed **tests** arrow to the claim.
+Edit the plan in its card. **Add to graph** schedules that one test as
+unrun. **Ctrl+S** saves a private draft for later.
+If you may return to alpha.9, [back up your project](docs/development/workflow.md#personal-project-writing-in-the-terminal)
+before adding your first plan. Older versions cannot open the new record.
+
 To explore shared evidence beyond the selected card, [enable graph reads for one run](docs/development/workflow.md#linked-ai-terminal).
 The CLI and its provider may receive scientific records from the current graph.
 A green **●** in **All** briefly marks records returned to the CLI.

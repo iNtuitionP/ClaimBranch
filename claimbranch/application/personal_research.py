@@ -66,6 +66,45 @@ def _install(app, history, episode, ref, node, fields=None):
         app.keep_draft(fields['judgment'], fields['rationale'])
 
 
+def saved_native_plan(app, item_id):
+    owners = [(key, work) for key, work in app.review.candidate_works.items()
+              if item_id in work.record_ids]
+    if len(owners) != 1:
+        raise ContractError('Return to Drafts and choose one saved plan.')
+    owner, work = owners[0]
+    origin = work.origins.get(item_id)
+    if (not origin or not decode(origin.payload)['schema'].endswith('/v4')
+            or origin.amendment != work.records[item_id]):
+        raise ContractError('Return to Drafts and review the saved Assistant plan.')
+    if item_id not in work.selected:
+        raise ContractError('Select the saved plan in Drafts before adding it.')
+    if item_id in app.review.candidate_inputs.get(owner, {}):
+        raise ContractError('Finish editing this plan in Drafts before adding it.')
+    if work.owner != (app.episode_id, 'main', origin.amendment['body']['claim_id']) or app.ref != 'main':
+        raise ContractError('Return to the original claim on active main to add this plan.')
+    work.require_current()
+    from .native_graph_proposals import citation_record
+    citation = decode(origin.payload)['revisions'][0]['native_origin']['citation']
+    current = citation_record(app.view, work.owner[2])
+    if not current or {**current, 'revision': citation['revision']} != citation:
+        raise ContractError('The claim changed. Compare the original in Drafts with h.')
+    return work, origin, current
+
+
+def _apply_preview(app, preview):
+    if preview.kind == 'plan':
+        work, _, _ = saved_native_plan(app, preview.node_id)
+        work.remove(preview.node_id)
+    _install(app, preview.history, preview.episode_id, preview.ref, preview.node_id, preview.fields)
+    if preview.kind == 'plan':
+        # Adding a fresh ID cannot rewrite any retained sibling draft.
+        work.refresh_source()
+    if preview.origin_record is not None:
+        app.paper._recorded_origins.append(deepcopy(preview.origin_record))
+    if preview.consumed_result:
+        app.intake.remove(preview.consumed_result)
+
+
 class PersonalResearch:
     def __init__(self, app, *, clock=None):
         self.app, self.clock, self.pending = app, clock or time.time, None
@@ -88,16 +127,28 @@ class PersonalResearch:
         display = {'kind':kind, 'scope': f'{episode} / {ref}',
             'storage':'Personal local history, not protected approval; manuscript read-only.'}
 
-        def append(kind, payload, *, episode_id=episode):
+        def append(kind, payload, *, episode_id=episode, version=None):
             nonlocal history
             key = 'personal-' + secrets.token_hex(12)
-            history = history.append({'schema_version':history.schema_version, 'id':key,
+            history = history.append({'schema_version':version or history.schema_version, 'id':key,
                 'project_id':app.view['project_id'], 'episode_id':episode_id,
                 'created_at':stamp, 'operation_type':kind,
                 'expected_heads':dict(history.heads), 'evidence_watermark':history.watermark,
                 'payload':payload})
 
-        if kind in ('confirm', 'correct'):
+        if kind == 'plan':
+            work, origin, current = saved_native_plan(app, item_id)
+            lineage = decode(origin.payload)
+            saved = storage_decode(app.recovery.project.work.payload).get('workspace') or {}
+            if not any(row['owner'] == list(work.owner) and lineage in row['lineages']
+                       for row in saved.get('proposals', {}).get('origins', ())):
+                raise ContractError('Return to Drafts and save these edits before adding the plan.')
+            source = lineage['revisions'][0]['native_origin']
+            node = item_id
+            append('add-native-plan', {'lineage': lineage}, version=22)
+            display.update(plan=origin.amendment, target=current, source=source['client'],
+                           effect='One unrun plan and its tests link. Episode decision unchanged.')
+        elif kind in ('confirm', 'correct'):
             item = app.intake.get(item_id)
             if tuple(item['owner'][:2]) != (episode, ref) or item['unfinished']:
                 raise ContractError('Keep unfinished fields and return to this result\'s original episode/branch first.')
@@ -345,14 +396,12 @@ class PersonalResearch:
         candidate = TerminalWorkspace(app.paper.history,ai_off=True)
         restore(candidate,before)
         candidate.paper._saved_proposal_payloads = set(app.paper._saved_proposal_payloads)
-        _install(candidate,preview.history,preview.episode_id,preview.ref,preview.node_id,preview.fields)
-        if preview.origin_record is not None:
-            candidate.paper._recorded_origins.append(deepcopy(preview.origin_record))
-        if preview.consumed_result:
-            candidate.intake.remove(preview.consumed_result)
+        _apply_preview(candidate, preview)
         from .paper_proposal_work import fit_new_payloads
-        value = snapshot_value(candidate, proposals=False)
-        if any(candidate.paper._proposal_entries) or candidate.paper._recorded_origins or candidate.paper._personal_explanations:
+        plans = bool(preview.history.native_plans)
+        value = snapshot_value(candidate, proposals=plans)
+        if not plans and (candidate.paper._proposal_entries or candidate.paper._recorded_origins
+                          or candidate.paper._personal_explanations):
             from .paper_proposal_work import proposal_snapshot, proposal_workspace_schema
             value['proposals'] = proposal_snapshot(candidate.paper)
             value['schema'] = proposal_workspace_schema(value['proposals'])
@@ -369,11 +418,7 @@ class PersonalResearch:
         mark_saved(app.paper, storage_decode(project.work.payload)['workspace'])
         app.recovery.previous_input = None
         try:
-            _install(app,preview.history,preview.episode_id,preview.ref,preview.node_id,preview.fields)
-            if preview.origin_record is not None:
-                app.paper._recorded_origins.append(deepcopy(preview.origin_record))
-            if preview.consumed_result:
-                app.intake.remove(preview.consumed_result)
+            _apply_preview(app, preview)
         except Exception as error:
             failure = WorkReopenRequired('Recorded checkpoint could not be installed in this view; reopen to inspect saved research.')
             app.recovery._reopen_error = failure

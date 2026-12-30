@@ -34,7 +34,15 @@ class PersonalProjectTests(unittest.TestCase):
     def test_review_and_add_selected_plan_requires_decision_and_explicit_record(self):
         self.clicked_plan(edit=False, review=True)
 
-    def clicked_plan(self, *, edit, review=False):
+    def test_add_plan_button_keeps_paper_writing_and_does_not_decide(self):
+        from claimbranch.application.paper_profile_project import new_paper_project
+        self.project = new_paper_project(self.preview, 'my-study', 'Paper profile',
+                                         'The rubric misses qualitative change.', 'How should we test it?')
+        self.project = self.project.with_writing_card(decode(self.project.work.history.seed)['anchor_id'],
+            title='Keep this',description='',markdown='My private paragraph')
+        self.clicked_plan(edit=True, add=True)
+
+    def clicked_plan(self, *, edit, review=False, add=False):
         from claimbranch.application.tui import Frame
         from unittest.mock import Mock
         from claimbranch.application.personal_project import PersonalProjectRecovery
@@ -90,7 +98,7 @@ class PersonalProjectTests(unittest.TestCase):
                     press(PrimaryClick(x, y))
                     press('d')
                     self.assertTrue(terminal.buffers[0].text.endswith('dseq;\n 한글d'))
-                    press('keep')
+                    press('ctrl-g')
                     self.assertEqual('llm-review', terminal.modal)
                     comparison = terminal.draw_modal(Frame(120, 38)).plain()
                     self.assertIn('AI original · Objective', comparison)
@@ -111,11 +119,34 @@ class PersonalProjectTests(unittest.TestCase):
                     from claimbranch.application.native_graph_proposals import open_proposal_review
                     self.assertTrue(open_proposal_review(terminal))
                     self.assertEqual('draft-document', terminal.modal)
-                    press('keep')
+                    press('ctrl-g')
                 press('keep' if edit else 's')
                 self.assertEqual('candidate-list', terminal.modal)
                 self.assertNotIn(proposal.id, terminal.native_plans)
                 self.assertNotIn(proposal.id, terminal.native_plan_edits)
+                if add:
+                    screen.getmaxyx.return_value = (24, 80)
+                    terminal.paint()
+                    frame = terminal.draw_modal(Frame(80, 24))
+                    self.assertIn('The rubric misses qualitative change.', frame.plain())
+                    self.assertIn('Add plan', frame.plain())
+                    hit = next(r for r in frame.card_actions if r[-1][0] == '+')
+                    press(' ')
+                    terminal.modal_key(hit[-1])
+                    self.assertNotIn(proposal.id, app.nodes)
+                    press(' ')
+                    press(PrimaryClick(hit[1], hit[0]))
+                    self.assertIsNone(terminal.modal, terminal._candidates_ui.notice)
+                    self.assertEqual(app.selected_id, proposal.id)
+                    self.assertIn('decision unchanged', app.message)
+                    press('+')
+                    saved = store.load()
+                    self.assertIn(b'My private paragraph', saved.payload)
+                    self.assertEqual(len(saved.work.history.native_plans), 1)
+                    self.assertIsNone(saved.work.history.view('main')['judgment'])
+                    reopened = project_workspace(saved)
+                    self.assertIn('한글',reopened.nodes[proposal.id]['content']['objective'])
+                    return
                 if review:
                     def click(command):
                         hits = terminal._paint_card_actions[2]

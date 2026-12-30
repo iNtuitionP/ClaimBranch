@@ -6,7 +6,7 @@ trusted gateway must authorize and persist them; replay does not confer trust.
 """
 from copy import deepcopy
 from dataclasses import asdict, dataclass, replace
-from functools import lru_cache
+from functools import cached_property, lru_cache
 import hashlib
 
 from .argument_import import reference_origins
@@ -565,6 +565,14 @@ def _register_anchor(state, payload):
     current[anchor]=deepcopy(payload)
 
 
+def _command_version(seed, version):
+    if version == 22 and seed in (3, 4, 5, 14, 18):
+        return version
+    if seed in (4, 5, 14, 18) and version in (6,7,8,9,10,11,12,13,15,16,17,19,20,21):
+        return version
+    return seed
+
+
 def _apply(state, cmd):
     if state['seed']['schema_version'] in (5, 14, 18) and cmd['operation_type'] in ('create-reasoning-branch', 'record-interpretation', 'apply-selected-merge'):
         raise ContractError('Imported-source reasoning origin propagation is not yet qualified for legacy operations; use the imported-source review path. No reasoning was changed.')
@@ -587,6 +595,9 @@ def _apply(state, cmd):
         if state['seed']['schema_version'] not in (14,18) or state.get('audit_encoding'):
             raise ContractError('Shared audit opt-in requires an unconverted original-ledger history')
         state['audit_encoding']=payload['encoding']
+    elif kind == 'add-native-plan':
+        from .graph_edits import add_native_plan
+        add_native_plan(state, cmd)
     elif kind == 'connect-argument':
         from .graph_edits import connect_argument
         connect_argument(state, cmd)
@@ -776,7 +787,7 @@ def _reduce_uncached(seed, commands):
     for position,raw in enumerate(commands):
         value = _read(raw, seed["schema_version"])
         command_version = value.get("schema_version")
-        if command_version != seed["schema_version"] and not (command_version in (6,7,8,9,10,11,12,13,15,16,17,19,20,21) and seed["schema_version"] in (4, 5, 14, 18)):
+        if command_version != _command_version(seed["schema_version"], command_version):
             raise ContractError("command version does not belong to this history")
         cmd = _norm(value, command_schema(command_version), seed["schema_version"])
         if _bytes(cmd, seed["schema_version"]) != raw:
@@ -1033,6 +1044,22 @@ class ResearchHistory:
     def replay(cls, seed, commands):
         return cls(seed, commands)
 
+    @cached_property
+    def _native_plan_sources(self):
+        # Keep immutable source bytes. Most histories have no plan additions.
+        return tuple(raw for raw in self.commands if b'"operation_type":"add-native-plan"' in raw)
+
+    @property
+    def native_plans(self):
+        """Return detached sources, including plans subsequently removed."""
+        result = {}
+        for raw in self._native_plan_sources:
+            command = _read(raw, self.schema_version)
+            if command["operation_type"] == "add-native-plan":
+                lineage = command["payload"]["lineage"]
+                result[lineage["revisions"][0]["amendment"]["id"]] = lineage
+        return result
+
     @property
     def has_argument_topology_edits(self):
         if self.schema_version not in (4, 5, 14, 18):
@@ -1086,7 +1113,7 @@ class ResearchHistory:
             changes=command["payload"].get("changes")
             if type(changes) is list and len(changes)>LIFECYCLE_LIMITS["changes"]:
                 raise ContractError("capacity changes: %s / %s" % (len(changes),LIFECYCLE_LIMITS["changes"]))
-        cmd = _norm(command, command_schema(command["schema_version"] if command.get("schema_version") in (6,7,8,9,10,11,12,13,15,16,17,19,20,21) and self.schema_version in (4, 5, 14, 18) else self.schema_version), self.schema_version)
+        cmd = _norm(command, command_schema(_command_version(self.schema_version, command.get("schema_version"))), self.schema_version)
         raw = _bytes(cmd, self.schema_version)
         for previous in self.commands:
             if _read(previous, self.schema_version)["id"] == cmd["id"]:

@@ -26,6 +26,194 @@ also withhold judgment. Preserve the distinction between evidence, reasoning
 and proposed changes in the [product principles](../../product/product-spec.md#4-product-principles).
 The first iteration targets one observed source of friction.
 
+### Inline Assistant plan and proposed tests arrow
+
+**Implemented and verified locally · 2026-12-30 · 4/4.** Built on the local
+[AP1–AP3 work](#add-one-saved-experiment-plan-to-the-graph) on `ec094b5`.
+Preserve that work when changing branches. The approved synthetic preview
+demonstrates the interaction. Its single-plan layout, fixed example IDs and
+temporary process overrides are unsuitable for the product.
+
+**Goal.** Before accepting a suggestion, the researcher can point to the
+claim it would test. In Argument, follow the yellow dashed CPU-B plan and
+its dashed `tests` arrow to claim T. Click the plan, edit it in the existing
+card, then click **+ Add to graph** once. Focus moves to the unrun plan.
+The solid arrow still points to T. No trip through Compare, Drafts or an
+episode decision. The existing Drafts route remains available for later work.
+
+**Boundary.** Only a native Assistant experiment plan for a current claim
+on active personal main qualifies. Keep All, Argument, Nearby, Assistant,
+other proposal kinds, private ideas, manual creation and episode review as
+they are. No new screen, global shortcut, provider call, schema or evidence
+operation is planned. The existing [product contract](../../product/product-spec.md)
+requires comparison for a private save. Move that inspection into this card.
+[ADR 0034](../../architecture/decisions/0034-native-terminal-graph-proposals.md)
+and [ADR 0043](../../architecture/decisions/0043-add-one-plan.md) still require
+human review, the saved lineage and a fresh target. Document the extension
+for a single explicit action covering both operations before enabling it.
+Keep accepted decisions intact. A direct append of an unsaved proposal is
+outside this plan.
+
+1. [x] **IP1 · Bind one proposal to one preview.** In
+   `claimbranch/application/native_graph_proposals.py` and
+   `personal_research.py`, factor the existing validation into a read-only
+   preparation step shared by the card and action handler. Bind the proposal
+   ID, owner, original citation, current target, edited values, source,
+   history heads and evidence watermark. Use the paper service's
+   `project_draft` for the proposed node and derived relation. Start with
+   tests for two proposals, selecting B after citing A, and a changed or
+   removed A. Opening, editing, folding and cancelling must leave saved
+   state and graph reads unchanged. A stale target blocks addition with a
+   reason. Never substitute the focused node.
+2. [x] **IP2 · Show the planned connection on the map.** In
+   `tui_argument.py` and `tui_graph.py`, reuse the existing graph layout and
+   route renderer for the projected plan. Use a dashed outline, dashed
+   line, visible `tests` label and arrowhead at the cited claim. Keep
+   recorded paths distinct at crossings. Preserve click targets, focus,
+   pan and folds. Keep the connection visible during editing. With less
+   space, stack the plan below its claim and point up. If both endpoints
+   cannot fit, expose the target label and a way to reveal it. Do not
+   draw a guessed connection to a visible parent. Check long titles, shared
+   targets, multiple proposals, clipped endpoints and resize. Compare
+   source, type and target before and after adding. Check position at a
+   fixed size when the same layout fits. Projection must not add accepted
+   nodes to counts, history or the Assistant's recorded graph.
+3. [x] **IP3 · Finish in the same card.** In `tui_card_document.py`,
+   `tui_candidates_ui.py` and `tui.py`, retain direct typing, caret clicks,
+   Markdown, Tab, scrolling and Esc. Keep the target and planned status
+   visible. Show the actual claim, objective, conditions, metric, unit,
+   comparison, source and effect. Expose original wording beside changed
+   fields in the card. Preserve the complete-review check for long content
+   with a visible reason when addition is unavailable. Bind it to the
+   current content and layout. Keep navigation and recording hit areas
+   separate. Test these actions with the mouse and keyboard without
+   intercepting prose, Enter, pasted text or Assistant input.
+
+   - **Discard** asks inline before dropping the proposal. Esc keeps edits.
+   - **Save draft** or **Ctrl+S** saves only the private draft and leaves
+     it reachable from Drafts. Esc from the editor retains session edits.
+   - **+ Add to graph** requires explicit activation of that separate
+     control. Keep the plus sign literal while typing. Recheck the painted
+     review, save the exact draft, verify the durable lineage matches the
+     reviewed values, then use the existing one-plan prepare and commit.
+     Extract services from modal navigation so no intermediate list flashes.
+     Consume only this draft. Focus the new plan and show its real alias,
+     `tests` target and unrun status. No confirmation of a scientific result.
+4. [x] **IP4 · Prove recovery and the full journey.** Inject failures before
+   private save, between writes, during commit and after a successful write
+   with a lost response. A definite first failure keeps edits. A saved
+   draft with a refused addition remains accessible with a clear message.
+   On uncertainty, reopen and reconcile by stable ID before any retry.
+   Repeated clicks, changed selection, resize and queued keys cannot record
+   twice or consume a sibling. Reopen offline and verify one plan, one
+   derived link, original AI citation, human edits and unchanged evidence,
+   manuscript, claim and decision allowance. Run the full journey with and
+   without prior drafts and with AI disabled after receipt. Update the
+   [workflow](../../development/workflow.md), [acceptance cases](../../validation/cases/saturation.md),
+   product, relevant design, help and affected README guidance with the code.
+
+**Verification and resumption.** When revisiting a goal, inspect the
+previous evidence, reproduce the gap, implement, inspect the rendered result,
+run the relevant checks and request an Opus cross-review of the synthetic
+case. Record actual results and remaining gaps in Progress. From the
+repository root on Python 3.13 use the [AP checks](#add-one-saved-experiment-plan-to-the-graph)
+and the following map regressions. Run the full alpha and harness gate at
+integration. Exercise the real PTY at 80×24, 120×30 and 144×38, including
+Korean edits and resize between press and release. Check that edits do not
+trigger storage or recompute a full history per paint. Until these pass,
+retain the existing saved-plan path as the fallback. Disable the new
+entry point without undoing recorded plans if integration fails.
+
+```sh
+PYTHONPATH=.:tests python3.13 -m unittest application.test_tui_graph application.test_tui_ports application.test_tui_folding application.test_tui_focus application.test_tui_responsive
+```
+
+### Add one saved experiment plan to the graph
+
+**Implemented locally · 2026-12-29 · 3/3.** Baseline is alpha.9
+(`ec094b5`). This follow-up changes only how a researcher adds one
+saved Assistant experiment plan to a personal paper. Start with the
+[existing proposal lifecycle](../../architecture/decisions/0034-native-terminal-graph-proposals.md)
+and [human authority](../../architecture/decisions/0003-ai-proposals.md).
+The separate [episode review](../../product/product-spec.md) remains available.
+
+**Researcher outcome.** A researcher has saved a CPU-B test against claim
+T. From Drafts, inspect its objective, conditions, metric and target. Click
+**Add plan** once on that reviewed item. Return to the existing graph with
+the new unrun plan focused and exactly one outgoing `tests` link to T.
+No question about a scientific conclusion is required. Quit, reopen offline
+and find that same plan, source and edits. The researcher can still make
+the episode's reasoning decision later.
+
+**Scope boundary.** Keep the proposal editor, comparison, private save,
+dismissal and their keys unchanged. Keep **Review & add** for explicit
+episode review. Do not introduce a new layout, inspector, Assistant picker,
+global shortcut, undo system, automatic claim rewrite or changes to the
+other card types, evidence capture, explanation policy or manuscript.
+The [recording contract](../../architecture/decisions/0043-add-one-plan.md) governs the new operation.
+
+1. [x] **AP1 · Record exactly one unrun plan.** Start with a failing test
+   in `tests/application/test_personal_research.py` using an active personal
+   paper and a kept native plan. In `claimbranch/core/research_schema.py`
+   and `research_history.py`, define a narrowly versioned, replayable
+   operation for one new `experiment-plan` on active main. Reuse existing
+   plan validation, capacity and identity rules. Require a live recorded
+   claim, a fresh plan identity, the reviewed claim ID and planned status.
+   Reject changes to the cited claim, invalid metric fields, conflicting
+   branch state and an exhausted budget before any append. Use the existing
+   `paper_service.py` projection of `claim_id` to `tests`. Never append a second
+   edge. No synthetic interpretation, judgment, merge, evidence event or
+   explanation record. Verify the one-decision allowance is unchanged both
+   before and after recording a real judgment. Preserve older history bytes
+   and refuse unsupported writers safely. Check the new authority boundary
+   against accepted ADRs before implementation and document the durable
+   operation contract in a new ADR alongside the schema change.
+2. [x] **AP2 · Keep the source and record once.** In
+   `claimbranch/application/personal_research.py` reuse the detached preview,
+   freshness checks and single durable checkpoint. Bind project, episode,
+   branch heads, evidence watermark, proposal ID, original cited revision,
+   current target and exact saved fields with their origin. Reject unfinished
+   edits and stale previews without switching targets or consuming the draft.
+   Only the named draft leaves the pending list. Retain its stable identity,
+   original suggestion, human revisions and AI influence for later reasoning.
+   Preserve other selections and unfinished writing. Test duplicate submission,
+   refusal, failed save, uncertain write followed by reopen, backup/restore,
+   later review and a new episode. A retry must find the same plan or the
+   original draft. Never retry an uncertain append blindly.
+3. [x] **AP3 · Expose only the add action.** Use the existing personal
+   Drafts surface in `tui_candidates_ui.py` and the existing plan details.
+   Show the highlighted plan, actual target statement and precise effect
+   before enabling **Add plan**. The count is one even with other drafts
+   selected. Make the action clickable and keyboard reachable without
+   stealing Enter for editing or Ctrl+S for saving. Bind activation to the
+   displayed item. Cancel or Esc changes nothing. Success focuses the plan
+   and reports that it is unrun and the decision is still unchanged. A
+   blocked action explains how to return to the draft. Existing removal
+   continues to preserve history. Verify clicks, keys, repeated input,
+   resize and offline restart in a real PTY at 80×24 and 132×38. Keep
+   All, Argument, Assistant and the existing judgment path unchanged.
+
+**Verification.** For each step, review the goal, implement, inspect the
+result and cross-check with Opus using only synthetic examples. From the
+repository root on Python 3.13 run the relevant suites and then the full
+gate after integration. Update the product, workflow and validation
+oracles with implementation.
+
+```sh
+PYTHONPATH=.:tests python3.13 -m unittest application.test_personal_research application.test_personal_project application.test_personal_archive
+PYTHONPATH=.:tests python3.13 -m unittest application.test_graph_edits application.test_tui_candidates application.test_tui_personal application.test_tui_terminal
+python3.13 scripts/verify.py --scope alpha --scope harness
+python3.13 scripts/check_docs.py
+```
+
+**Release test.** On a synthetic paper with one existing claim, no current
+interpretation and a saved Assistant plan, compare the graph and history
+before and after. Expect one new plan, one derived link and no other graph
+delta. Check the recorded judgment count, evidence watermark, manuscript
+bytes, unrelated drafts and AI attribution. Repeat with a second draft
+selected, a changed target and a failed checkpoint. No live prompt or
+publication is required for this scoped change.
+
 ### Direct card editing goals
 
 **2026-12-29 · Implemented and checked locally, 5/5.** Next, observe an
@@ -6508,6 +6696,74 @@ qualification from any still-unobserved physical trackpad/outer-emulator behavio
 
 ## Progress
 
+- [x] 2026-12-30 16:40 KST — [PR #49](https://github.com/iNtuitionP/ClaimBranch/pull/49)
+  reached the 65-minute Linux job limit during independent ZIP execution.
+  Both macOS runtime jobs passed. In the
+  [Linux push run](https://github.com/iNtuitionP/ClaimBranch/actions/runs/52695588692)
+  the focused checks took 484 seconds and the full application suite took
+  3,241 seconds. The suite, harness and security checks had passed when ZIP
+  execution ran out of time. Split the existing publication checks into
+  their own concurrent Linux and macOS jobs. Preserve the full suite, job
+  limit for portable runtime, per-operation budgets and artifact checks.
+
+- [x] 2026-12-30 15:32 KST — Verified one live synthetic plan for the
+  [inline path](#inline-assistant-plan-and-proposed-tests-arrow). Claude Code
+  2.1.358 with Opus 5.6 received the thesis through the actual submit hook.
+  A test launcher forwarded its plan to the stock helper on stdin. The
+  session socket queued one proposal without changing the saved project.
+  Automated frame clicks in the application selected, edited and added it.
+  Reopening offline verified the edit and one unrun plan testing the cited
+  thesis. The judgment remained open and the manuscript bytes unchanged.
+  This used a noninteractive CLI and a disposable project. Interactive PTY
+  coverage used a seeded proposal. No live Codex or Gemini request here.
+
+- [x] 2026-12-30 14:52 KST — [IP1–IP3](#inline-assistant-plan-and-proposed-tests-arrow)
+  implemented against the local AP work. Verified one projected link,
+  retargeting refusal, two suggestions, three viewport sizes, the field
+  comparison, mouse and keyboard actions, private save and confirmed discard.
+  The map regressions passed 111 tests. The related personal project, research,
+  editing and terminal checks passed 112. Claude Opus 5.6 reviewed a focused
+  snapshot at each IP step, with execution and reproduction done locally.
+- [x] 2026-12-30 15:29 KST — IP4 complete locally. The first alpha run
+  found the archive inventory errors. After repairing the ZIP, ten isolated
+  packaging and import checks passed. The second run found 11 existing
+  card editor errors. Separated the plan actions from the graph editor's
+  boolean flag. All 34 ordinary card tests and 19 inline checks then passed,
+  including a real PTY with resize between press and release. The graph and
+  inline run passed 126 checks. Verified folded targets in an imported paper,
+  original target binding after navigation, stable position at equal size,
+  no proposal in CLI graph reads, and preservation of an incomplete sibling.
+  The final run used the repository's `alpha_suite()` and `run_suite()` in
+  five processes (387, 71, 621, 578 and 197). All 1,854 cases passed with
+  the same test ID multiset as full discovery. Re-ran the remaining alpha
+  and harness checks separately. All 209 contract tests, 22 harness tests,
+  docs, fixture, schemas, resources and whitespace passed. No remote CI,
+  new live proposal, publication or new human observation.
+
+- [x] 2026-12-30 14:32 KST — Reviewed the synthetic CPU-B interaction and
+  planned [IP1–IP4](#inline-assistant-plan-and-proposed-tests-arrow).
+  No product implementation is counted for this follow-up.
+
+- [x] 2026-12-29 — Implemented [AP1–AP3](#add-one-saved-experiment-plan-to-the-graph).
+  The first command test reproduced the closed-schema refusal. Replay now
+  checks every revision, the original claim, capacity and outstanding branches.
+  Tested a failed write and uncertain sync, imported targets, removal, private
+  backup, subsequent reasoning with AI influence and offline source inspection.
+  Real PTY clicks at 80×24 and 132×38 added one plan and reopened the result.
+  A separate resize and repeated-key path also retained a single ID. Opus
+  reviewed synthetic descriptions of each stage. The reviews guided tests
+  for intermediate retargeting, stale frames, incomplete reading and retries.
+  Python 3.13 alpha + harness passed (209 contract, 1,830 application,
+  22 harness). Five cases added after discovery passed separately. The
+  final targeted run passed 196 of 198 on its first attempt. Both empty
+  PTY startup timeouts passed on retry and under the alpha gate. Three
+  macOS encrypted-store failures in an earlier targeted run passed on
+  retry and in the final targeted run. No limits changed. Neither
+  publication nor a live provider request was part of this validation.
+
+- [x] 2026-12-29 18:05 KST — Scoped [AP1–AP3](#add-one-saved-experiment-plan-to-the-graph)
+  to the single saved-plan action.
+
 - [x] 2026-12-29 — Implemented [private manuscript writing](#w1-private-writing-follow-up)
   for the initial connection and registered passages.
 
@@ -11318,6 +11574,27 @@ The executable milestone names used throughout this plan are:
 
 ## Surprises & Discoveries
 
+- 2026-12-30 — The existing graph editor uses `inline` as a boolean.
+  Sharing that attribute name with the proposal controller broke ordinary
+  card drawing. Only the Assistant plan editor now owns `plan_actions`.
+
+- 2026-12-30 — A second proposal could lose its arrow in the wide stack.
+  The final width also has to leave space for the second port on the claim.
+  A formatting menu could hide rows counted toward review. Reproduced both
+  and added checks for distinct arrowheads and a clear comparison after Esc.
+  The 190-member archive limit excluded the three new runtime modules.
+  Both the builder and checker now use 193, with unchanged byte limits.
+
+- 2026-12-30 — `tui_argument.py` skips proposal annotations while editing.
+  The existing draft projection already returns the plan-to-claim relation.
+  `PersonalResearch.prepare('plan')` checks for a durable lineage, so moving
+  the button alone would not implement a safe inline addition.
+
+- 2026-12-29 — In `personal_research.py`, preparing reasoning with no
+  interpretation reuses the judgment as a new reading. `core/graph_edits.py`
+  requires an existing identity or replacement for revisions. Neither path
+  is an independent new plan. `paper_service.py` already derives its link.
+
 - 2026-12-29 — W1 has no registered block metadata. The registered-link
   editor therefore could not serve as its writing surface.
 
@@ -12436,6 +12713,24 @@ The executable milestone names used throughout this plan are:
 
 ## Decision Log
 
+- 2026-12-30 — [ADR 0044](../../architecture/decisions/0044-inline-plan-review.md)
+  permits one explicit inline activation coordinating the saved draft and
+  plan commands. Recheck both the painted record and the persisted lineage.
+  After an uncertain write, require reopening so later autosave cannot erase
+  an acknowledged or unacknowledged checkpoint. Never retry automatically.
+
+- 2026-12-30 — Adopt the existing card and show the proposed connection
+  before recording. Keep private saving available independently. The
+  [inline follow-up](#inline-assistant-plan-and-proposed-tests-arrow) changes
+  the AP3 presentation boundary only for this type of proposal.
+
+- 2026-12-29 — [ADR 0043](../../architecture/decisions/0043-add-one-plan.md)
+  separates scheduling from reasoning. The new command uses paper work v34
+  and project work v33. Older schema exports stay byte-identical.
+
+- 2026-12-29 — Limit the next change to adding the reviewed plan. Leave
+  the other preview ideas and the episode decision workflow unchanged.
+
 - 2026-12-29 — Key private prose by anchor within the project. Use
   project-work v32 when writing exists. Keep link revisions separate
   and expose only anchor identity to the Assistant.
@@ -13474,6 +13769,21 @@ The executable milestone names used throughout this plan are:
   AI and graph machinery remain visibly attributable but visually secondary.
 
 ## Outcomes & Retrospective
+
+- 2026-12-30 — The synthetic CPU-B flow now runs in the product renderer.
+  The PTY opens the card from the proposed arrow, resizes between press and
+  release, edits Korean text and adds the unrun plan. Injected errors before
+  and after both writes leave the expected draft or recorded plan on reopen.
+  Saved siblings and pending suggestions survive. The review also led to an
+  explicit keyboard discard confirmation. These checks establish behavior on
+  synthetic input, with no live paper, provider session or first-user study.
+
+- 2026-12-30 — The disposable preview demonstrated a clickable plan,
+  proposed arrow, editing, addition, private save and discard. Product
+  recovery, crowded graphs and first-use comprehension remain unverified.
+
+- 2026-12-29 — AP1–AP3 are planned. No new application behavior has
+  shipped. The decisive test is a single unrun plan with no added reading.
 
 - 2026-12-29 — W1 passed a synthetic terminal save and restart with
   Korean prose and unchanged manuscript and history. Local regression
